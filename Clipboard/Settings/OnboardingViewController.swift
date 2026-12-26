@@ -72,14 +72,9 @@ struct OnboardingView: View
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Image(systemName: "doc.on.clipboard.fill")
-                        .font(.system(size: self.heroSize * 0.42, weight: .semibold))
-                        .foregroundStyle(.white)
+                    Image(.welcomeIcon)
+                        .resizable()
                         .frame(width: self.heroSize, height: self.heroSize)
-                        .background(
-                            LinearGradient(colors: [Color(red: 0.99, green: 0.72, blue: 0.26), Color(red: 0.93, green: 0.42, blue: 0.13)], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: self.heroSize * 0.26, style: .continuous)
-                        )
                         .accessibilityHidden(true)
 
                     Text("Welcome to Clipboard")

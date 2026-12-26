@@ -43,6 +43,26 @@
       "name": "Clasp and Lines",
       "layers": [
         {
+          "image-name": "6-jaw.svg",
+          "name": "Jaw",
+          "glass": true,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.76000,0.76000,0.79000,1.00000"
+              }
+            }
+          ]
+        },
+        {
           "image-name": "5-clasp.svg",
           "name": "Clasp",
           "glass": true,
