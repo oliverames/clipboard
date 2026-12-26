@@ -80,7 +80,6 @@
 		E928A5DD595D5B76DAB08BD0 /* ReservedRegionHostingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A4F19F830E721034BA7139 /* ReservedRegionHostingController.swift */; };
 		4A3CCA9F76E9E15155042434 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */; };
 		BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF9E4922555F4F40052B1B2 /* LocationManager.swift */; };
-		C4A97E102F0E3B0100A1B2C3 /* CaptureWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A97E112F0E3B0100A1B2C3 /* CaptureWindow.swift */; };
 		4759DDA5D0700B3E5AA0CC63 /* ClipIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6B89B7FCC129DFBDADB003A /* ClipIntents.swift */; };
 		34E2B9FD67760CE285438556 /* LinkPreviewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8990390C5F80FBACF1B8F29C /* LinkPreviewStore.swift */; };
 		D1A2B3C4D5E6F708192A3B701 /* LinkPreviewCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A2B3C4D5E6F708192A3B702 /* LinkPreviewCache.swift */; };
@@ -276,7 +275,6 @@
 		94A4F19F830E721034BA7139 /* ReservedRegionHostingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservedRegionHostingController.swift; sourceTree = "<group>"; };
 		BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feedback.swift; sourceTree = "<group>"; };
 		BFF9E4922555F4F40052B1B2 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
-		C4A97E112F0E3B0100A1B2C3 /* CaptureWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureWindow.swift; sourceTree = "<group>"; };
 		A6B89B7FCC129DFBDADB003A /* ClipIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipIntents.swift; sourceTree = "<group>"; };
 		8990390C5F80FBACF1B8F29C /* LinkPreviewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPreviewStore.swift; sourceTree = "<group>"; };
 		D1A2B3C4D5E6F708192A3B702 /* LinkPreviewCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPreviewCache.swift; sourceTree = "<group>"; };
@@ -447,7 +445,6 @@
 				CA970000000000000000001E /* CaptureExtensionClient.h */,
 				CA9700000000000000000004 /* CaptureExtensionClient.m */,
 				BFF9E4922555F4F40052B1B2 /* LocationManager.swift */,
-				C4A97E112F0E3B0100A1B2C3 /* CaptureWindow.swift */,
 				D1A2B3C4D5E6F708192A3B4D /* PasteboardDaemonReader.h */,
 				D1A2B3C4D5E6F708192A3B4E /* PasteboardDaemonReader.m */,
 			);
@@ -976,7 +973,6 @@
 				66F0BC5BEC0EE57370CE1096 /* ClippingDetailViewController.swift in Sources */,
 				4759DDA5D0700B3E5AA0CC63 /* ClipIntents.swift in Sources */,
 				BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */,
-				C4A97E102F0E3B0100A1B2C3 /* CaptureWindow.swift in Sources */,
 				BF8F76F3254CC0E0005AF18B /* SceneDelegate.swift in Sources */,
 				BF770E6522BC7688002A40FE /* UIDevice+Vibration.swift in Sources */,
 				B49DD26259BD404EB999F748 /* PasteboardItem+CopyAs.swift in Sources */,
