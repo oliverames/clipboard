@@ -21,6 +21,7 @@ public enum PasteboardError: LocalizedError
     case unsupportedItem
     case noItem
     case duplicateItem
+    case privateItem
     
     public var errorDescription: String? {
         switch self
@@ -29,6 +30,7 @@ public enum PasteboardError: LocalizedError
         case .unsupportedItem: return NSLocalizedString("Unsupported clipboard item.", comment: "")
         case .noItem: return NSLocalizedString("No clipboard item.", comment: "")
         case .duplicateItem: return NSLocalizedString("Duplicate item.", comment: "")
+        case .privateItem: return NSLocalizedString("Clipboard skipped a private item.", comment: "")
         }
     }
 }
@@ -53,6 +55,8 @@ private class PersistentContainer: RSTPersistentContainer
 
 public class DatabaseManager
 {
+    private let saveLock = NSLock()
+
     public static let shared = DatabaseManager()
     
     public let persistentContainer: RSTPersistentContainer = PersistentContainer(name: "Model", bundle: Bundle(for: DatabaseManager.self))
@@ -270,6 +274,8 @@ public extension DatabaseManager
             guard let itemProvider = UIPasteboard.general.itemProviders.first else { throw PasteboardError.noItem }
             guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
+            guard !PrivateCopy.isMarkedPrivate(types: UIPasteboard.general.itemProviders.flatMap(\.registeredTypeIdentifiers)) else { throw PasteboardError.privateItem }
+
             let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
             self.savePasteboard(in: context, representationProvider: { (completionHandler) in
                 PasteboardItemRepresentation.representations(for: itemProvider, in: context, completionHandler: completionHandler)
@@ -284,7 +290,8 @@ public extension DatabaseManager
     /// Saves a snapshot read directly from the pasteboard daemon.
     ///
     /// `snapshot` contains one dictionary per pasteboard item, mapping UTI to data.
-    func savePasteboard(snapshot: [[String: Data]], completionHandler: @escaping (Result<Void, Error>) -> Void)
+    /// Set `isFromShortcut` for a copy a shortcut passed on, which can hold fewer formats than the copy did.
+    func savePasteboard(snapshot: [[String: Data]], isFromShortcut: Bool = false, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         // Ignore copies that we made from the app.
         guard !snapshot.contains(where: { $0.keys.contains(UTI.clipping) }) else {
@@ -292,6 +299,11 @@ public extension DatabaseManager
             return
         }
         
+        guard !PrivateCopy.isMarkedPrivate(types: snapshot.flatMap(\.keys)) else {
+            completionHandler(.failure(PasteboardError.privateItem))
+            return
+        }
+
         guard let itemSnapshot = snapshot.first else {
             completionHandler(.failure(PasteboardError.noItem))
             return
@@ -300,7 +312,7 @@ public extension DatabaseManager
         print("Did read pasteboard from daemon!")
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-        self.savePasteboard(in: context, representationProvider: { (completionHandler) in
+        self.savePasteboard(in: context, isFromShortcut: isFromShortcut, representationProvider: { (completionHandler) in
             PasteboardItemRepresentation.representations(for: itemSnapshot, in: context, completionHandler: completionHandler)
         }, completionHandler: completionHandler)
     }
@@ -308,9 +320,13 @@ public extension DatabaseManager
 
 private extension DatabaseManager
 {
-    func savePasteboard(in context: NSManagedObjectContext, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(in context: NSManagedObjectContext, isFromShortcut: Bool = false, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         representationProvider { (representations) in
+            // Two saves of one copy at the same moment would each miss the other's when checking for duplicates.
+            self.saveLock.lock()
+            defer { self.saveLock.unlock() }
+
             do
             {
                 guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
@@ -330,12 +346,24 @@ private extension DatabaseManager
                     guard representations != previousRepresentations else {
                         throw PasteboardError.duplicateItem
                     }
+
+                    // The app and a shortcut can both read one copy, and only the app gets all of its formats.
+                    if isFromShortcut || previousItem.date == UserDefaults.shared.lastShortcutClippingDate
+                    {
+                        guard !pasteboardItem.hasSameContent(as: previousItem) else { throw PasteboardError.duplicateItem }
+                    }
                 }
                 
                 guard let _ = pasteboardItem.preferredRepresentation else { throw PasteboardError.unsupportedItem }
+
+                if UserDefaults.shared.skipsLikelySecrets, let text = pasteboardItem.contentText, PrivateCopy.looksLikeSecret(text)
+                {
+                    throw PasteboardError.privateItem
+                }
                 
                 context.transactionAuthor = Bundle.main.bundleIdentifier
                 try context.save()
+                if isFromShortcut { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
                 
                 let center = CFNotificationCenterGetDarwinNotifyCenter()
                 CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)

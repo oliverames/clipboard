@@ -39,6 +39,10 @@ public enum CaptureEvent: String, Codable, CaseIterable
     case missed
     /// The app read the pasteboard itself on returning to the foreground.
     case foregroundRead
+    /// The app posted a notification for a copy it couldn't read.
+    case notificationPosted
+    /// A shortcut handed the app a copy.
+    case shortcutRan
 }
 
 /// Which process wrote a ledger entry.
@@ -47,6 +51,7 @@ public enum CaptureSource: String, Codable
     case app
     case widget
     case captureExtension
+    case notification
     case keyboard
     case other
 
@@ -55,6 +60,7 @@ public enum CaptureSource: String, Codable
         guard let identifier = Bundle.main.bundleIdentifier else { return .other }
         if identifier.hasSuffix(".ClipboardReader") { return .widget }
         if identifier.hasSuffix(".ClipboardCapture") { return .captureExtension }
+        if identifier.hasSuffix(".ClipboardNotification") { return .notification }
         if identifier.hasSuffix(".ClipboardKeyboard") { return .keyboard }
         // The app's own bundle id has no extension suffix.
         if identifier.contains("ClipboardReader") { return .widget }
@@ -282,6 +288,10 @@ public final class CaptureLedger
             UserDefaults.shared.markCaptured(changeCount: changeCount)
             self.record(.duplicate, changeCount: changeCount)
 
+        case .failure(PasteboardError.privateItem):
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.record(.duplicate, changeCount: changeCount, note: "private item skipped")
+
         case .failure(PasteboardError.unsupportedItem):
             UserDefaults.shared.markCaptured(changeCount: changeCount)
             self.record(.storeUnavailable, changeCount: changeCount, note: "unsupported item")
@@ -401,7 +411,7 @@ public final class CaptureLedger
                 stats.storeUnavailables += 1
             case .extensionRan:
                 if let changeCount = entry.changeCount { seen.insert(changeCount) }
-            case .foregroundRead, .readRefused:
+            case .foregroundRead, .readRefused, .notificationPosted, .shortcutRan:
                 break
             }
         }

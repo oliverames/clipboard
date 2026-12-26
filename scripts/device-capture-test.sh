@@ -103,8 +103,8 @@ PY
 cat <<EOF
 Before you start:
   1. Install the Debug build on the phone from Xcode (this script won't install it).
-  2. Open Clipboard, finish onboarding: Allow Paste, Location = Always. Turn on Settings > Capture Window
-     to measure background capture; without it iOS refuses every background read.
+  2. Open Clipboard, finish onboarding: Allow Paste, Location = Always. Turn on Settings > Save Copies from
+     Other Apps and set up its automation to measure background capture.
   3. In Settings > Diagnostics, tap Clear so this run starts from an empty ledger.
 EOF
 pause "Press Enter when that's done… "
@@ -134,7 +134,6 @@ run_phase "reboot" "Copy from other apps now (app still force-quit from the prev
 
 echo
 echo "All phases done. Per-phase ledgers and miss rates are in: $OUT_DIR"
-echo "Reminder: 'foreground' should capture everything. 'backgrounded' can only save copies while the"
-echo "Capture Window is showing. 'forcequit' and 'reboot' miss every copy until the app is opened again,"
-echo "because the window can't start in the background. Background misses are logged with change count 0,"
+echo "Reminder: 'foreground' should capture everything. 'backgrounded' can only save copies through the"
+echo "Shortcuts automation. 'forcequit' misses every copy until the app is opened again. Background misses are logged with change count 0,"
 echo "which the miss rate leaves out, so check the readRefused events too."

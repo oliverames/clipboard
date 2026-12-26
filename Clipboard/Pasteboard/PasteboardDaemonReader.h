@@ -21,8 +21,7 @@ typedef void (^PasteboardDaemonReaderCompletion)(NSArray<NSDictionary<NSString *
 
 /// Reads the general pasteboard. The completion handler is always called on the main queue.
 ///
-/// This only works while iOS shows the app the pasteboard: when it's active, or in the background
-/// with `CaptureWindow` up.
+/// This only works while iOS shows the app the pasteboard, which is when it's active.
 - (void)readGeneralPasteboardWithCompletionHandler:(PasteboardDaemonReaderCompletion)completionHandler;
 
 @end

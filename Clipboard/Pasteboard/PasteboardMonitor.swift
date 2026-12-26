@@ -66,7 +66,7 @@ extension PasteboardMonitor
 
 extension PasteboardMonitor
 {
-    /// Reads the pasteboard from the daemon. iOS allows it while the app is active or has its capture window up.
+    /// Reads the pasteboard from the daemon. iOS allows it while the app is active.
     func savePasteboardUsingDaemonReader()
     {
         let reader = PasteboardDaemonReader()
@@ -113,6 +113,7 @@ extension PasteboardMonitor
                 {
                 case .success: Diagnostics.shared.log("Daemon snapshot saved")
                 case .failure(PasteboardError.duplicateItem): Diagnostics.shared.log("Daemon snapshot was a duplicate")
+                case .failure(PasteboardError.privateItem): Diagnostics.shared.log("Daemon snapshot was private")
                 case .failure(let error):
                     NSLog("Failed to save pasteboard daemon snapshot, falling back to UIPasteboard: %@", error.localizedDescription)
                     Diagnostics.shared.log("Daemon snapshot save failed: \(error)")
@@ -170,15 +171,29 @@ extension PasteboardMonitor
         // Checking the change count first means iOS only asks about pasting when there is something new to read.
         guard changeCount != 0, pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
 
+        // A copy made during a pause stays unsaved, even after the pause.
+        guard !UserDefaults.shared.isSavingPaused, !UserDefaults.shared.hasSkippedCopy else {
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            UserDefaults.shared.hasSkippedCopy = false
+            return
+        }
+
         // iOS's own paste alert makes the app inactive and active again, so each copy gets one try or it would ask forever.
         guard self.claim(changeCount: changeCount) else { return }
 
         CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
+        let date = Date()
 
         pasteboard.requestReadAccess {
             DatabaseManager.shared.savePasteboard { (result) in
                 CaptureLedger.shared.recordSave(result, changeCount: changeCount)
                 Diagnostics.shared.log("Foreground read finished: \(result)")
+
+                switch result
+                {
+                case .success, .failure(PasteboardError.duplicateItem), .failure(PasteboardError.privateItem): CopyNotifier.shared.settle(readAt: date)
+                case .failure: break
+                }
             }
         }
     }
@@ -226,6 +241,8 @@ private extension PasteboardMonitor
 
     func handlePasteboardChange()
     {
+        let date = Date()
+
         // In the background iOS reports a change count of 0.
         let changeCount = UIPasteboard.general.changeCount
         Diagnostics.shared.log("Pasteboard change notification; state=\(UIApplication.shared.applicationState.rawValue) ignore=\(self.ignoreNextPasteboardChange)")
@@ -233,6 +250,12 @@ private extension PasteboardMonitor
 
         guard !self.ignoreNextPasteboardChange else {
             self.ignoreNextPasteboardChange = false
+            return
+        }
+
+        UserDefaults.shared.hasSkippedCopy = UserDefaults.shared.isSavingPaused
+        guard !UserDefaults.shared.isSavingPaused else {
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
             return
         }
 
@@ -279,7 +302,15 @@ private extension PasteboardMonitor
                         return
 
                     default:
-                        self.captureUsingExtension()
+                        // iOS hides the copy from the app here, so have something it does show the copy to save it.
+                        if UserDefaults.shared.usesCopyNotifications
+                        {
+                            CopyNotifier.shared.post(for: date)
+                        }
+                        else
+                        {
+                            self.captureUsingExtension()
+                        }
                         return
                     }
 
@@ -404,5 +435,10 @@ private extension PasteboardMonitor
     func didChangePasteboard()
     {
         DatabaseManager.shared.refresh()
+
+        if let date = UserDefaults.shared.lastBackgroundReadDate
+        {
+            CopyNotifier.shared.settle(readAt: date)
+        }
     }
 }

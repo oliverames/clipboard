@@ -5,6 +5,7 @@
 
 import AppIntents
 import UIKit
+import UniformTypeIdentifiers
 
 import ClipboardKit
 
@@ -63,6 +64,72 @@ struct SaveClipboardIntent: AppIntent
     }
 }
 
+/// Saves what another action passes in. Unlike the app, the Shortcuts app can read the clipboard in the background,
+/// so an automation can get the clipboard and hand it over here.
+struct AddClippingIntent: AppIntent
+{
+    static let title: LocalizedStringResource = "Add Clipping"
+    static let description = IntentDescription("Saves text, a link or an image to Clipboard without opening it. Use it after Get Clipboard.")
+
+    static var supportedModes: IntentModes { .background }
+
+    // It only adds to the history and returns nothing from it.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+
+    @Parameter(title: "Content", supportedContentTypes: [.text, .url, .image], inputConnectionBehavior: .connectToPreviousIntentResult)
+    var content: IntentFile
+
+    static var parameterSummary: some ParameterSummary { Summary("Add \(\.$content) to Clipboard") }
+
+    func perform() async throws -> some IntentResult
+    {
+        // The copy may be the reason for the pause.
+        guard !UserDefaults.shared.isSavingPaused else { return .result() }
+
+        let startDate = Date()
+        let types = self.content.availableContentTypes
+
+        // Never the content itself, only its formats.
+        CaptureLedger.shared.record(.shortcutRan, changeCount: UIPasteboard.general.changeCount, note: types.map(\.identifier).joined(separator: " "))
+
+        try await DatabaseManager.shared.prepareStore()
+
+        var snapshot = [String: Data]()
+        for type in types where [.text, .url, .image].contains(where: type.conforms(to:))
+        {
+            snapshot[type.identifier] = try? await self.content.data(contentType: type)
+        }
+
+        if snapshot.isEmpty
+        {
+            snapshot[(self.content.type ?? .utf8PlainText).identifier] = self.content.data
+        }
+
+        do
+        {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                DatabaseManager.shared.savePasteboard(snapshot: [snapshot], isFromShortcut: true) { (result) in
+                    CaptureLedger.shared.recordSave(result, changeCount: 0)
+                    continuation.resume(with: result)
+                }
+            }
+        }
+        catch PasteboardError.duplicateItem
+        {
+            // Two notifications close together both read the newer copy.
+        }
+        catch PasteboardError.privateItem
+        {
+            // Skipped on purpose.
+        }
+
+        UserDefaults.shared.markBackgroundRead(startedAt: startDate)
+        await MainActor.run { CopyNotifier.shared.settle(readAt: startDate) }
+
+        return .result()
+    }
+}
+
 struct GetLatestClippingIntent: AppIntent
 {
     static let title: LocalizedStringResource = "Get Latest Clipping"
@@ -81,6 +148,8 @@ struct GetLatestClippingIntent: AppIntent
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let text: String = try await context.perform {
             let fetchRequest = PasteboardItem.historyFetchRequest()
+            // The history puts pinned clippings first, but the latest one is wanted here whether or not it's pinned.
+            fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
             fetchRequest.fetchLimit = 1
 
             guard let item = try context.fetch(fetchRequest).first else { throw ClipIntentError.noClippings }

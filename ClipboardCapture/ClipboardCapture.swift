@@ -5,7 +5,7 @@
 //  Tries to save a copy the app heard in the background but couldn't read.
 //
 //  The app starts this extension itself for each copy, with no notification. On an iPhone running iOS 27.4
-//  the read is refused, though the simulator allows it, so CaptureWindow is what works there. Its activation
+//  the read is refused, though the simulator allows it, so CopyNotifier is used there instead. Its activation
 //  rule never matches, so it doesn't show up in the share sheet.
 //
 

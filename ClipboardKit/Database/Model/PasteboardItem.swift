@@ -86,6 +86,23 @@ public class PasteboardItem: NSManagedObject, Identifiable
         return url.absoluteString.removingPercentEncoding == text
     }
 
+    /// Whether two clippings share their text, address or image data, whatever other formats each one has.
+    func hasSameContent(as item: PasteboardItem) -> Bool
+    {
+        func strings(in item: PasteboardItem) -> Set<String>
+        {
+            let representations = item.representations.filter { $0.type == .text || $0.type == .url }
+            return Set(representations.compactMap { $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) })
+        }
+
+        func images(in item: PasteboardItem) -> Set<Data>
+        {
+            return Set(item.representations.filter { $0.type == .image }.compactMap(\.dataValue))
+        }
+
+        return !strings(in: self).isDisjoint(with: strings(in: item)) || !images(in: self).isDisjoint(with: images(in: item))
+    }
+
     override public func awakeFromInsert()
     {
         super.awakeFromInsert()

@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CB970000000000000000002D /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
+		CB970000000000000000002E /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
+		CB970000000000000000002B /* PrivateCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002A /* PrivateCopyTests.swift */; };
+		CB9700000000000000000029 /* PrivateCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000028 /* PrivateCopy.swift */; };
+		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
+		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
+		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
 		D83BE9D0FC5BD251B8D08123 /* CrashReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F74DA4EB0D1D2E233D2B520 /* CrashReporting.swift */; };
 		CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */; };
 		D1E4B0A89C06E11B6A762E5E /* DiagnosticsScrubberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F816D0DD968FDE07256962C /* DiagnosticsScrubberTests.swift */; };
@@ -85,11 +92,13 @@
 		D1A2B3C4D5E6F708192A3B701 /* LinkPreviewCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A2B3C4D5E6F708192A3B702 /* LinkPreviewCache.swift */; };
 		66F0BC5BEC0EE57370CE1096 /* ClippingDetailViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EB4BF6F75276895023EF239 /* ClippingDetailViewController.swift */; };
 		CA9700000000000000000003 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA9700000000000000000002 /* ClipboardCapture.swift */; };
+		CB9700000000000000000003 /* NotificationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000002 /* NotificationViewController.swift */; };
 		CA9700000000000000000005 /* CaptureExtensionClient.m in Sources */ = {isa = PBXBuildFile; fileRef = CA9700000000000000000004 /* CaptureExtensionClient.m */; };
 		CA9700000000000000000007 /* PasteboardCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA9700000000000000000006 /* PasteboardCapturer.swift */; };
 		CA9700000000000000000009 /* FuzzyMatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA9700000000000000000008 /* FuzzyMatcherTests.swift */; };
 		CA9700000000000000000109 /* MistakenURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA9700000000000000000108 /* MistakenURLTests.swift */; };
 		CA9700000000000000000013 /* ClipboardCapture.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = CA9700000000000000000001 /* ClipboardCapture.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CB9700000000000000000013 /* ClipboardNotification.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000001 /* ClipboardNotification.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -163,6 +172,13 @@
 			remoteGlobalIDString = CA970000000000000000000D;
 			remoteInfo = ClipboardCapture;
 		};
+		CB9700000000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BFC1F39122AF0D0E003AC21A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CB970000000000000000000D;
+			remoteInfo = ClipboardNotification;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -186,6 +202,7 @@
 			files = (
 				BFC177082399BC4F0058AC51 /* ClipboardReader.appex in Embed App Extensions */,
 				CA9700000000000000000013 /* ClipboardCapture.appex in Embed App Extensions */,
+				CB9700000000000000000013 /* ClipboardNotification.appex in Embed App Extensions */,
 				BF7E6FE7247C4FCD0058F4D4 /* ClipboardKeyboard.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
@@ -194,6 +211,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
+		CB970000000000000000002A /* PrivateCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopyTests.swift; sourceTree = "<group>"; };
+		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
+		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
+		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
+		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
 		C4537C902A4696ED25A5B9EB /* Diagnostics.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Diagnostics.xcconfig; sourceTree = "<group>"; };
 		4F74DA4EB0D1D2E233D2B520 /* CrashReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporting.swift; sourceTree = "<group>"; };
 		0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsScrubber.swift; sourceTree = "<group>"; };
@@ -280,13 +303,17 @@
 		D1A2B3C4D5E6F708192A3B702 /* LinkPreviewCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPreviewCache.swift; sourceTree = "<group>"; };
 		4EB4BF6F75276895023EF239 /* ClippingDetailViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingDetailViewController.swift; sourceTree = "<group>"; };
 		CA9700000000000000000001 /* ClipboardCapture.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClipboardCapture.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CB9700000000000000000001 /* ClipboardNotification.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClipboardNotification.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA9700000000000000000002 /* ClipboardCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardCapture.swift; sourceTree = "<group>"; };
+		CB9700000000000000000002 /* NotificationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationViewController.swift; sourceTree = "<group>"; };
 		CA9700000000000000000004 /* CaptureExtensionClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CaptureExtensionClient.m; sourceTree = "<group>"; };
 		CA9700000000000000000006 /* PasteboardCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardCapturer.swift; sourceTree = "<group>"; };
 		CA9700000000000000000008 /* FuzzyMatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuzzyMatcherTests.swift; sourceTree = "<group>"; };
 		CA9700000000000000000108 /* MistakenURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MistakenURLTests.swift; sourceTree = "<group>"; };
 		CA970000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CB970000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		CA970000000000000000000B /* ClipboardCapture.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClipboardCapture.entitlements; sourceTree = "<group>"; };
+		CB970000000000000000000B /* ClipboardNotification.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClipboardNotification.entitlements; sourceTree = "<group>"; };
 		CA970000000000000000001E /* CaptureExtensionClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CaptureExtensionClient.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -339,6 +366,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CB970000000000000000000F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -364,6 +398,8 @@
 				C3F8A8D7723EDFF5E39984C6 /* CaptureLedgerTests.swift */,
 				A32CAFB052E6B0464DCB6806 /* ChangeCountGateTests.swift */,
 				CA9700000000000000000008 /* FuzzyMatcherTests.swift */,
+				CB9700000000000000000024 /* PendingCopiesTests.swift */,
+				CB970000000000000000002A /* PrivateCopyTests.swift */,
 				CA9700000000000000000108 /* MistakenURLTests.swift */,
 				86A8F270A629D489169F1784 /* DatabaseStoreRaceTests.swift */,
 				4F816D0DD968FDE07256962C /* DiagnosticsScrubberTests.swift */,
@@ -445,6 +481,7 @@
 				CA970000000000000000001E /* CaptureExtensionClient.h */,
 				CA9700000000000000000004 /* CaptureExtensionClient.m */,
 				BFF9E4922555F4F40052B1B2 /* LocationManager.swift */,
+				CB9700000000000000000020 /* CopyNotifier.swift */,
 				D1A2B3C4D5E6F708192A3B4D /* PasteboardDaemonReader.h */,
 				D1A2B3C4D5E6F708192A3B4E /* PasteboardDaemonReader.m */,
 			);
@@ -507,6 +544,7 @@
 			children = (
 				BFC1770C2399BCF90058AC51 /* ClipboardReader.entitlements */,
 				D1A2B3C4D5E6F708192A3B602 /* ClipboardWidget.swift */,
+				CB970000000000000000002C /* WidgetIntents.swift */,
 				6FA289D7946A913A3D97ED75 /* ClipboardWidgetPreviews.swift */,
 				BFC177052399BC4F0058AC51 /* Info.plist */,
 			);
@@ -523,12 +561,23 @@
 			path = ClipboardCapture;
 			sourceTree = "<group>";
 		};
+		CB970000000000000000000C /* ClipboardNotification */ = {
+			isa = PBXGroup;
+			children = (
+				CB970000000000000000000B /* ClipboardNotification.entitlements */,
+				CB9700000000000000000002 /* NotificationViewController.swift */,
+				CB970000000000000000000A /* Info.plist */,
+			);
+			path = ClipboardNotification;
+			sourceTree = "<group>";
+		};
 		BFC1F39022AF0D0E003AC21A = {
 			isa = PBXGroup;
 			children = (
 				BFC1F39B22AF0D0E003AC21A /* Clipboard */,
 				BFC9E65122B1A22700974663 /* ClipboardKit */,
 				CA970000000000000000000C /* ClipboardCapture */,
+				CB970000000000000000000C /* ClipboardNotification */,
 				BFC176FF2399BC4F0058AC51 /* ClipboardReader */,
 				BF7E6FE1247C4FCD0058F4D4 /* ClipboardKeyboard */,
 				BF1D5C6722B029090062F474 /* Dependencies */,
@@ -545,6 +594,7 @@
 				BFC1F39922AF0D0E003AC21A /* Clipboard.app */,
 				BFC9E65022B1A22700974663 /* ClipboardKit.framework */,
 				CA9700000000000000000001 /* ClipboardCapture.appex */,
+				CB9700000000000000000001 /* ClipboardNotification.appex */,
 				BFC176FC2399BC4F0058AC51 /* ClipboardReader.appex */,
 				BF7E6FE0247C4FCD0058F4D4 /* ClipboardKeyboard.appex */,
 				8964E8ED07BBEE4753F5A128 /* ClipboardKitTests.xctest */,
@@ -661,6 +711,8 @@
 				4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */,
 				A87694482FE90DB2AD392F02 /* CaptureLedger.swift */,
 				CA9700000000000000000006 /* PasteboardCapturer.swift */,
+				CB9700000000000000000022 /* PendingCopies.swift */,
+				CB9700000000000000000028 /* PrivateCopy.swift */,
 				0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */,
 			);
 			path = Logic;
@@ -748,6 +800,22 @@
 			productReference = CA9700000000000000000001 /* ClipboardCapture.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		CB970000000000000000000D /* ClipboardNotification */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CB9700000000000000000016 /* Build configuration list for PBXNativeTarget "ClipboardNotification" */;
+			buildPhases = (
+				CB970000000000000000000E /* Sources */,
+				CB970000000000000000000F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ClipboardNotification;
+			productName = ClipboardNotification;
+			productReference = CB9700000000000000000001 /* ClipboardNotification.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		BFC1F39822AF0D0E003AC21A /* Clipboard */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = BFC1F3AB22AF0D0F003AC21A /* Build configuration list for PBXNativeTarget "Clipboard" */;
@@ -764,6 +832,7 @@
 				BF1D5C7D22B029E80062F474 /* PBXTargetDependency */,
 				BFC9E65622B1A22700974663 /* PBXTargetDependency */,
 				CA9700000000000000000010 /* PBXTargetDependency */,
+				CB9700000000000000000010 /* PBXTargetDependency */,
 				BFC177072399BC4F0058AC51 /* PBXTargetDependency */,
 				BF7E6FE6247C4FCD0058F4D4 /* PBXTargetDependency */,
 			);
@@ -855,6 +924,7 @@
 				BFC1F39822AF0D0E003AC21A /* Clipboard */,
 				BFC9E64F22B1A22700974663 /* ClipboardKit */,
 				CA970000000000000000000D /* ClipboardCapture */,
+				CB970000000000000000000D /* ClipboardNotification */,
 				BFC176FB2399BC4F0058AC51 /* ClipboardReader */,
 				BF7E6FDF247C4FCD0058F4D4 /* ClipboardKeyboard */,
 				9500072A64DDDFF6636462B8 /* ClipboardKitTests */,
@@ -931,6 +1001,8 @@
 				D1E4B0A89C06E11B6A762E5E /* DiagnosticsScrubberTests.swift in Sources */,
 				A74074A1E5268DFBA7E2C657 /* ChangeCountGateTests.swift in Sources */,
 				CA9700000000000000000009 /* FuzzyMatcherTests.swift in Sources */,
+				CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */,
+				CB970000000000000000002B /* PrivateCopyTests.swift in Sources */,
 				CA9700000000000000000109 /* MistakenURLTests.swift in Sources */,
 				13A013EEE4563B478F09A852 /* DatabaseStoreRaceTests.swift in Sources */,
 			);
@@ -949,6 +1021,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D1A2B3C4D5E6F708192A3B601 /* ClipboardWidget.swift in Sources */,
+				CB970000000000000000002D /* WidgetIntents.swift in Sources */,
 				A7DD84BA4EF3B63AE520FAE5 /* ClipboardWidgetPreviews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -972,7 +1045,9 @@
 				FE3D0E4E8567A67E142FE4F8 /* DemoClippings.swift in Sources */,
 				66F0BC5BEC0EE57370CE1096 /* ClippingDetailViewController.swift in Sources */,
 				4759DDA5D0700B3E5AA0CC63 /* ClipIntents.swift in Sources */,
+				CB970000000000000000002E /* WidgetIntents.swift in Sources */,
 				BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */,
+				CB9700000000000000000021 /* CopyNotifier.swift in Sources */,
 				BF8F76F3254CC0E0005AF18B /* SceneDelegate.swift in Sources */,
 				BF770E6522BC7688002A40FE /* UIDevice+Vibration.swift in Sources */,
 				B49DD26259BD404EB999F748 /* PasteboardItem+CopyAs.swift in Sources */,
@@ -994,6 +1069,8 @@
 			files = (
 				78BB6840A2255515D3A40C06 /* CaptureLedger.swift in Sources */,
 				CA9700000000000000000007 /* PasteboardCapturer.swift in Sources */,
+				CB9700000000000000000023 /* PendingCopies.swift in Sources */,
+				CB9700000000000000000029 /* PrivateCopy.swift in Sources */,
 				CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */,
 				BF0BDE5E22B47D4900E1419D /* UserDefaults+App.swift in Sources */,
 				BFC9E67C22B2CA4400974663 /* CFNotification+PasteboardListener.swift in Sources */,
@@ -1027,6 +1104,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				CA9700000000000000000003 /* ClipboardCapture.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB970000000000000000000E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB9700000000000000000003 /* NotificationViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1069,6 +1154,11 @@
 			isa = PBXTargetDependency;
 			target = CA970000000000000000000D /* ClipboardCapture */;
 			targetProxy = CA9700000000000000000011 /* PBXContainerItemProxy */;
+		};
+		CB9700000000000000000010 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CB970000000000000000000D /* ClipboardNotification */;
+			targetProxy = CB9700000000000000000011 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1208,6 +1298,27 @@
 			};
 			name = Debug;
 		};
+		CB9700000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClipboardNotification/ClipboardNotification.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 84M4ZF255G;
+				INFOPLIST_FILE = ClipboardNotification/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.oliverames.clipboard.ClipboardNotification;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		CA9700000000000000000015 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1222,6 +1333,27 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.oliverames.clipboard.ClipboardCapture;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		CB9700000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClipboardNotification/ClipboardNotification.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 84M4ZF255G;
+				INFOPLIST_FILE = ClipboardNotification/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.oliverames.clipboard.ClipboardNotification;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -1567,6 +1699,15 @@
 			buildConfigurations = (
 				CA9700000000000000000014 /* Debug */,
 				CA9700000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CB9700000000000000000016 /* Build configuration list for PBXNativeTarget "ClipboardNotification" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CB9700000000000000000014 /* Debug */,
+				CB9700000000000000000015 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -4,9 +4,12 @@
 
 - On a phone, iOS refuses the capture extension and the widget while another app is in front, so neither saves
   background copies. An earlier entry said the extension worked; that was only true in the simulator.
-- With a Picture in Picture window up, iOS showed the app two copies made in the background. `CaptureWindow` adds
-  that as a setting, off by default. Still to test on a phone: real saves, bursts, the window tucked away, the lock
-  screen, long runs and battery. Results are in `docs/ios-pasteboard-background-access.md`.
+- With a Picture in Picture window up, iOS showed the app two copies made in the background. That code is on the
+  `capture-window` branch as a fallback. Results are in `docs/ios-pasteboard-background-access.md`.
+- `CopyNotifier` posts a quiet notification for each copy, for a Shortcuts automation to save with the new Add
+  Clipping action. Pulling the notification down saves the copy too. Neither is tested on a phone yet.
+- Added a pause, a widget button that trashes the latest clipping, and skipping of private copies.
+- Link previews find sharper icons and show page photos. Trashing a clipping offers Undo and selects the next one.
 - The widget's Save button now opens the app, because iOS refused the widget's own read.
 - A copy made while Clipboard is on screen but covered, as by the screenshot editor, is saved when it's active
   again. Not yet tested on a phone.

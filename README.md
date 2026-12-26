@@ -5,7 +5,7 @@
 <h1 align="center">Clipboard</h1>
 
 <p align="center">
-  <strong>A clipboard history for iOS, with an optional window that keeps it watching while you work in other apps.</strong>
+  <strong>A clipboard history for iOS that can also save what you copy in other apps.</strong>
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 ---
 
-Clipboard keeps a searchable history of what you copy: text, rich text, images, links, and code. Open it and it saves your latest copy, or turn on its small Capture Window to let it watch while you use other apps. The history lives on your iPhone. On an open iPhone Duo it sits beside the clipping you're reading, with a sidebar for collections and categories.
+Clipboard keeps a searchable history of what you copy: text, rich text, images, links, and code. Open it and it saves your latest copy, or set up its Shortcuts automation to save copies you make in other apps. The history lives on your iPhone. On an open iPhone Duo it sits beside the clipping you're reading, with a sidebar for collections and categories.
 
 ## Why this exists
 
@@ -38,7 +38,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 ### Capture
 - Saves text, rich text, images, links, and code. See [How capture works](#how-capture-works) for when it can.
 - Detects code snippets so you can filter for them.
-- Shows link previews, including the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
+- Shows link previews with the page's photo and its sharpest icon, or the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
 
 ### Browse
 - **List or grid.** Read the history as a list, or as a grid of cards that preview text, links, and images.
@@ -57,14 +57,15 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, and Remove Duplicate Lines.
 - **Keyboard.** A keyboard extension lists recent clippings. Pick one to copy it back to the clipboard, then paste it into any app.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping. The second action is off until you turn on Allow Shortcuts Access, and it requires an unlocked device.
-- **Settings.** Choose how many clippings to keep, turn the Capture Window on or off, turn link previews on or off, and reopen the setup guide.
+- **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting skips text that looks like a password or a code.
+- **Settings.** Choose how many clippings to keep, turn saving from other apps on or off, turn link previews on or off, and reopen the setup guide.
 
 ## How capture works
 
 iOS hides the clipboard from an app in the background, so what Clipboard can save depends on what's on screen.
 
 - **Clipboard is open.** It saves each copy as you make it. Opening it also saves whatever is on the clipboard at that moment, but only that one copy.
-- **The Capture Window is on.** Clipboard keeps a small Picture in Picture window up while you use other apps. In phone tests, iOS showed the app new copies while the window was up. Saving them this way hasn't been tested on a phone yet, so the window is off by default. Turn it on in Clipboard's settings, and open Clipboard again if the window closes.
+- **Save Copies from Other Apps is on.** Clipboard posts a quiet notification for each copy. An automation in Shortcuts runs when it arrives, gets the clipboard, and passes it to Clipboard's Add Clipping action. The notification never says what you copied, makes no sound, and is removed once the copy is saved. This route hasn't been tested on a phone yet, so it's off by default. You can also pull the notification down to save the copy.
 - **Neither.** Clipboard still notices each copy, but iOS won't let it read one until you open it.
 
 Always location access keeps Clipboard running so it notices copies. Your location is never saved. Swiping Clipboard away in the app switcher stops it until you open it again. Copies you make from within Clipboard are ignored.
@@ -77,7 +78,7 @@ Install Clipboard on your iPhone (see [Building from source](#building-from-sour
 
 1. **Allow paste access.** Go to Settings, then Privacy & Security, then Paste from Other Apps, then Clipboard, and choose Allow. The option appears after Clipboard reads the clipboard once.
 2. **Keep Clipboard running.** Go to Settings, then Clipboard, then Location, and choose Always.
-3. **Optional: background capture.** In Clipboard's settings, turn on Capture Window.
+3. **Optional: save copies from other apps.** In Clipboard's settings, turn on Save Copies from Other Apps, then follow Set Up the Automation.
 4. **Optional: Shortcuts access.** In Clipboard's settings, turn on Allow Shortcuts Access.
 
 ### Adding the widget
@@ -129,6 +130,7 @@ Debug builds report only when launched with `-ClipboardCrashReports YES` or `-Cl
 | `Clipboard` | The app: history, clipping detail, settings, onboarding, Shortcuts intents, and pasteboard monitoring |
 | `ClipboardKeyboard` | Keyboard extension that lists recent clippings |
 | `ClipboardCapture` | Extension the app starts for a copy it can't read itself. iOS refuses its read on a phone; it's kept in case that changes |
+| `ClipboardNotification` | Notification extension that saves the current copy when its notification is pulled down |
 | `ClipboardReader` | Widget that shows the size of the history and opens the app to save the current copy |
 | `ClipboardKit` | Shared framework: the Core Data model, code detection, fuzzy search, transforms, link previews, and SwiftUI keyboard views |
 | `Dependencies/Roxas` | Utility framework, included as a Git submodule from [oliverames/Roxas](https://github.com/oliverames/Roxas/tree/clipboard-ios16), a fork of Riley Testut's Roxas with the iOS deployment target raised to 16.0 for current Xcode |
@@ -137,7 +139,7 @@ The Core Data model has three entities. `PasteboardItem` holds each clipping, wi
 
 ## Status
 
-Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Background capture depends on the Capture Window, which still needs real saves, long runs and the lock screen tested on a phone. A record of capture attempts, without contents, is in Settings, then Diagnostics.
+Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, still has to be tested on a phone. A record of capture attempts, without contents, is in Settings, then Diagnostics.
 
 **Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
 

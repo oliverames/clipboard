@@ -63,6 +63,12 @@ private extension PasteboardCapturer
 
     func captureCurrentCopy()
     {
+        guard !UserDefaults.shared.isSavingPaused else
+        {
+            self.didFailToRead = false
+            return self.finish()
+        }
+
         let pasteboard = UIPasteboard.general
         let changeCount = pasteboard.changeCount
 

@@ -39,6 +39,27 @@ public extension UserDefaults
     /// Reads the general pasteboard from the private pasteboard daemon, which keeps the original types.
     @NSManaged var usesPasteboardDaemonReader: Bool
 
+    /// Posts a quiet notification for each copy made in another app, so a Shortcuts automation can save it.
+    @NSManaged var usesCopyNotifications: Bool
+
+    /// When the pasteboard was last read outside the app and its copy saved.
+    @NSManaged var lastBackgroundReadDate: Date?
+
+    /// The date of the newest clipping saved by a shortcut, which can hold fewer formats than the copy did.
+    @NSManaged var lastShortcutClippingDate: Date?
+
+    /// Copies announced with a notification that nothing saved in time.
+    @NSManaged var missedCopyCount: Int
+
+    /// Skips text that looks like a password, a key or a sign-in code. See `PrivateCopy`.
+    @NSManaged var skipsLikelySecrets: Bool
+
+    /// Until when nothing is saved. The distant future means until the person resumes.
+    @NSManaged var savingPauseEndDate: Date?
+
+    /// Whether the current copy was made during a pause, so it isn't saved once the pause ends.
+    @NSManaged var hasSkippedCopy: Bool
+
     /// Records a content-free ledger of capture events into the App Group so the
     /// background pipeline can be measured. See `CaptureLedger`.
     @NSManaged var captureDiagnosticsEnabled: Bool
@@ -54,6 +75,20 @@ public extension UserDefaults
 
 public extension UserDefaults
 {
+    static let shortPause: TimeInterval = 10 * 60
+
+    var isSavingPaused: Bool { (self.savingPauseEndDate ?? .distantPast) > Date() }
+
+    func pauseSaving(until date: Date)
+    {
+        self.savingPauseEndDate = date
+    }
+
+    func resumeSaving()
+    {
+        self.savingPauseEndDate = nil
+    }
+
     func registerAppDefaults()
     {
         // Capture diagnostics default on for development and device measurement,

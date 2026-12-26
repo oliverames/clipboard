@@ -10,6 +10,7 @@ import UIKit
 import SwiftUI
 import CoreLocation
 import WidgetKit
+import UserNotifications
 
 import ClipboardKit
 
@@ -49,6 +50,10 @@ struct SettingsView: View
     @State private var historyLimit = UserDefaults.shared.historyLimit
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
+    @State private var usesCopyNotifications = UserDefaults.shared.usesCopyNotifications
+    @State private var notificationStatus: UNAuthorizationStatus?
+    @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
+    @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -91,13 +96,56 @@ struct SettingsView: View
                         Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
                     }
 
+                    Toggle(isOn: self.$usesCopyNotifications) {
+                        Label("Save Copies from Other Apps", systemImage: "bell.badge")
+                    }
+
+                    if self.usesCopyNotifications
+                    {
+                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Automation", systemImage: "square.2.layers.3d") }
+
+                        if self.notificationStatus == .denied
+                        {
+                            LabeledContent {
+                                Text("Off").foregroundStyle(.orange)
+                            } label: {
+                                Label("Notifications", systemImage: "bell.slash")
+                            }
+                        }
+
+                        if let date = UserDefaults.shared.lastBackgroundReadDate
+                        {
+                            LabeledContent("Last Saved", value: date.formatted(date: .abbreviated, time: .shortened))
+                        }
+
+                        if self.missedCopyCount > 0
+                        {
+                            LabeledContent {
+                                Button("Clear") {
+                                    UserDefaults.shared.missedCopyCount = 0
+                                    self.missedCopyCount = 0
+                                }
+                            } label: {
+                                Label("\(self.missedCopyCount) copies may be missing", systemImage: "exclamationmark.triangle")
+                            }
+                        }
+                    }
+
                     // The app can't read the paste setting, so this is always here to check it.
                     Button("Location and Paste Settings", systemImage: "gear", action: self.openSystemSettings)
 
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Saving copies in the background needs Always location access, and Paste from Other Apps set to Allow. Location access only keeps Clipboard running, and your location is never saved. The widget is a backup for when Clipboard isn't running.")
+                    Text("iOS hides copies made in other apps, so Clipboard posts a quiet notification for each one, and an automation in Shortcuts saves it. The notification never shows what you copied. Without this, opening Clipboard saves the latest copy. Always location access keeps Clipboard running, and your location is never saved.")
+                }
+
+                Section {
+                    Toggle(isOn: self.$skipsLikelySecrets) {
+                        Label("Skip Passwords and Codes", systemImage: "key")
+                    }
+                } footer: {
+                    Text("Doesn't save text that looks like a password, a key or a sign-in code. It's a guess, so it can miss some and skip others by mistake. Copies an app marks as private are always skipped when iOS shows the mark, but Shortcuts doesn't pass it on.")
                 }
 
                 Section {
@@ -174,18 +222,29 @@ struct SettingsView: View
             SmartCategorizer.shared.run()
             NotificationCenter.default.post(name: .settingsDidChange, object: nil)
         }
+        .onChange(of: self.usesCopyNotifications) { _, value in
+            UserDefaults.shared.usesCopyNotifications = value
+            guard value else { return }
+            Task { self.notificationStatus = await CopyNotifier.shared.requestAuthorization() }
+        }
+        .onChange(of: self.skipsLikelySecrets) { _, value in
+            UserDefaults.shared.skipsLikelySecrets = value
+        }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             self.locationStatus = CLLocationManager().authorizationStatus
-            Task { await self.updateWidgetStatus() }
+            self.missedCopyCount = UserDefaults.shared.missedCopyCount
+            Task { await self.updateStatus() }
         }
-        .task { await self.updateWidgetStatus() }
+        .task { await self.updateStatus() }
     }
 
-    private func updateWidgetStatus() async
+    private func updateStatus() async
     {
+        self.notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+
         guard let configurations = try? await WidgetCenter.shared.currentConfigurations() else { return }
         self.hasWidget = !configurations.isEmpty
     }
@@ -210,5 +269,38 @@ struct SettingsView: View
     private func openSystemSettings()
     {
         UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+    }
+}
+
+/// How to make the automation, which iOS doesn't let an app do by itself.
+private struct AutomationSetupView: View
+{
+    private let steps: [LocalizedStringKey] = [
+        "In Shortcuts, make a new shortcut.",
+        "Add the trigger **When I receive a notification**, and choose **Clipboard**. Turn off **Ask Before Running** and **Notify When Run**.",
+        "Add the action **Get Clipboard**.",
+        "Add Clipboard's action **Add Clipping**.",
+        "Copy something in another app. If Shortcuts asks to use the clipboard, choose **Always Allow**."
+    ]
+
+    var body: some View
+    {
+        Form {
+            Section {
+                ForEach(Array(self.steps.enumerated()), id: \.offset) { index, step in
+                    Label { Text(step) } icon: { Image(systemName: "\(index + 1).circle.fill") }
+                }
+            } footer: {
+                Text("If you copy twice in quick succession, only the second copy may be saved.")
+            }
+
+            Section {
+                Link(destination: URL(string: "shortcuts://create-shortcut")!) {
+                    Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+                }
+            }
+        }
+        .navigationTitle("Automation")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

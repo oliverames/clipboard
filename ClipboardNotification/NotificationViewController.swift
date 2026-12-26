@@ -1,0 +1,76 @@
+//
+//  NotificationViewController.swift
+//  ClipboardNotification
+//
+//  Saves the current copy when its notification is pulled down. The notification is on screen then, which is
+//  when iOS lets an extension read the pasteboard.
+//
+
+import UIKit
+import UserNotifications
+import UserNotificationsUI
+
+import ClipboardKit
+
+@objc(NotificationViewController)
+final class NotificationViewController: UIViewController, UNNotificationContentExtension
+{
+    /// The first read can come just before the notification counts as being on screen.
+    private static let retryDelay: TimeInterval = 0.5
+    private static let maximumAttempts = 4
+
+    private let label = UILabel()
+
+    override func viewDidLoad()
+    {
+        super.viewDidLoad()
+
+        self.label.text = NSLocalizedString("Saving…", comment: "")
+        self.label.font = .preferredFont(forTextStyle: .headline)
+        self.label.adjustsFontForContentSizeCategory = true
+        self.label.textAlignment = .center
+        self.label.numberOfLines = 0
+        self.label.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(self.label)
+
+        NSLayoutConstraint.activate([
+            self.label.leadingAnchor.constraint(equalTo: self.view.layoutMarginsGuide.leadingAnchor),
+            self.label.trailingAnchor.constraint(equalTo: self.view.layoutMarginsGuide.trailingAnchor),
+            self.label.topAnchor.constraint(equalTo: self.view.topAnchor, constant: 16),
+            self.label.bottomAnchor.constraint(equalTo: self.view.bottomAnchor, constant: -16)
+        ])
+    }
+
+    func didReceive(_ notification: UNNotification)
+    {
+        self.save(notification, attempt: 1)
+    }
+
+    private func save(_ notification: UNNotification, attempt: Int)
+    {
+        let startDate = Date()
+
+        PasteboardCapturer.shared.capture {
+            guard PasteboardCapturer.shared.didFailToRead else { return self.finish(notification, startDate: startDate) }
+
+            guard attempt < Self.maximumAttempts else {
+                self.label.text = NSLocalizedString("Couldn't save this copy. Tap to open Clipboard and save it.", comment: "")
+                return
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelay) {
+                self.save(notification, attempt: attempt + 1)
+            }
+        }
+    }
+
+    private func finish(_ notification: UNNotification, startDate: Date)
+    {
+        // Lets the app remove the notifications for earlier copies as well.
+        UserDefaults.shared.markBackgroundRead(startedAt: startDate)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangePasteboard, nil, nil, true)
+
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notification.request.identifier])
+        self.extensionContext?.dismissNotificationContentExtension()
+    }
+}

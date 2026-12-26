@@ -2,7 +2,7 @@
 
 Ames Consulting, LLC develops Clipboard. Clipboard has no accounts, no sync, no advertising and no analytics, and it does not sell personal information or use diagnostic information for cross-app tracking.
 
-Your clipboard history stays on your iPhone, in an App Group container shared by the app and its extensions. Location access only keeps Clipboard running in the background, and your location is never saved or sent anywhere. Clippings are sorted into categories by Apple's on-device model, so their contents stay on your iPhone. Link previews contact the page you copied, and App Store icons come from Apple's iTunes Search API. Turn off link previews in Settings to stop those requests.
+Your clipboard history stays on your iPhone, in an App Group container shared by the app and its extensions. Location access only keeps Clipboard running in the background, and your location is never saved or sent anywhere. Clippings are sorted into categories by Apple's on-device model, so their contents stay on your iPhone. Copies an app marks as private are skipped when iOS shows Clipboard the mark. Copies saved through Shortcuts don't carry it, so pause saving before you copy a password. Link previews contact the page you copied and download its icon and photo, and App Store icons come from Apple's iTunes Search API. Turn off link previews in Settings to stop those requests.
 
 ## Crash reports
 

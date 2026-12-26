@@ -40,7 +40,15 @@ struct ClipboardProvider: TimelineProvider
         // over only once the copy is saved.
         PasteboardCapturer.shared.capture {
             ClipboardStore.makeEntry { (entry) in
-                completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(Self.refreshInterval))))
+                var entries = [entry]
+
+                // Show when a pause ends by itself.
+                if let pauseEndDate = entry.pauseEndDate, pauseEndDate < .distantFuture
+                {
+                    entries.append(ClipboardEntry(date: pauseEndDate, count: entry.count, lastSaved: entry.lastSaved))
+                }
+
+                completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(Self.refreshInterval))))
             }
         }
     }
@@ -51,6 +59,7 @@ struct ClipboardEntry: TimelineEntry
     let date: Date
     let count: Int
     var lastSaved: Date? = nil
+    var pauseEndDate: Date? = nil
 }
 
 struct ClipboardWidgetView: View
@@ -96,7 +105,11 @@ struct ClipboardWidgetView: View
 
             Spacer(minLength: 4)
 
-            self.count
+            HStack(alignment: .bottom) {
+                self.count
+                Spacer(minLength: 4)
+                self.pauseButton
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -115,7 +128,12 @@ struct ClipboardWidgetView: View
             HStack(alignment: .center, spacing: 12) {
                 self.status
                     .frame(maxWidth: .infinity, alignment: .leading)
-                self.saveButton
+
+                HStack(spacing: 8) {
+                    self.trashButton
+                    self.pauseButton
+                    self.saveButton
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -150,7 +168,24 @@ struct ClipboardWidgetView: View
     @ViewBuilder
     private var status: some View
     {
-        if let lastSaved = self.entry.lastSaved
+        if let pauseEndDate = self.entry.pauseEndDate
+        {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Paused")
+                    .fontWeight(.semibold)
+
+                if pauseEndDate < .distantFuture
+                {
+                    Text("Until \(pauseEndDate, format: .dateTime.hour().minute())")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.footnote)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityElement(children: .combine)
+        }
+        else if let lastSaved = self.entry.lastSaved
         {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Last saved")
@@ -167,10 +202,33 @@ struct ClipboardWidgetView: View
         }
     }
 
-    /// The small widget is one button, so this only shows what tapping it does.
+    /// Tapping the small widget anywhere but its pause button opens the app, so this only shows what that does.
     private var compactSaveButton: some View
     {
-        Label("Save Clipboard", systemImage: "square.and.arrow.down")
+        self.circleLabel("Save Clipboard", systemImage: "square.and.arrow.down")
+    }
+
+    private var pauseButton: some View
+    {
+        let isPaused = self.entry.pauseEndDate != nil
+
+        return Button(intent: PauseSavingIntent()) {
+            self.circleLabel(isPaused ? "Resume Saving" : "Pause Saving for 10 Minutes", systemImage: isPaused ? "play.fill" : "pause.fill")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var trashButton: some View
+    {
+        Button(intent: TrashLatestClippingIntent()) {
+            self.circleLabel("Move Latest Clipping to Trash", systemImage: "trash")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func circleLabel(_ title: LocalizedStringKey, systemImage: String) -> some View
+    {
+        Label(title, systemImage: systemImage)
             .labelStyle(.iconOnly)
             .font(.body.weight(.semibold))
             .foregroundStyle(self.accent)
@@ -181,7 +239,7 @@ struct ClipboardWidgetView: View
     private var saveButton: some View
     {
         Link(destination: Self.appURL) {
-            Label("Save Clipboard", systemImage: "square.and.arrow.down")
+            Label("Save", systemImage: "square.and.arrow.down")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -213,7 +271,7 @@ struct ClipboardWidget: Widget
             ClipboardWidgetView(entry: entry)
         }
         .configurationDisplayName("Clipboard")
-        .description("Shows how many clippings you have. Tap Save to open Clipboard, which saves what you last copied.")
+        .description("Shows how many clippings you have, and pauses saving. Tap Save to open Clipboard, which saves what you last copied.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -234,7 +292,7 @@ enum ClipboardStore
                 let lastSaved = items.map(\.date).max()
 
                 DispatchQueue.main.async {
-                    completionHandler(ClipboardEntry(date: Date(), count: items.count, lastSaved: lastSaved))
+                    completionHandler(ClipboardEntry(date: Date(), count: items.count, lastSaved: lastSaved, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
                 }
             }
         }

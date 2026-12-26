@@ -39,11 +39,17 @@ taking the window's place still need testing on a phone.
 ## What the app does
 
 - **On screen:** it reads each copy itself, and saves the current one whenever it becomes active.
-- **Capture window on:** `CaptureWindow` starts a small Picture in Picture window when the app is opened. It shows
-  one still picture and plays no sound. While it's up, the app reads each copy itself. iOS only
-  lets the window start while the app is active, so if it's closed it returns the next time the app is opened.
-- **Capture window off:** the app still starts its `ClipboardCapture` extension for each copy, then asks the widget.
-  Both are refused on the phone. They're kept in case an iOS update changes that, and they cost little.
+- **Save Copies from Other Apps on:** `CopyNotifier` posts a quiet notification for each copy. A Shortcuts automation
+  runs when it arrives, gets the clipboard and passes it to `AddClippingIntent`. Pulling the notification down saves
+  the copy through the `ClipboardNotification` extension instead. Neither has been tested on a phone yet.
+- **Setting off:** the app still starts its `ClipboardCapture` extension for each copy, then asks the widget. Both are
+  refused on the phone. They're kept in case an iOS update changes that, and they cost little.
+
+The notification asks for provisional permission, which iOS grants without an alert and which delivers only to
+Notification Center. The pasteboard holds one item, so when copies come close together a read only gets the newest.
+The app counts the others, and any copy not read within a minute, as possibly missed and says so in Settings.
+
+The Picture in Picture window is on the `capture-window` branch.
 
 `CaptureLedger` records each change heard, each read and each refusal, with times and change counts but never what was
 copied. Settings, then Diagnostics, shows the totals. In the background a change count of 0 means iOS hid the
@@ -58,7 +64,8 @@ These are read about, not measured here.
 | Control Center control | One per copy | Runs outside the foreground app, so probably refused |
 | Clipboard's keyboard with Full Access | Switch keyboards | [Reported](https://github.com/SNMac/SYKeyboard/issues/154) to read while visible |
 | Shortcuts automation when an app opens or closes | None after setup | Would catch only the latest copy, if it can read at all |
-| Notification per copy with a Shortcuts trigger | None after setup | Posts a notification for every copy |
+| Notification per copy with a Shortcuts trigger | None after setup | Built, not tested. [Clip 1.3b1](https://www.patreon.com/rileyshane/posts/clip-1-3b1-true-176282946) says it works with hidden notifications |
+| Pulling down that notification | One per copy | Built, not tested. The original Clip saved copies this way |
 | Mac app using Universal Clipboard | None | Only copies that reach a nearby Mac on the same account |
 
 ## Ruled out
@@ -67,6 +74,9 @@ These are read about, not measured here.
   with it, and an iPhone rejects an app signed with it by hand. Developer Mode doesn't change that.
 - **A configuration profile or supervision.** The only clipboard key in Apple's device management schema,
   `requireManagedPasteboard`, restricts pasting between managed and unmanaged apps. Nothing grants a background read.
+- **A notification service extension.** An earlier version of this document said one had read copies here. The Git
+  history has no such extension, only the original content extension, which runs when a notification is pulled down.
+  iOS starts service extensions for remote notifications, not for ones an app posts itself.
 - **Silent audio.** An active audio session on its own left the change count at 0.
 - **A background daemon.** iOS doesn't let an app install one.
 
@@ -77,7 +87,7 @@ Location access keeps the app running so it can hear copies.
 | What happened | Capture |
 |---------------|---------|
 | Another app is in front | The app keeps running and hears copies |
-| iOS ended the app, for example to free memory | A significant location change can start it again in the background. The capture window doesn't return until the app is opened |
+| iOS ended the app, for example to free memory | A significant location change can start it again in the background |
 | Swiped away in the app switcher | Stops until the app is opened |
 | Restarted iPhone | Nothing runs until it's unlocked once. After that a significant location change can start the app |
 
