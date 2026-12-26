@@ -25,7 +25,7 @@
 
 ---
 
-Clipboard keeps a searchable history of what you copy: text, rich text, images, links, and code. It keeps watching the clipboard while you use other apps, so a copy you made a minute ago is still there. The history lives on your iPhone, and the layout accounts for the outer display of iPhone Duo.
+Clipboard keeps a searchable history of what you copy: text, rich text, images, links, and code. It keeps watching the clipboard while you use other apps, so a copy you made a minute ago is still there. The history lives on your iPhone. On an open iPhone Duo it sits beside the clipping you're reading, with a sidebar for collections and categories.
 
 ## Why this exists
 
@@ -37,22 +37,21 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 
 ### Capture
 - Saves text, rich text, images, links, and code copied in other apps.
-- Tags each clipping with where you copied it, when you allow Always location access.
 - Detects code snippets so you can filter for them.
 - Shows link previews, including the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
 
 ### Browse
 - **List or grid.** Read the history as a list, or as a grid of cards that preview text, links, and images.
-- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, and its kind, size, word count, lists, and town.
+- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, and its kind, size, word count, category, and lists.
 - **Context menus and swipes.** Touch and hold a clipping to copy, transform, share, favorite, pin, or file it. Swipe to copy, pin, favorite, or trash.
 
 ### Organize
 - **Favorites and pins.** Mark clippings as favorites to find them in one place. Pinned clippings stay at the top of the history.
+- **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
 - **Lists.** Group related clippings into named lists.
 - **Filters.** Chips above the history show only text, rich text, images, links, or code.
-- **Search.** Fuzzy search finds clippings whose characters appear in order in your query, ignoring case and accents.
+- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents.
 - **Trash.** Deleted clippings move to Trash. Restore them, or empty Trash when you're done.
-- **Map.** See clippings that have a location on a map.
 
 ### Use
 - **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, and Remove Duplicate Lines.
@@ -64,17 +63,17 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 
 Clipboard relies on three things to stay current.
 
-1. **Always location access** keeps Clipboard running in the background. Clipboard uses your location only to tag clippings.
-2. **A direct read.** When the clipboard changes while Clipboard is open, it reads the new copy through the private `Pasteboard.framework` interface and saves it. Opening the app also pulls down whatever is in the clipboard at that moment.
-3. **A widget extension.** iOS won't hand the general clipboard to an app that's in the background, so Clipboard asks a widget extension to read it. The system starts the widget's process on demand, so the copy saves on its own, with no notification and nothing to tap.
+1. **Always location access** keeps Clipboard running in the background, where it hears every copy. Your location is never saved.
+2. **A capture extension.** iOS won't hand the general clipboard to an app that's in the background, but it will to an app extension. Clipboard starts its own extension for each copy through the private `NSExtension` host interface. The extension reads the copy and saves it, with no notification and nothing to tap.
+3. **A direct read.** While Clipboard is open, it reads new copies itself. Opening the app also saves whatever is on the clipboard at that moment.
 
-Copies you make from within Clipboard are ignored. The iOS Simulator doesn't run background monitoring, so test capture on a physical device.
+If the extension can't run, Clipboard asks its widget to read the copy instead. iOS limits how often a widget runs, so that is a backup.
 
-### Why a widget is required
+Copies you make from within Clipboard are ignored. Swiping Clipboard away in the app switcher stops background capture until you open it again.
 
-iOS withholds the general clipboard from apps in the background, and there is no public way around it. The rule is enforced by the pasteboard daemon: it reads the client's code signature and grants background access only to clients carrying the private entitlement `com.apple.Pasteboard.background-access`, to Apple-signed clients, and to app extensions, which it recognises through Launch Services.
+### Why an extension is required
 
-An app extension qualifies, and a widget is the one the system will start on demand without a notification being involved. `WidgetCenter.reloadTimelines` makes the system launch the widget's process, which reads the clipboard and writes the clipping to the shared store.
+iOS withholds the general clipboard from apps in the background, and there is no public way around it. The pasteboard daemon grants background access only to clients carrying the private entitlement `com.apple.Pasteboard.background-access`, to Apple-signed clients, and to app extensions, which it recognises through Launch Services. The extension uses the app's own Paste from Other Apps permission, so that has to be set to Allow.
 
 The entitlement itself can't be used here: Xcode refuses to build it, and the phone rejects an app whose signature contains an entitlement its provisioning profile doesn't cover. Neither does a configuration profile, a silent audio session, nor claiming to own the clipboard's data. The full write-up, with the decompiled decision logic and everything that was ruled out, is in [docs/ios-pasteboard-background-access.md](docs/ios-pasteboard-background-access.md).
 
@@ -88,19 +87,14 @@ Install Clipboard on your iPhone (see [Building from source](#building-from-sour
 
 ### Adding the widget
 
-Background capture runs in a widget extension, because that is the only kind of process
-iOS will start on demand and hand the general clipboard to. The system starts it
-whether or not the widget is on a home screen, but WidgetKit refreshes a widget that
-is actually on a home screen far more eagerly, and it shows your clipping count while
-it's there.
-
-Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
+The widget is optional. It shows recent clippings and has a Save button, and it's the backup for background capture. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
 
 ## Privacy
 
 - Clipboard history stays on your device, in an App Group container shared by the app and its extensions.
-- Clipboard has no accounts, no sync, and no analytics. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links, file names or locations, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
-- Location is used only to tag clippings. To show the town a clipping was copied in, Clipboard sends that clipping's coordinates to Apple Maps once and stores the name with the clipping, so it's deleted when the clipping is. The map screen loads Apple Maps tiles for the area around your tagged clippings.
+- Clipboard has no accounts, no sync, and no analytics. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links or file names, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
+- Location access only keeps Clipboard running in the background. Your location is never saved or sent anywhere.
+- Smart categories use Apple's on-device model, so nothing you copy leaves your iPhone to be sorted. You can turn them off in Settings.
 - Link previews contact the page you copied. For App Store icons, Clipboard searches Apple's iTunes Search API for the site's brand name, such as "github", and downloads the icon. Turn off link previews in Settings to stop these requests.
 
 ## Building from source
@@ -121,13 +115,13 @@ open Clipboard.xcodeproj
 
 Then, in Xcode:
 
-1. Set your development team for the Clipboard, ClipboardKeyboard, ClipboardReader, and ClipboardKit targets.
+1. Set your development team for the Clipboard, ClipboardCapture, ClipboardKeyboard, ClipboardReader, and ClipboardKit targets.
 2. Replace the bundle identifier prefix `com.oliverames.clipboard` with one you own. Replace `group.com.oliverames.clipboard` in the `.entitlements` files and `Info.plist` files to match. All targets must share the same App Group.
 3. Run the Clipboard scheme on a physical iPhone.
 
 ### Crash reporting
 
-The app reports crashes, freezes and non-fatal errors to the `clipboard` Sentry project through `sentry-cocoa`, pinned to 9.31.0 in the Xcode project. The widget and keyboard extensions don't load it, and it doesn't change how the clipboard is monitored. Reports carry no clipboard contents, item titles, links, file names, locations or IP address, and system exception messages are dropped unless they match a known technical format. People can turn reporting off with Share Crash Reports in Settings.
+The app reports crashes, freezes and non-fatal errors to the `clipboard` Sentry project through `sentry-cocoa`, pinned to 9.31.0 in the Xcode project. The widget and keyboard extensions don't load it, and it doesn't change how the clipboard is monitored. Reports carry no clipboard contents, item titles, links, file names or IP address, and system exception messages are dropped unless they match a known technical format. People can turn reporting off with Share Crash Reports in Settings.
 
 The DSN stays out of Git. `python3 scripts/configure-diagnostics.py` writes it from 1Password (`op://Development/Clipboard Sentry DSN/credential`) into the ignored `Config/Diagnostics.local.xcconfig` without printing it. Run it before archiving a TestFlight build, then check the archive with `--verify-app PATH.app`; `--remove` deletes the local file. A build without the file, including a fork, has reporting off.
 
@@ -137,9 +131,10 @@ Debug builds report only when launched with `-ClipboardCrashReports YES` or `-Cl
 
 | Target | Role |
 |--------|------|
-| `Clipboard` | The app: history, clipping detail, settings, onboarding, map, Shortcuts intents, and pasteboard monitoring |
+| `Clipboard` | The app: history, clipping detail, settings, onboarding, Shortcuts intents, and pasteboard monitoring |
 | `ClipboardKeyboard` | Keyboard extension that lists recent clippings |
-| `ClipboardReader` | Widget extension the system starts on demand to save a copy taken while the app is in the background; also shows your clipping count on the home screen |
+| `ClipboardCapture` | Extension the app starts for each copy it hears in the background; reads the copy and saves it |
+| `ClipboardReader` | Widget that shows recent clippings and backs up background capture |
 | `ClipboardKit` | Shared framework: the Core Data model, code detection, fuzzy search, transforms, link previews, and SwiftUI keyboard views |
 | `Dependencies/Roxas` | Utility framework, included as a Git submodule from [oliverames/Roxas](https://github.com/oliverames/Roxas/tree/clipboard-ios16), a fork of Riley Testut's Roxas with the iOS deployment target raised to 16.0 for current Xcode |
 
@@ -147,7 +142,7 @@ The Core Data model has three entities. `PasteboardItem` holds each clipping, wi
 
 ## Status
 
-Everything listed under Features is implemented. Background capture is handled by the widget extension, which the system launches on demand, and foreground capture by a direct read through the private `Pasteboard.framework` interface. Capture is instrumented by a content-free ledger (Settings ▸ Diagnostics shows the miss rate), and the widget's read is deduplicated by pasteboard change count. Capture survives the app being suspended and being terminated by the system for memory; a user force-quit (swipe away in the App Switcher) is the hard limit that every third-party clipboard manager hits, because iOS reserves background pasteboard access to Apple-signed code and system-launched extensions. The full write-up, including the first-party entitlement route and why AMFI blocks it for a developer-signed build, is in [docs/ios-pasteboard-background-access.md](docs/ios-pasteboard-background-access.md).
+Everything listed under Features is implemented. Background capture is handled by the capture extension, with the widget as a backup, and foreground capture by a direct read through the private `Pasteboard.framework` interface. Capture is instrumented by a content-free ledger (Settings ▸ Diagnostics shows the miss rate), and reads are deduplicated by pasteboard change count. Capture survives the app being suspended and being terminated by the system for memory; a user force-quit (swipe away in the App Switcher) is the hard limit that every third-party clipboard manager hits, because iOS reserves background pasteboard access to Apple-signed code and system-launched extensions. The full write-up, including the first-party entitlement route and why AMFI blocks it for a developer-signed build, is in [docs/ios-pasteboard-background-access.md](docs/ios-pasteboard-background-access.md).
 
 **Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
 

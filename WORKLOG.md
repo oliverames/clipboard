@@ -1,5 +1,16 @@
 # Worklog
 
+## 2026-12-26 - background capture without the widget, columns and categories
+
+- Background copies are now read by `ClipboardCapture`, an extension the app starts itself. Details and
+  measurements are in `docs/ios-pasteboard-background-access.md`. Still to do: the same checks on a physical iPhone.
+- With room for it, as on an open iPhone Duo, the app shows a sidebar, the history and one clipping. Folding the
+  device keeps the open clipping, collection and filters.
+- Clippings are sorted into smart categories on the device, only while the app is on screen.
+- Text such as "Note: call Sam" was being saved as a link, because iOS turns it into a URL. Fixed for new copies.
+- Clippings no longer record a location, and the map is gone. The store still has the old columns, so coordinates
+  saved by earlier builds remain until their clippings are deleted.
+
 ## 2026-10-29 - device crash audit and detail verification
 
 - Reviewed the retained build-15 Auto Layout abort from the phone crash audit in
