@@ -14,6 +14,11 @@ import UserNotifications
 
 import ClipboardKit
 
+extension Notification.Name
+{
+    static let backgroundSavingDidChange = Notification.Name("BackgroundSavingDidChangeNotification")
+}
+
 /// Its state is only touched on the main queue.
 final class CopyNotifier
 {
@@ -34,10 +39,9 @@ final class CopyNotifier
 
     /// Asks for quiet delivery, which iOS grants without an alert. Notifications then only appear in Notification
     /// Center, with no banner, sound or badge.
-    func requestAuthorization() async -> UNAuthorizationStatus
+    func requestAuthorization() async
     {
         _ = try? await self.center.requestAuthorization(options: [.alert, .provisional])
-        return await self.center.notificationSettings().authorizationStatus
     }
 
     func post(for date: Date)
@@ -59,7 +63,9 @@ final class CopyNotifier
 
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
             guard self.pendingCopies.expire(copy) else { return }
+            UserDefaults.shared.lastMissedCopyDate = copy.date
             self.recordMissedCopies(1)
+            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
         }
     }
 

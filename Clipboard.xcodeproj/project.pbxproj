@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CB9700000000000000000030 /* BackgroundSavingStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002F /* BackgroundSavingStatus.swift */; };
 		CB970000000000000000002D /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002E /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002B /* PrivateCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002A /* PrivateCopyTests.swift */; };
@@ -212,6 +213,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CB970000000000000000002F /* BackgroundSavingStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingStatus.swift; sourceTree = "<group>"; };
 		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		CB970000000000000000002A /* PrivateCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopyTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
@@ -484,6 +486,7 @@
 				CA9700000000000000000004 /* CaptureExtensionClient.m */,
 				BFF9E4922555F4F40052B1B2 /* LocationManager.swift */,
 				CB9700000000000000000020 /* CopyNotifier.swift */,
+				CB970000000000000000002F /* BackgroundSavingStatus.swift */,
 				D1A2B3C4D5E6F708192A3B4D /* PasteboardDaemonReader.h */,
 				D1A2B3C4D5E6F708192A3B4E /* PasteboardDaemonReader.m */,
 			);
@@ -1051,6 +1054,7 @@
 				CB970000000000000000002E /* WidgetIntents.swift in Sources */,
 				BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */,
 				CB9700000000000000000021 /* CopyNotifier.swift in Sources */,
+				CB9700000000000000000030 /* BackgroundSavingStatus.swift in Sources */,
 				BF8F76F3254CC0E0005AF18B /* SceneDelegate.swift in Sources */,
 				BF770E6522BC7688002A40FE /* UIDevice+Vibration.swift in Sources */,
 				B49DD26259BD404EB999F748 /* PasteboardItem+CopyAs.swift in Sources */,

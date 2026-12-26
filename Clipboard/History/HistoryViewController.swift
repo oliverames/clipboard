@@ -174,6 +174,7 @@ class HistoryViewController: UIViewController
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.settingsDidChange(_:)), name: .settingsDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.backgroundSavingDidChange(_:)), name: .backgroundSavingDidChange, object: nil)
 
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
             DispatchQueue.main.async {
@@ -920,8 +921,19 @@ private extension HistoryViewController
 
 private extension HistoryViewController
 {
+    /// Says under the title whether copies from other apps are being saved.
+    func updateBackgroundSavingStatus()
+    {
+        Task { [weak self] in
+            let status = await BackgroundSavingStatus.current()
+            self?.navigationItem.subtitle = status.title
+        }
+    }
+
     func updateNavigationItems()
     {
+        self.updateBackgroundSavingStatus()
+
         // Each item has a title as well as a symbol: the title appears in the overflow menu when the bar runs out of
         // room, as on iPhone Duo's outer display, and VoiceOver reads it.
         let settingsButton = UIBarButtonItem(title: NSLocalizedString("Settings", comment: ""), image: UIImage(systemName: "gearshape"), target: self, action: #selector(HistoryViewController.showSettings(_:)), menu: nil)
@@ -1541,6 +1553,11 @@ private extension HistoryViewController
 
         // The widget can pause saving too.
         self.updateNavigationItems()
+    }
+
+    @objc func backgroundSavingDidChange(_ notification: Notification)
+    {
+        self.updateBackgroundSavingStatus()
     }
 
     @objc func settingsDidChange(_ notification: Notification)

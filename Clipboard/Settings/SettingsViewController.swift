@@ -10,7 +10,6 @@ import UIKit
 import SwiftUI
 import CoreLocation
 import WidgetKit
-import UserNotifications
 
 import ClipboardKit
 
@@ -51,7 +50,7 @@ struct SettingsView: View
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
     @State private var usesCopyNotifications = UserDefaults.shared.usesCopyNotifications
-    @State private var notificationStatus: UNAuthorizationStatus?
+    @State private var backgroundSavingStatus: BackgroundSavingStatus?
     @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
     @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
@@ -79,6 +78,24 @@ struct SettingsView: View
                 }
 
                 Section {
+                    if let status = self.backgroundSavingStatus
+                    {
+                        LabeledContent {
+                            if case .on(let lastSaved) = status
+                            {
+                                Text(lastSaved, format: Calendar.current.isDateInToday(lastSaved) ? .dateTime.hour().minute() : .dateTime.month().day())
+                                    .accessibilityLabel(Text("Last saved \(lastSaved.formatted(date: .abbreviated, time: .shortened))"))
+                            }
+                        } label: {
+                            Label {
+                                Text(status.title)
+                            } icon: {
+                                Image(systemName: status.symbolName)
+                                    .foregroundStyle(status.isOn ? .green : (status == .off ? .secondary : .orange))
+                            }
+                        }
+                    }
+
                     LabeledContent {
                         Text(self.locationStatusText)
                             .foregroundStyle(self.locationStatus == .authorizedAlways ? .green : .orange)
@@ -103,20 +120,6 @@ struct SettingsView: View
                     if self.usesCopyNotifications
                     {
                         NavigationLink { AutomationSetupView() } label: { Label("Set Up the Automation", systemImage: "square.2.layers.3d") }
-
-                        if self.notificationStatus == .denied
-                        {
-                            LabeledContent {
-                                Text("Off").foregroundStyle(.orange)
-                            } label: {
-                                Label("Notifications", systemImage: "bell.slash")
-                            }
-                        }
-
-                        if let date = UserDefaults.shared.lastBackgroundReadDate
-                        {
-                            LabeledContent("Last Saved", value: date.formatted(date: .abbreviated, time: .shortened))
-                        }
 
                         if self.missedCopyCount > 0
                         {
@@ -224,8 +227,12 @@ struct SettingsView: View
         }
         .onChange(of: self.usesCopyNotifications) { _, value in
             UserDefaults.shared.usesCopyNotifications = value
-            guard value else { return }
-            Task { self.notificationStatus = await CopyNotifier.shared.requestAuthorization() }
+
+            Task {
+                if value { await CopyNotifier.shared.requestAuthorization() }
+                self.backgroundSavingStatus = await .current()
+                NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+            }
         }
         .onChange(of: self.skipsLikelySecrets) { _, value in
             UserDefaults.shared.skipsLikelySecrets = value
@@ -243,7 +250,7 @@ struct SettingsView: View
 
     private func updateStatus() async
     {
-        self.notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        self.backgroundSavingStatus = await .current()
 
         guard let configurations = try? await WidgetCenter.shared.currentConfigurations() else { return }
         self.hasWidget = !configurations.isEmpty

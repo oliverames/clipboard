@@ -45,6 +45,12 @@ public extension UserDefaults
     /// When the pasteboard was last read outside the app and its copy saved.
     @NSManaged var lastBackgroundReadDate: Date?
 
+    /// When the automation last passed on a copy, which shows that it's set up and works.
+    @NSManaged var lastAutomaticSaveDate: Date?
+
+    /// When a copy last went unsaved because nothing read it in time.
+    @NSManaged var lastMissedCopyDate: Date?
+
     /// The date of the newest clipping saved by a shortcut, which can hold fewer formats than the copy did.
     @NSManaged var lastShortcutClippingDate: Date?
 

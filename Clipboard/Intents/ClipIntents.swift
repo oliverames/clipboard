@@ -124,7 +124,11 @@ struct AddClippingIntent: AppIntent
         }
 
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
-        await MainActor.run { CopyNotifier.shared.settle(readAt: startDate) }
+        UserDefaults.shared.lastAutomaticSaveDate = startDate
+        await MainActor.run {
+            CopyNotifier.shared.settle(readAt: startDate)
+            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+        }
 
         return .result()
     }

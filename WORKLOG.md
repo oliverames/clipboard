@@ -8,6 +8,7 @@
   `capture-window` branch as a fallback. Results are in `docs/ios-pasteboard-background-access.md`.
 - `CopyNotifier` posts a quiet notification for each copy, for a Shortcuts automation to save with the new Add
   Clipping action. Pulling the notification down saves the copy too. Neither is tested on a phone yet.
+- The history and Settings say whether background saving is on, paused, off or not set up.
 - Added a pause, a widget button that trashes the latest clipping, and skipping of private copies.
 - Link previews find sharper icons and show page photos. Trashing a clipping offers Undo and selects the next one.
 - The widget's Save button now opens the app, because iOS refused the widget's own read.
