@@ -31,7 +31,7 @@ struct LibrarySidebar: View
     var onSelect: (SidebarItem) -> Void
 
     @FetchRequest(fetchRequest: PasteboardItem.historyFetchRequest())
-    private var history: FetchedResults<PasteboardItem>
+    private var allHistory: FetchedResults<PasteboardItem>
 
     @FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND isFavorite == YES"))
     private var favorites: FetchedResults<PasteboardItem>
@@ -43,14 +43,15 @@ struct LibrarySidebar: View
     private var lists: FetchedResults<ClippingList>
 
     var body: some View {
-        let counts = Dictionary(grouping: self.history.compactMap(\.category), by: { $0 }).mapValues(\.count)
+        let history = self.allHistory.withinHistoryLimit
+        let counts = Dictionary(grouping: history.compactMap(\.category), by: { $0 }).mapValues(\.count)
 
         // Only a tap reports a selection. Changes made elsewhere already show what they select.
         let selection = Binding<SidebarItem?>(get: { self.model.selection }, set: { $0.map(self.onSelect) })
 
         List(selection: selection) {
             Section {
-                self.row(.collection(.history), title: NSLocalizedString("All Clippings", comment: ""), symbolName: "tray.full", count: self.history.count)
+                self.row(.collection(.history), title: NSLocalizedString("All Clippings", comment: ""), symbolName: "tray.full", count: history.count)
                 self.row(.collection(.favorites), title: NSLocalizedString("Favorites", comment: ""), symbolName: "star", count: self.favorites.count)
                 self.row(.collection(.trash), title: NSLocalizedString("Trash", comment: ""), symbolName: "trash", count: self.trash.count)
             }

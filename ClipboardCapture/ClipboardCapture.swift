@@ -18,10 +18,11 @@ final class ClipboardCapture: NSObject, NSExtensionRequestHandling
 {
     func beginRequest(with context: NSExtensionContext)
     {
-        PasteboardCapturer.shared.capture(for: .captureExtension) {
-            if PasteboardCapturer.shared.didFailToRead
+        PasteboardCapturer.shared.capture(for: .captureExtension) { (error) in
+            // Another try can't save a kind of copy that Clipboard doesn't support.
+            if let error, (error as? PasteboardError) != .unsupportedItem
             {
-                context.cancelRequest(withError: PasteboardError.noItem)
+                context.cancelRequest(withError: error)
             }
             else
             {

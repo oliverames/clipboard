@@ -100,7 +100,8 @@ struct AddClippingIntent: AppIntent
 
         try await DatabaseManager.shared.prepareStore()
 
-        var snapshot = [String: Data]()
+        // The marks of a private copy have to stay in, so the copy is skipped below.
+        var snapshot = types.map(\.identifier).filter(PrivateCopy.markers.contains).reduce(into: [String: Data]()) { $0[$1] = Data() }
         for type in types where [.text, .url, .image].contains(where: type.conforms(to:))
         {
             snapshot[type.identifier] = try? await self.content.data(contentType: type)

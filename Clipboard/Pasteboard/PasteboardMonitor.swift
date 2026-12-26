@@ -70,7 +70,16 @@ extension PasteboardMonitor
     /// Reads the pasteboard from the daemon. iOS allows it while the app is active.
     func savePasteboardUsingDaemonReader()
     {
+        let types = UIPasteboard.general.types(forItemSet: nil) ?? []
+        guard !PrivateCopy.isMarkedPrivate(types: types.joined()) else {
+            CaptureLedger.shared.recordSave(.failure(PasteboardError.privateItem), changeCount: UIPasteboard.general.changeCount)
+            return
+        }
+
+        // The copy can change before it's read, so what the reader returns also says whether it's private or was made
+        // from Clipboard's own history.
         let reader = PasteboardDaemonReader()
+        reader.markerTypes = Array(PrivateCopy.markers) + [UTI.clipping]
 
         self.readFromDaemon(reader: reader, attempt: 0)
     }
@@ -186,7 +195,7 @@ extension PasteboardMonitor
         let date = Date()
 
         pasteboard.requestReadAccess {
-            DatabaseManager.shared.savePasteboard { (result) in
+            DatabaseManager.shared.savePasteboard(isNewCopy: false) { (result) in
                 CaptureLedger.shared.recordSave(result, changeCount: changeCount)
                 Diagnostics.shared.log("Foreground read finished: \(result)")
 

@@ -38,7 +38,7 @@ struct ClipboardProvider: TimelineProvider
     {
         // The system may suspend this process as soon as it has the timeline, so hand it
         // over only once the copy is saved.
-        PasteboardCapturer.shared.capture(for: .captureExtension) {
+        PasteboardCapturer.shared.capture(for: .captureExtension) { _ in
             ClipboardStore.makeEntry { (entry) in
                 var entries = [entry]
 
@@ -280,7 +280,7 @@ enum ClipboardStore
             guard case .success = result else { return completionHandler(ClipboardEntry(date: Date(), count: 0)) }
 
             DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
-                let items = (try? context.fetch(PasteboardItem.historyFetchRequest())) ?? []
+                let items = (try? context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit) ?? []
                 let lastSaved = items.map(\.date).max()
 
                 DispatchQueue.main.async {

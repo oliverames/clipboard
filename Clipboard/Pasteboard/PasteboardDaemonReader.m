@@ -156,6 +156,12 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
             NSMutableSet<NSString *> *selectedTypes = [NSMutableSet set];
             dispatch_group_t itemGroup = dispatch_group_create();
 
+            for (NSString *marker in self.markerTypes)
+            {
+                // Only that the type is there matters, not what it holds.
+                if ([item representationConformingToType:marker] != nil) { snapshot[marker] = [NSData data]; }
+            }
+
             for (NSArray<NSString *> *typeGroup in PasteboardDaemonReaderTypeGroups())
             {
                 id<PBItemRepresentationInterface> representation = nil;

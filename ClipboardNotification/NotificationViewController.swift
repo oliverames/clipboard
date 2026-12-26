@@ -59,8 +59,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     {
         let startDate = Date()
 
-        PasteboardCapturer.shared.capture(for: .notification) {
-            guard PasteboardCapturer.shared.didFailToRead else { return self.finish(notification, startDate: startDate) }
+        PasteboardCapturer.shared.capture(for: .notification) { (error) in
+            guard error != nil else { return self.finish(notification, startDate: startDate) }
 
             guard attempt < Self.maximumAttempts else {
                 self.label.text = NSLocalizedString("Couldn't save this copy. Tap to open Clipboard and save it.", comment: "")

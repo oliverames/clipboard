@@ -25,6 +25,7 @@ public enum PasteboardError: LocalizedError
     case noItem
     case duplicateItem
     case privateItem
+    case timedOut
     
     public var errorDescription: String? {
         switch self
@@ -34,6 +35,7 @@ public enum PasteboardError: LocalizedError
         case .noItem: return NSLocalizedString("No clipboard item.", comment: "")
         case .duplicateItem: return NSLocalizedString("Duplicate item.", comment: "")
         case .privateItem: return NSLocalizedString("Clipboard skipped a private item.", comment: "")
+        case .timedOut: return NSLocalizedString("Reading the clipboard took too long.", comment: "")
         }
     }
 }
@@ -215,20 +217,7 @@ public class DatabaseManager
 
             do
             {
-                // List what exists before deciding what to keep. The widget saves right after it loads the
-                // store, and a clipping saved while this runs must not count as one to delete.
-                let existingFetchRequest = PasteboardItem.fetchRequest() as! NSFetchRequest<NSManagedObjectID>
-                existingFetchRequest.resultType = .managedObjectIDResultType
-                let existingObjectIDs = try context.fetch(existingFetchRequest)
-
-                let historyFetchRequest = PasteboardItem.historyFetchRequest() as! NSFetchRequest<NSManagedObjectID>
-                historyFetchRequest.resultType = .managedObjectIDResultType
-
-                let protectedFetchRequest = PasteboardItem.protectedFetchRequest() as! NSFetchRequest<NSManagedObjectID>
-                protectedFetchRequest.resultType = .managedObjectIDResultType
-
-                let keptObjectIDs = try Set(context.fetch(historyFetchRequest) + context.fetch(protectedFetchRequest))
-                let expiredObjectIDs = existingObjectIDs.filter { !keptObjectIDs.contains($0) }
+                let expiredObjectIDs = try self.expiredObjectIDs(in: context)
                 guard !expiredObjectIDs.isEmpty else { return }
 
                 let batchDeleteRequest = NSBatchDeleteRequest(objectIDs: expiredObjectIDs)
@@ -252,6 +241,39 @@ public class DatabaseManager
         }
     }
 
+    /// The clippings to delete: those marked for it, and those past the history limit.
+    func expiredObjectIDs(in context: NSManagedObjectContext) throws -> [NSManagedObjectID]
+    {
+        func objectIDs(for fetchRequest: NSFetchRequest<PasteboardItem>) throws -> [NSManagedObjectID]
+        {
+            let fetchRequest = fetchRequest as! NSFetchRequest<NSManagedObjectID>
+            fetchRequest.resultType = .managedObjectIDResultType
+            return try context.fetch(fetchRequest)
+        }
+
+        // List what exists before deciding what to keep. The widget saves right after it loads the
+        // store, and a clipping saved while this runs must not count as one to delete.
+        let existingObjectIDs = try objectIDs(for: PasteboardItem.fetchRequest())
+        let keptObjectIDs = try Set(objectIDs(for: PasteboardItem.recentFetchRequest()) + objectIDs(for: PasteboardItem.protectedFetchRequest()))
+        return existingObjectIDs.filter { !keptObjectIDs.contains($0) }
+    }
+
+    /// Marks clippings for `purge()` to delete, and makes sure the copy still on the pasteboard doesn't bring one back.
+    public func markForDeletion(_ items: [PasteboardItem], in context: NSManagedObjectContext)
+    {
+        let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+        fetchRequest.fetchLimit = 1
+
+        // Only the newest clipping can still be on the pasteboard.
+        if let newestItem = try? context.fetch(fetchRequest).first, items.contains(newestItem)
+        {
+            UserDefaults.shared.deletedCopyDigests = Array(newestItem.contentDigests)
+        }
+
+        items.forEach { $0.isMarkedForDeletion = true }
+    }
+
     /// Builds before December 2026 saved where each clipping was copied. Nothing reads that now, so it's cleared.
     private func eraseLocations(in context: NSManagedObjectContext)
     {
@@ -266,7 +288,9 @@ public class DatabaseManager
 
 public extension DatabaseManager
 {
-    func savePasteboard(completionHandler: @escaping (Result<Void, Error>) -> Void)
+    /// Saves what's on the pasteboard. Set `isNewCopy` to false when it may have been there for a while, so that a
+    /// clipping the person has since removed isn't saved again.
+    func savePasteboard(isNewCopy: Bool = true, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -282,7 +306,7 @@ public extension DatabaseManager
             guard !PrivateCopy.isMarkedPrivate(types: UIPasteboard.general.itemProviders.flatMap(\.registeredTypeIdentifiers)) else { throw PasteboardError.privateItem }
 
             let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-            self.savePasteboard(in: context, representationProvider: { (completionHandler) in
+            self.savePasteboard(in: context, isNewCopy: isNewCopy, representationProvider: { (completionHandler) in
                 PasteboardItemRepresentation.representations(for: itemProvider, in: context, completionHandler: completionHandler)
             }, completionHandler: completionHandler)
         }
@@ -323,9 +347,9 @@ public extension DatabaseManager
     }
 }
 
-private extension DatabaseManager
+extension DatabaseManager
 {
-    func savePasteboard(in context: NSManagedObjectContext, isFromShortcut: Bool = false, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(in context: NSManagedObjectContext, isNewCopy: Bool = true, isFromShortcut: Bool = false, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         representationProvider { (representations) in
             // Two saves of one copy at the same moment would each miss the other's when checking for duplicates.
@@ -337,7 +361,14 @@ private extension DatabaseManager
                 guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
                 
                 let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-                fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+                if isNewCopy
+                {
+                    fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+                }
+                else if !pasteboardItem.contentDigests.isDisjoint(with: UserDefaults.shared.deletedCopyDigests)
+                {
+                    throw PasteboardError.duplicateItem
+                }
                 fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
                 fetchRequest.relationshipKeyPathsForPrefetching = ["representations"]
                 fetchRequest.includesPendingChanges = false
@@ -353,7 +384,7 @@ private extension DatabaseManager
                     }
 
                     // The app and a shortcut can both read one copy, and only the app gets all of its formats.
-                    if isFromShortcut || previousItem.date == UserDefaults.shared.lastShortcutClippingDate
+                    if !isNewCopy || isFromShortcut || previousItem.date == UserDefaults.shared.lastShortcutClippingDate
                     {
                         guard !pasteboardItem.hasSameContent(as: previousItem) else { throw PasteboardError.duplicateItem }
                     }
@@ -368,6 +399,7 @@ private extension DatabaseManager
                 
                 context.transactionAuthor = Bundle.main.bundleIdentifier
                 try context.save()
+                UserDefaults.shared.deletedCopyDigests = []
                 if isFromShortcut { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
                 
                 let center = CFNotificationCenterGetDarwinNotifyCenter()

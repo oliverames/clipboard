@@ -16,19 +16,18 @@ public final class PasteboardCapturer
     /// The system stops an extension that takes too long, so a stuck read gives up before that.
     private static let timeout: TimeInterval = 10
 
-    /// Whether the last capture found a copy it couldn't read.
-    public private(set) var didFailToRead = false
-
     private var route = SavingRoute.captureExtension
     private var isCapturing = false
-    private var completionHandlers = [() -> Void]()
+    private var captureCount = 0
+    private var completionHandlers = [(Error?) -> Void]()
 
     private init()
     {
     }
 
-    /// Saves the current copy, then calls the completion handler whether or not there was anything to save.
-    public func capture(for route: SavingRoute, completionHandler: @escaping () -> Void)
+    /// Saves the current copy, then calls the completion handler. It gets an error if there was a copy that should have
+    /// been saved and wasn't, and nil if the copy was saved, was saved before or is one to skip.
+    public func capture(for route: SavingRoute, completionHandler: @escaping (Error?) -> Void)
     {
         DispatchQueue.main.async {
             self.completionHandlers.append(completionHandler)
@@ -37,45 +36,40 @@ public final class PasteboardCapturer
             guard !self.isCapturing else { return }
             self.isCapturing = true
             self.route = route
+            self.captureCount += 1
 
+            let capture = self.captureCount
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
-                self.callCompletionHandlers()
+                self.finish(capture, error: PasteboardError.timedOut)
             }
 
             UserDefaults.shared.registerAppDefaults()
-            self.captureCurrentCopy()
+            self.captureCurrentCopy(capture)
         }
     }
 }
 
 private extension PasteboardCapturer
 {
-    func callCompletionHandlers()
+    /// Does nothing if this capture is over, as a timeout or a slow read can still arrive while a later one runs.
+    func finish(_ capture: Int, error: Error? = nil)
     {
+        guard self.isCapturing, capture == self.captureCount else { return }
+        self.isCapturing = false
+
         let completionHandlers = self.completionHandlers
         self.completionHandlers.removeAll()
-        completionHandlers.forEach { $0() }
+        completionHandlers.forEach { $0(error) }
     }
 
-    func finish()
+    func captureCurrentCopy(_ capture: Int)
     {
-        self.isCapturing = false
-        self.callCompletionHandlers()
-    }
-
-    func captureCurrentCopy()
-    {
-        guard UserDefaults.shared.allowsSaving(by: self.route) else
-        {
-            self.didFailToRead = false
-            return self.finish()
-        }
+        guard UserDefaults.shared.allowsSaving(by: self.route) else { return self.finish(capture) }
 
         let pasteboard = UIPasteboard.general
         let changeCount = pasteboard.changeCount
 
         CaptureLedger.shared.record(CaptureSource.current == .widget ? .widgetRan : .extensionRan, changeCount: changeCount)
-        self.didFailToRead = false
 
         // Asking for the items themselves would load every type of every item, and a
         // large image that way is more than an extension's memory limit allows.
@@ -86,9 +80,9 @@ private extension PasteboardCapturer
             if changeCount == 0
             {
                 CaptureLedger.shared.record(.readRefused, changeCount: changeCount)
-                self.didFailToRead = true
+                return self.finish(capture, error: PasteboardError.noItem)
             }
-            return self.finish()
+            return self.finish(capture)
         }
 
         // Idempotent by change count: if this copy was already saved (by another
@@ -96,7 +90,7 @@ private extension PasteboardCapturer
         guard UserDefaults.shared.needsCapture(changeCount: changeCount) else
         {
             CaptureLedger.shared.record(.duplicate, changeCount: changeCount, note: "change count already handled")
-            return self.finish()
+            return self.finish(capture)
         }
 
         // The store loads asynchronously. A copy that arrives before it is ready
@@ -110,26 +104,23 @@ private extension PasteboardCapturer
             DispatchQueue.main.async {
                 switch result
                 {
-                case .failure:
+                case .failure(let error):
                     NSLog("Capture: Failed to prepare the database.")
                     CaptureLedger.shared.record(.storeUnavailable, changeCount: changeCount)
-                    self.didFailToRead = true
-                    self.finish()
+                    self.finish(capture, error: error)
 
                 case .success:
-                    DatabaseManager.shared.savePasteboard { (result) in
+                    // The extension and the widget can run long after the copy was made.
+                    DatabaseManager.shared.savePasteboard(isNewCopy: self.route == .notification) { (result) in
                         CaptureLedger.shared.recordSave(result, changeCount: changeCount)
-                        if case .failure(PasteboardError.noItem) = result { self.didFailToRead = true }
 
+                        switch result
+                        {
                         // Another copy can arrive while this one is being saved. It has no run of its own if
                         // its request was folded into this one, so save it now.
-                        if case .success = result, UIPasteboard.general.changeCount != changeCount
-                        {
-                            self.captureCurrentCopy()
-                        }
-                        else
-                        {
-                            self.finish()
+                        case .success where UIPasteboard.general.changeCount != changeCount: self.captureCurrentCopy(capture)
+                        case .success, .failure(PasteboardError.duplicateItem), .failure(PasteboardError.privateItem): self.finish(capture)
+                        case .failure(let error): self.finish(capture, error: error)
                         }
                     }
                 }

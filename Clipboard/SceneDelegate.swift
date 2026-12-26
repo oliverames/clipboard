@@ -105,6 +105,7 @@ private extension SceneDelegate
         
         switch context.url.host?.lowercased()
         {
+        #if DEBUG
         case "daemon-reader":
             let components = URLComponents(url: context.url, resolvingAgainstBaseURL: false)
             let value = components?.queryItems?.first(where: { $0.name == "enabled" })?.value?.lowercased()
@@ -118,14 +119,13 @@ private extension SceneDelegate
             
             NSLog("Pasteboard daemon reader enabled: %d", UserDefaults.shared.usesPasteboardDaemonReader)
             
-            #if DEBUG
             if components?.queryItems?.contains(where: { $0.name == "read" && $0.value == "1" }) == true
             {
                 NSLog("Reading pasteboard from daemon on demand.")
                 ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUsingDaemonReader()
             }
-            #endif
-            
+        #endif
+
         case "settings":
             let openURL = URL(string: UIApplication.openSettingsURLString)!
             UIApplication.shared.open(openURL, options: [:], completionHandler: nil)

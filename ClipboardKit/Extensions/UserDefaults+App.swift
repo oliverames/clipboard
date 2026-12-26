@@ -98,6 +98,13 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// What the newest clipping held, if it was deleted for good. The copy can still be on the pasteboard then, and reading
+    /// it again mustn't bring it back. These are hashes, and the next clipping saved clears them.
+    @objc dynamic var deletedCopyDigests: [String] {
+        get { self.stringArray(forKey: #function) ?? [] }
+        set { self.set(newValue.isEmpty ? nil : newValue, forKey: #function) }
+    }
+
     /// Copies announced with a notification that nothing saved in time.
     @objc dynamic var missedCopyCount: Int {
         get { self.integer(forKey: #function) }

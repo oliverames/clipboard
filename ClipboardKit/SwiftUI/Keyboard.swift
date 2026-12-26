@@ -73,7 +73,7 @@ public struct Keyboard: View
             }
             else
             {
-                List(self.pasteboardItems, id: \.objectID) { (pasteboardItem) in
+                List(self.pasteboardItems.withinHistoryLimit, id: \.objectID) { (pasteboardItem) in
                     HStack(spacing: 4) {
                         Button(action: { self.paste(pasteboardItem) }) {
                             ClippingCell(pasteboardItem: pasteboardItem)

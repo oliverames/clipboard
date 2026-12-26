@@ -16,6 +16,7 @@
 		CB9700000000000000000027 /* LinkIconFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000026 /* LinkIconFinder.swift */; };
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
 		CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */; };
+		CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E4 /* HistoryStorageTests.swift */; };
 		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
 		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
 		D83BE9D0FC5BD251B8D08123 /* CrashReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F74DA4EB0D1D2E233D2B520 /* CrashReporting.swift */; };
@@ -223,6 +224,7 @@
 		CB9700000000000000000026 /* LinkIconFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkIconFinder.swift; sourceTree = "<group>"; };
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethodTests.swift; sourceTree = "<group>"; };
+		CB97000000000000000000E4 /* HistoryStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStorageTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
 		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
 		C4537C902A4696ED25A5B9EB /* Diagnostics.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Diagnostics.xcconfig; sourceTree = "<group>"; };
@@ -408,6 +410,7 @@
 				CA9700000000000000000008 /* FuzzyMatcherTests.swift */,
 				CB9700000000000000000024 /* PendingCopiesTests.swift */,
 				CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */,
+				CB97000000000000000000E4 /* HistoryStorageTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
 				CA9700000000000000000108 /* MistakenURLTests.swift */,
 				86A8F270A629D489169F1784 /* DatabaseStoreRaceTests.swift */,
@@ -1015,6 +1018,7 @@
 				CA9700000000000000000009 /* FuzzyMatcherTests.swift in Sources */,
 				CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */,
 				CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */,
+				CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */,
 				CB970000000000000000002B /* PrivateCopyTests.swift in Sources */,
 				CA9700000000000000000109 /* MistakenURLTests.swift in Sources */,
 				13A013EEE4563B478F09A852 /* DatabaseStoreRaceTests.swift in Sources */,

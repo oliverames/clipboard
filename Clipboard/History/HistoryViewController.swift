@@ -519,9 +519,7 @@ private extension HistoryViewController
         {
         case .history:
             // The history limit applies after filtering, so visibleItems() trims the results instead of the fetch.
-            let fetchRequest = PasteboardItem.historyFetchRequest()
-            fetchRequest.fetchLimit = 0
-            return fetchRequest
+            return PasteboardItem.historyFetchRequest()
 
         case .favorites:
             let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
@@ -550,7 +548,7 @@ private extension HistoryViewController
 
         if self.collection == .history
         {
-            items = Array(items.prefix(UserDefaults.shared.historyLimit.rawValue))
+            items = items.withinHistoryLimit
         }
 
         let categories = UserDefaults.shared.usesSmartCategories ? Set(items.compactMap(\.category)) : []
@@ -1288,7 +1286,7 @@ private extension HistoryViewController
     func deletePermanently(_ items: [PasteboardItem])
     {
         // Marked items are removed by purge(), which runs the same deletion as the history limit.
-        items.forEach { $0.isMarkedForDeletion = true }
+        DatabaseManager.shared.markForDeletion(items, in: DatabaseManager.shared.persistentContainer.viewContext)
         self.saveChanges()
         DatabaseManager.shared.purge()
         Haptics.warning()
