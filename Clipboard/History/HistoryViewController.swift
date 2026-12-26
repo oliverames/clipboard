@@ -16,7 +16,7 @@ import ClipboardKit
 import Roxas
 
 /// The groups of clippings the history screen can show.
-enum HistoryCollection: Equatable
+enum HistoryCollection: Hashable
 {
     case history
     case favorites
@@ -102,6 +102,22 @@ class HistoryViewController: UIViewController
 
     private var collection = HistoryCollection.history
     private var contentFilter = ContentFilter.all
+    private var category: SmartCategory?
+
+    /// The smart categories the current collection has clippings in.
+    private var availableCategories = [SmartCategory]()
+
+    /// Set when the history is one column of several. It then keeps a clipping selected and reports it here,
+    /// or nil when there's none to show, instead of pushing the clipping onto its own navigation stack.
+    /// The flag says whether the person just picked it.
+    var onSelectItem: ((PasteboardItem?, Bool) -> Void)?
+
+    /// Called when a chip changes the category, so the sidebar can follow.
+    var onFilterChange: (() -> Void)?
+
+    /// The clipping the next column shows, and whether the person picked it.
+    private var selectedObjectID: NSManagedObjectID?
+    private var isSelectionChosen = false
     private var layoutMode = HistoryLayout.saved
     private var searchText: String?
     private var matches = [NSManagedObjectID: FuzzyMatch]()
@@ -153,8 +169,6 @@ class HistoryViewController: UIViewController
         self.dataSource = self.makeDataSource()
         self.updateFetchedResultsController()
 
-        DatabaseManager.shared.persistentContainer.viewContext.undoManager = self.undoManager
-
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.settingsDidChange(_:)), name: .settingsDidChange, object: nil)
@@ -199,6 +213,15 @@ class HistoryViewController: UIViewController
         })
     }
 
+    override func viewWillAppear(_ animated: Bool)
+    {
+        super.viewWillAppear(animated)
+
+        // The narrow and wide layouts each have a history, so changes register with whichever is on screen.
+        DatabaseManager.shared.persistentContainer.viewContext.undoManager = self.undoManager
+        SmartCategorizer.shared.run()
+    }
+
     override func viewDidAppear(_ animated: Bool)
     {
         super.viewDidAppear(animated)
@@ -233,11 +256,11 @@ class HistoryViewController: UIViewController
             configuration = .search()
             configuration.secondaryText = NSLocalizedString("Check the spelling or try a different search.", comment: "")
         }
-        else if self.contentFilter != .all
+        else if self.contentFilter != .all || self.category != nil
         {
             configuration = .empty()
-            configuration.image = UIImage(systemName: self.contentFilter.symbolName)
-            configuration.text = String(format: NSLocalizedString("No %@", comment: "No [content type], such as No Links"), self.contentFilter.title)
+            configuration.image = UIImage(systemName: self.category?.symbolName ?? self.contentFilter.symbolName)
+            configuration.text = String(format: NSLocalizedString("No %@", comment: "No [content type], such as No Links"), self.contentFilter == .all ? self.category?.title ?? "" : self.contentFilter.title)
             configuration.secondaryText = NSLocalizedString("Nothing here matches this filter.", comment: "")
 
             var button = UIButton.Configuration.glass()
@@ -283,6 +306,61 @@ class HistoryViewController: UIViewController
         }
 
         self.contentUnavailableConfiguration = configuration
+    }
+}
+
+// MARK: - Columns
+
+extension HistoryViewController
+{
+    /// The clipping the person picked for the next column. Nil if the history only filled in its first one.
+    var chosenItem: PasteboardItem? {
+        guard self.isSelectionChosen, let selectedObjectID else { return nil }
+        return self.item(withObjectID: selectedObjectID)
+    }
+
+    /// The sidebar row that matches what the history shows.
+    var sidebarItem: SidebarItem {
+        guard self.collection == .history, let category = self.category else { return .collection(self.collection) }
+        return .category(category)
+    }
+
+    func choose(_ item: PasteboardItem)
+    {
+        self.loadViewIfNeeded()
+        self.selectedObjectID = item.objectID
+        self.isSelectionChosen = true
+        self.updateSelection(isChosen: true)
+    }
+
+    func show(collection: HistoryCollection, category: SmartCategory?)
+    {
+        self.loadViewIfNeeded()
+
+        // The next column may show something else, such as the map, so give it the clipping again.
+        guard collection != self.collection || category != self.category else { return self.updateSelection() }
+
+        self.category = category
+        self.select(collection: collection)
+        self.refreshFilterBar()
+    }
+
+    /// Shows what the other layout's history was showing, when the device opens or closes.
+    func copyState(from other: HistoryViewController)
+    {
+        self.contentFilter = other.contentFilter
+        self.show(collection: other.collection, category: other.category)
+
+        guard self.isViewLoaded else { return }
+
+        self.setLayoutMode(HistoryLayout.saved)
+        self.applySnapshot(animated: false)
+        self.refreshFilterBar()
+    }
+
+    func presentSettings(from sender: UIBarButtonItem)
+    {
+        self.showSettings(sender)
     }
 }
 
@@ -351,14 +429,21 @@ private extension HistoryViewController
             cell.contentConfiguration = UIHostingConfiguration { HistoryRow(content: content) }
                 .margins(.horizontal, 16)
                 .margins(.vertical, 8)
+            cell.configurationUpdateHandler = { (cell, state) in
+                var background = UIBackgroundConfiguration.listCell().updated(for: state)
+                if state.isSelected { background.backgroundColor = .tintColor.withAlphaComponent(0.14) }
+                cell.backgroundConfiguration = background
+            }
             self.configureAccessibility(of: cell, content: content)
         }
 
         let gridRegistration = UICollectionView.CellRegistration<UICollectionViewCell, NSManagedObjectID> { [weak self] (cell, indexPath, objectID) in
             guard let self, let content = self.content(for: objectID) else { return }
 
-            cell.contentConfiguration = UIHostingConfiguration { HistoryCard(content: content) }
-                .margins(.all, 0)
+            cell.configurationUpdateHandler = { (cell, state) in
+                cell.contentConfiguration = UIHostingConfiguration { HistoryCard(content: content, isSelected: state.isSelected) }
+                    .margins(.all, 0)
+            }
             self.configureAccessibility(of: cell, content: content)
         }
 
@@ -366,9 +451,11 @@ private extension HistoryViewController
             guard let self else { return }
 
             header.contentConfiguration = UIHostingConfiguration {
-                FilterBar(selection: self.contentFilter) { [weak self] filter in
-                    self?.setContentFilter(filter)
-                }
+                FilterBar(selection: self.contentFilter,
+                          categories: self.availableCategories,
+                          selectedCategory: self.category,
+                          onSelect: { [weak self] filter in self?.setContentFilter(filter) },
+                          onSelectCategory: { [weak self] category in self?.toggleCategory(category) })
             }
             // The bar spans the full width and insets its own content, so chips scroll off at the screen's edge.
             .margins(.all, 0)
@@ -463,7 +550,10 @@ private extension HistoryViewController
             items = Array(items.prefix(UserDefaults.shared.historyLimit.rawValue))
         }
 
-        items = items.filter { self.contentFilter.matches(self.kind(for: $0)) }
+        let categories = UserDefaults.shared.usesSmartCategories ? Set(items.compactMap(\.category)) : []
+        self.availableCategories = SmartCategory.allCases.filter { categories.contains($0) }
+
+        items = items.filter { self.contentFilter.matches(self.kind(for: $0)) && (self.category == nil || $0.category == self.category) }
 
         guard let searchText = self.searchText?.trimmingCharacters(in: .whitespacesAndNewlines), !searchText.isEmpty else { return items }
 
@@ -500,6 +590,7 @@ private extension HistoryViewController
 
     func applySnapshot(animated: Bool)
     {
+        let previousCategories = self.availableCategories
         let items = self.visibleItems()
         let objectIDs = items.map { $0.objectID }
 
@@ -515,6 +606,51 @@ private extension HistoryViewController
 
         self.isEmpty = objectIDs.isEmpty
         self.setNeedsUpdateContentUnavailableConfiguration()
+
+        if previousCategories != self.availableCategories
+        {
+            self.refreshFilterBar()
+        }
+
+        self.updateSelection()
+    }
+
+    /// Whether the history is one column of several.
+    var isColumn: Bool { self.onSelectItem != nil }
+
+    /// Keeps a clipping selected beside the next column: the current one while it's listed, otherwise the first.
+    func updateSelection(isChosen: Bool = false)
+    {
+        guard let onSelectItem = self.onSelectItem else { return }
+
+        let objectIDs = self.dataSource.snapshot().itemIdentifiers
+
+        if self.selectedObjectID.map({ !objectIDs.contains($0) }) ?? true
+        {
+            self.selectedObjectID = objectIDs.first
+            self.isSelectionChosen = false
+        }
+
+        // Reloading a section clears the selection, so set it again each time.
+        if let objectID = self.selectedObjectID, let indexPath = self.dataSource.indexPath(for: objectID)
+        {
+            self.collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
+            onSelectItem(self.item(withObjectID: objectID), isChosen)
+        }
+        else
+        {
+            onSelectItem(nil, isChosen)
+        }
+    }
+
+    func toggleCategory(_ category: SmartCategory)
+    {
+        Haptics.selection()
+        self.category = (self.category == category) ? nil : category
+        self.applySnapshot(animated: true)
+        self.refreshFilterBar()
+        self.navigationItem.title = self.title(for: self.collection)
+        self.onFilterChange?()
     }
 
     func item(withObjectID objectID: NSManagedObjectID) -> PasteboardItem?
@@ -673,14 +809,23 @@ private extension HistoryViewController
 
         snapshot.reloadSections([.main])
         self.dataSource.apply(snapshot, animatingDifferences: false)
+        self.updateSelection()
     }
 
     func setContentFilter(_ filter: ContentFilter)
     {
-        guard filter != self.contentFilter else { return }
+        // All clears the category along with the type.
+        let clearsCategory = (filter == .all && self.category != nil)
+        guard filter != self.contentFilter || clearsCategory else { return }
 
         Haptics.selection()
         self.contentFilter = filter
+        if clearsCategory
+        {
+            self.category = nil
+            self.navigationItem.title = self.title(for: self.collection)
+            self.onFilterChange?()
+        }
         self.applySnapshot(animated: true)
         self.refreshFilterBar()
     }
@@ -710,6 +855,7 @@ private extension HistoryViewController
         self.dataSource.apply(snapshot, animatingDifferences: false)
 
         self.updateNavigationItems()
+        self.updateSelection()
     }
 
     func share(_ item: PasteboardItem, from sourceView: UIView?)
@@ -779,13 +925,14 @@ private extension HistoryViewController
             })
         }
 
-        self.navigationItem.rightBarButtonItems = [settingsButton, layoutButton]
+        // The sidebar has the collections and Settings, so a column only needs its own controls.
+        self.navigationItem.rightBarButtonItems = self.isColumn ? [layoutButton] : [settingsButton, layoutButton]
 
         // The collection switcher leads, so where you are and how to go elsewhere sit together.
         let collectionsButton = UIBarButtonItem(title: NSLocalizedString("Collections", comment: ""), image: UIImage(systemName: "tray.2"), target: nil, action: nil, menu: self.makeCollectionsMenu())
         collectionsButton.visibilityPriority = .high
 
-        var leftItems = [collectionsButton]
+        var leftItems = self.isColumn ? [] : [collectionsButton]
 
         switch self.collection
         {
@@ -812,6 +959,7 @@ private extension HistoryViewController
             leftItems.append(UIBarButtonItem(title: NSLocalizedString("List Options", comment: ""), image: UIImage(systemName: "list.bullet.rectangle"), target: nil, action: nil, menu: listMenu))
         }
 
+        self.navigationItem.leftItemsSupplementBackButton = true
         self.navigationItem.leftBarButtonItems = leftItems
     }
 
@@ -883,6 +1031,11 @@ private extension HistoryViewController
 
     func title(for collection: HistoryCollection) -> String?
     {
+        if self.isColumn, let category = self.category
+        {
+            return category.title
+        }
+
         switch collection
         {
         case .history: return self.defaultTitle
@@ -1098,6 +1251,23 @@ private extension HistoryViewController
         return UIMenu(title: NSLocalizedString("Add to List", comment: ""), image: UIImage(systemName: "text.badge.plus"), children: actions)
     }
 
+    /// Corrects a smart category. A clipping sorted by hand is never sorted again.
+    func makeCategoryMenu(for item: PasteboardItem) -> UIMenu
+    {
+        func action(_ category: SmartCategory?) -> UIAction
+        {
+            UIAction(title: category?.title ?? NSLocalizedString("None", comment: ""),
+                     image: category.flatMap { UIImage(systemName: $0.symbolName) },
+                     state: item.category == category ? .on : .off) { [weak self] _ in
+                item.category = category
+                self?.saveChanges()
+                Haptics.selection()
+            }
+        }
+
+        return UIMenu(title: NSLocalizedString("Category", comment: ""), image: UIImage(systemName: "square.grid.2x2"), children: SmartCategory.allCases.map(action) + [action(nil)])
+    }
+
     func makeMenuElements(for item: PasteboardItem, sourceView: UIView?) -> [UIMenuElement]
     {
         if self.collection == .trash
@@ -1141,6 +1311,11 @@ private extension HistoryViewController
         }
 
         var organizeActions: [UIMenuElement] = [favoriteAction, pinAction, self.makeAddToListMenu(for: item)]
+
+        if UserDefaults.shared.usesSmartCategories
+        {
+            organizeActions.append(self.makeCategoryMenu(for: item))
+        }
 
         if let list = self.currentList()
         {
@@ -1313,6 +1488,13 @@ extension HistoryViewController: UICollectionViewDelegate
 {
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath)
     {
+        if self.isColumn
+        {
+            guard let item = self.item(at: indexPath) else { return }
+            self.choose(item)
+            return
+        }
+
         collectionView.deselectItem(at: indexPath, animated: true)
 
         guard let item = self.item(at: indexPath) else { return }
@@ -1339,6 +1521,7 @@ extension HistoryViewController: NSFetchedResultsControllerDelegate
     func controllerDidChangeContent(_ controller: NSFetchedResultsController<NSFetchRequestResult>)
     {
         self.applySnapshot(animated: true)
+        SmartCategorizer.shared.run()
 
         if self.collection == .trash
         {
@@ -1410,6 +1593,8 @@ private extension HistoryViewController
         func showDetail(where predicate: (PasteboardItem) -> Bool)
         {
             guard let item = items.first(where: predicate) else { return }
+
+            if self.isColumn { return self.choose(item) }
             self.navigationController?.pushViewController(ClippingDetailViewController(pasteboardItem: item), animated: false)
         }
 
@@ -1431,8 +1616,14 @@ private extension HistoryViewController
         case "detail-image": showDetail { $0.preferredRepresentation?.type == .image }
         case "detail-link": showDetail { $0.linkURL != nil }
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
-        case "map": self.tabBarController?.selectedIndex = 1
+        case "map":
+            if self.isColumn { (self.splitViewController as? LibrarySplitViewController)?.select(.map) }
+            else { self.tabBarController?.selectedIndex = 1 }
         case "settings": self.showSettings(self.navigationItem.rightBarButtonItems![0])
+        case "category":
+            guard let category = self.availableCategories.first else { return }
+            if self.isColumn { (self.splitViewController as? LibrarySplitViewController)?.select(.category(category)) }
+            else { self.toggleCategory(category) }
         case "keyboard":
             let keyboard = Keyboard(inputViewController: nil, needsInputModeSwitchKey: true)
                 .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)

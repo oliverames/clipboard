@@ -84,6 +84,12 @@ private extension DemoClippings
             Sample(object: NSURL(string: "https://github.com/rileytestut/Clip")!, minutesAgo: 300),
             Sample(object: "128 Church Street\nBurlington, VT 05401" as NSString, minutesAgo: 600, isFavorite: true, location: burlington),
             Sample(object: "Here's to the crazy ones. The misfits. The rebels. The troublemakers. The round pegs in the square holes. The ones who see things differently." as NSString, minutesAgo: 1_500),
+            Sample(object: "UA 1482 BTV to ORD, departs 6:15 AM Friday, seat 14C, confirmation K7QX2P" as NSString, minutesAgo: 1_600),
+            Sample(object: "2 cups flour, 1 tsp baking soda, 1 cup maple syrup, 2 eggs. Bake at 350 for 25 minutes." as NSString, minutesAgo: 1_800),
+            Sample(object: "Invoice 1043: $1,250.00 due January 15" as NSString, minutesAgo: 2_000),
+            Sample(object: "Hi Sam, thanks for sending this over. I'll read it tonight and get back to you tomorrow." as NSString, minutesAgo: 2_200),
+            Sample(object: "Idea: let the widget show the last three clippings" as NSString, minutesAgo: 2_400),
+            Sample(object: "802-555-0142" as NSString, minutesAgo: 2_600),
             Sample(object: "Old draft text" as NSString, minutesAgo: 3_000, isTrashed: true)
         ]
 

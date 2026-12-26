@@ -33,6 +33,9 @@ public extension UserDefaults
     @NSManaged var generateLinkPreviews: Bool
     @NSManaged var allowsShortcutsHistory: Bool
     @NSManaged var hasCompletedOnboarding: Bool
+
+    /// Sorts clippings into `SmartCategory` groups with the on-device model.
+    @NSManaged var usesSmartCategories: Bool
     
     /// Reads the general pasteboard from the private pasteboard daemon so
     /// background changes can be saved without tapping a notification.
@@ -68,6 +71,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
             #keyPath(UserDefaults.showLocationIcon): true,
             #keyPath(UserDefaults.generateLinkPreviews): true,
+            #keyPath(UserDefaults.usesSmartCategories): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,
             #keyPath(UserDefaults.captureDiagnosticsEnabled): captureDiagnosticsDefault
         ])

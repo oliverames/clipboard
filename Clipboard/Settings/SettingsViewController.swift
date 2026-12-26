@@ -49,6 +49,7 @@ struct SettingsView: View
     @State private var historyLimit = UserDefaults.shared.historyLimit
     @State private var showLocationIcon = UserDefaults.shared.showLocationIcon
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
+    @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -89,8 +90,8 @@ struct SettingsView: View
                     LabeledContent {
                         if let hasWidget = self.hasWidget
                         {
-                            Text(hasWidget ? "Added" : "Not Added")
-                                .foregroundStyle(hasWidget ? .green : .orange)
+                            Text(hasWidget ? "Added" : "Optional")
+                                .foregroundStyle(hasWidget ? .green : .secondary)
                         }
                     } label: {
                         Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
@@ -102,7 +103,15 @@ struct SettingsView: View
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Saving copies in the background needs both Always location access and the Clipboard widget on your Home Screen. Location access keeps Clipboard watching, and tags each clipping with where you copied it. To show a town name, Clipboard sends a tagged clipping's coordinates to Apple Maps once, then keeps the name on this iPhone.")
+                    Text("Saving copies in the background needs Always location access, and Paste from Other Apps set to Allow. Location access keeps Clipboard watching, and tags each clipping with where you copied it. The widget is a backup for when Clipboard isn't running. To show a town name, Clipboard sends a tagged clipping's coordinates to Apple Maps once, then keeps the name on this iPhone.")
+                }
+
+                Section {
+                    Toggle(isOn: self.$usesSmartCategories) {
+                        Label("Smart Categories", systemImage: "sparkles")
+                    }
+                } footer: {
+                    Text(["Sorts clippings by what they're about, such as orders, places or contacts. This happens on your device, and nothing you copy is sent anywhere.", self.usesSmartCategories ? SmartCategorizer.unavailableReason : nil].compactMap { $0 }.joined(separator: " "))
                 }
 
                 Section {
@@ -169,6 +178,11 @@ struct SettingsView: View
         }
         .onChange(of: self.generateLinkPreviews) { _, value in
             UserDefaults.shared.generateLinkPreviews = value
+        }
+        .onChange(of: self.usesSmartCategories) { _, value in
+            UserDefaults.shared.usesSmartCategories = value
+            SmartCategorizer.shared.run()
+            NotificationCenter.default.post(name: .settingsDidChange, object: nil)
         }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value

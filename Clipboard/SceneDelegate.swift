@@ -24,7 +24,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // Use this method to optionally configure and attach the UIWindow `window` to the provided UIWindowScene `scene`.
         // If using a storyboard, the `window` property will automatically be initialized and attached to the scene.
         // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
-        guard let windowScene = (scene as? UIWindowScene) else { return }
+        guard scene is UIWindowScene else { return }
+
+        // The storyboard's tabs are the narrow layout. The split view adds columns where there's room for them.
+        if let tabs = self.window?.rootViewController as? UITabBarController
+        {
+            self.window?.rootViewController = LibrarySplitViewController(compactTabs: tabs)
+        }
         
         if let context = connectionOptions.urlContexts.first
         {
@@ -47,6 +53,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
 
     func sceneDidBecomeActive(_ scene: UIScene)
     {
+        // Sort what was copied while the app was away.
+        DatabaseManager.shared.prepare { (result) in
+            guard case .success = result else { return }
+            DispatchQueue.main.async { SmartCategorizer.shared.run() }
+        }
+
         // The pasteboard reads as empty until the scene is active. Read it once per visit: iOS's own
         // paste alert makes the scene inactive and active again, which would otherwise ask forever.
         guard self.shouldReadPasteboard else { return }

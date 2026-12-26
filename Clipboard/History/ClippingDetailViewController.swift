@@ -14,7 +14,7 @@ import ClipboardKit
 
 class ClippingDetailViewController: UIViewController
 {
-    private let pasteboardItem: PasteboardItem
+    let pasteboardItem: PasteboardItem
 
     init(pasteboardItem: PasteboardItem)
     {
@@ -368,6 +368,11 @@ struct ClippingDetailView: View
 
         var details = [(title: String, value: String)]()
         details.append((NSLocalizedString("Kind", comment: ""), kind.title))
+
+        if let category = self.item.category
+        {
+            details.append((NSLocalizedString("Category", comment: ""), category.title))
+        }
 
         if representation?.type != .image, let text = self.item.contentText
         {
