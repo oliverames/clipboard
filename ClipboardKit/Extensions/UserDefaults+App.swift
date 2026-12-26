@@ -27,59 +27,121 @@ public extension UserDefaults
         return sharedUserDefaults
     }()
     
-    @NSManaged var historyLimit: HistoryLimit
-    @NSManaged var maximumClippingSize: Int
-    @NSManaged var generateLinkPreviews: Bool
-    @NSManaged var allowsShortcutsHistory: Bool
-    @NSManaged var hasCompletedOnboarding: Bool
+    // Each setting is stored under its own name. These are written out rather than left to Roxas's runtime
+    // accessors, which don't exist when UserDefaults was used before Roxas loaded, as in a test bundle.
+    @objc dynamic var historyLimit: HistoryLimit {
+        get { HistoryLimit(rawValue: self.integer(forKey: #function)) ?? ._100 }
+        set { self.set(newValue.rawValue, forKey: #function) }
+    }
+    @objc dynamic var maximumClippingSize: Int {
+        get { self.integer(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    @objc dynamic var generateLinkPreviews: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    @objc dynamic var allowsShortcutsHistory: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    @objc dynamic var hasCompletedOnboarding: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Sorts clippings into `SmartCategory` groups with the on-device model.
-    @NSManaged var usesSmartCategories: Bool
+    @objc dynamic var usesSmartCategories: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
     
     /// Reads the general pasteboard from the private pasteboard daemon, which keeps the original types.
-    @NSManaged var usesPasteboardDaemonReader: Bool
+    @objc dynamic var usesPasteboardDaemonReader: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Whether copies made in other apps are saved. Use `backgroundSavingMethod`, which reads this and `showsCopyBanners`.
-    @NSManaged var usesCopyNotifications: Bool
+    @objc dynamic var usesCopyNotifications: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Whether each of those copies gets a banner to swipe down on, instead of being saved by the automation.
-    @NSManaged var showsCopyBanners: Bool
+    @objc dynamic var showsCopyBanners: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// When the pasteboard was last read outside the app and its copy saved.
-    @NSManaged var lastBackgroundReadDate: Date?
+    @objc dynamic var lastBackgroundReadDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// When the automation last passed on a copy, which shows that it's set up and works.
-    @NSManaged var lastAutomaticSaveDate: Date?
+    @objc dynamic var lastAutomaticSaveDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// When a copy last went unsaved because nothing read it in time.
-    @NSManaged var lastMissedCopyDate: Date?
+    @objc dynamic var lastMissedCopyDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// The date of the newest clipping saved by a shortcut, which can hold fewer formats than the copy did.
-    @NSManaged var lastShortcutClippingDate: Date?
+    @objc dynamic var lastShortcutClippingDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Copies announced with a notification that nothing saved in time.
-    @NSManaged var missedCopyCount: Int
+    @objc dynamic var missedCopyCount: Int {
+        get { self.integer(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Skips text that looks like a password, a key or a sign-in code. See `PrivateCopy`.
-    @NSManaged var skipsLikelySecrets: Bool
+    @objc dynamic var skipsLikelySecrets: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Until when nothing is saved. The distant future means until the person resumes.
-    @NSManaged var savingPauseEndDate: Date?
+    @objc dynamic var savingPauseEndDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Whether the current copy was made during a pause, so it isn't saved once the pause ends.
-    @NSManaged var hasSkippedCopy: Bool
+    @objc dynamic var hasSkippedCopy: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// Records a content-free ledger of capture events into the App Group so the
     /// background pipeline can be measured. See `CaptureLedger`.
-    @NSManaged var captureDiagnosticsEnabled: Bool
+    @objc dynamic var captureDiagnosticsEnabled: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// The pasteboard change count of the most recently saved clipping, shared
     /// across the app and its extensions so a change count is only saved once.
     /// A value of 0 means nothing has been saved yet.
-    @NSManaged var lastSavedChangeCount: Int
+    @objc dynamic var lastSavedChangeCount: Int {
+        get { self.integer(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 
     /// When `lastSavedChangeCount` was recorded. Change counts start over when the device restarts.
-    @NSManaged var lastSavedChangeCountDate: Date?
+    @objc dynamic var lastSavedChangeCountDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
 }
 
 public extension UserDefaults

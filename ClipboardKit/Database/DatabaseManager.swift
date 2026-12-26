@@ -12,7 +12,10 @@ import Roxas
 
 private extension UserDefaults
 {
-    @NSManaged var previousHistoryToken: Data?
+    var previousHistoryToken: Data? {
+        get { self.data(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
 }
 
 public enum PasteboardError: LocalizedError
