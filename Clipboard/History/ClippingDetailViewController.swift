@@ -417,6 +417,7 @@ private struct MetadataRow: View
         layout {
             Text(self.title)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: !self.dynamicTypeSize.isAccessibilitySize, vertical: false)
 
             if !self.dynamicTypeSize.isAccessibilitySize
             {
