@@ -2,10 +2,11 @@
 //  CopyNotifier.swift
 //  Clipboard
 //
-//  Shows a banner for each copy the app hears in the background but isn't allowed to read, as Clip does.
+//  Posts a notification for each copy the app hears in the background but isn't allowed to read.
 //
-//  Swiping down on it saves the copy through the ClipboardNotification extension. Tapping it opens the app,
-//  which reads the copy itself. A Shortcuts automation can also save the copy when the notification arrives.
+//  A Shortcuts automation saves the copy when the notification arrives. The notification is passive, so it's meant
+//  to arrive without a banner, unless the person asks for banners to swipe down on, as in Clip. Swiping down saves
+//  the copy through the ClipboardNotification extension, and tapping opens the app, which reads the copy itself.
 //  It never says what was copied, and it's removed as soon as the copy is saved.
 //
 
@@ -40,7 +41,7 @@ final class CopyNotifier
     {
     }
 
-    /// Asks for banners only. There's never a sound or a badge.
+    /// iOS only starts the automation with full permission, not the quiet kind it gives without asking. There's never a sound or a badge.
     func requestAuthorization() async
     {
         _ = try? await self.center.requestAuthorization(options: [.alert])
@@ -55,6 +56,7 @@ final class CopyNotifier
         content.body = NSLocalizedString("Swipe down to save it.", comment: "")
         content.categoryIdentifier = Self.categoryIdentifier
         content.threadIdentifier = Self.categoryIdentifier
+        content.interruptionLevel = UserDefaults.shared.showsCopyBanners ? .active : .passive
 
         let request = UNNotificationRequest(identifier: Self.notificationIdentifier, content: content, trigger: nil)
         self.center.add(request) { (error) in

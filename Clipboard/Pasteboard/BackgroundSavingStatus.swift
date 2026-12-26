@@ -33,7 +33,7 @@ enum BackgroundSavingStatus: Equatable
             return .needsLocation
         }
 
-        // Without banners there's nothing to swipe down on.
+        // The automation and the banner both need the notification.
         if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .authorized
         {
             return .needsNotifications

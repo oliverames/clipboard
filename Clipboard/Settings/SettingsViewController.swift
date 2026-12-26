@@ -50,6 +50,7 @@ struct SettingsView: View
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
     @State private var usesCopyNotifications = UserDefaults.shared.usesCopyNotifications
+    @State private var showsCopyBanners = UserDefaults.shared.showsCopyBanners
     @State private var backgroundSavingStatus: BackgroundSavingStatus?
     @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
     @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
@@ -119,7 +120,11 @@ struct SettingsView: View
 
                     if self.usesCopyNotifications
                     {
-                        NavigationLink { AutomationSetupView() } label: { Label("Save Without Swiping", systemImage: "square.2.layers.3d") }
+                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Automation", systemImage: "square.2.layers.3d") }
+
+                        Toggle(isOn: self.$showsCopyBanners) {
+                            Label("Show a Banner to Swipe", systemImage: "platter.filled.top.iphone")
+                        }
 
                         if self.missedCopyCount > 0
                         {
@@ -129,7 +134,7 @@ struct SettingsView: View
                                     self.missedCopyCount = 0
                                 }
                             } label: {
-                                Label("\(self.missedCopyCount) copies may be missing", systemImage: "exclamationmark.triangle")
+                                Label(self.missedCopyCount == 1 ? "1 copy may be missing" : "\(self.missedCopyCount) copies may be missing", systemImage: "exclamationmark.triangle")
                             }
                         }
                     }
@@ -140,7 +145,7 @@ struct SettingsView: View
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("iOS hides copies made in other apps, so Clipboard shows a banner for each one. Swipe down on it to save the copy, or tap it to open Clipboard. The banner never shows what you copied. Without this, opening Clipboard saves the latest copy. Always location access keeps Clipboard running, and your location is never saved.")
+                    Text("Opening Clipboard saves the latest copy. While Clipboard is closed, iOS hides copies from it, so a Shortcuts automation you set up once saves them. It starts from a notification that never shows what you copied. With banners on, you can also swipe down on one to save the copy. Always location access keeps Clipboard running, and your location is never saved.")
                 }
 
                 Section {
@@ -234,6 +239,9 @@ struct SettingsView: View
                 NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
             }
         }
+        .onChange(of: self.showsCopyBanners) { _, value in
+            UserDefaults.shared.showsCopyBanners = value
+        }
         .onChange(of: self.skipsLikelySecrets) { _, value in
             UserDefaults.shared.skipsLikelySecrets = value
         }
@@ -284,7 +292,7 @@ private struct AutomationSetupView: View
 {
     private let steps: [LocalizedStringKey] = [
         "In Shortcuts, make a new shortcut.",
-        "Add the trigger **When I receive a notification**, and choose **Clipboard**. Turn off **Ask Before Running** and **Notify When Run**.",
+        "In the action library, choose **Automation**, then **Notification**, and pick **Clipboard**. Keep **Enabled** on, and turn off **Notify** so nothing shows when it runs.",
         "Add the action **Get Clipboard**.",
         "Add Clipboard's action **Add Clipping**.",
         "Copy something in another app. If Shortcuts asks to use the clipboard, choose **Always Allow**."
@@ -298,7 +306,7 @@ private struct AutomationSetupView: View
                     Label { Text(step) } icon: { Image(systemName: "\(index + 1).circle.fill") }
                 }
             } footer: {
-                Text("If you copy twice in quick succession, only the second copy may be saved.")
+                Text("If you copy twice within a couple of seconds, only the second copy may be saved. The automation can't tell when an app marks a copy as private, so pause saving before you copy a password.")
             }
 
             Section {

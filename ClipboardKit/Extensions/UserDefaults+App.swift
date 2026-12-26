@@ -39,8 +39,11 @@ public extension UserDefaults
     /// Reads the general pasteboard from the private pasteboard daemon, which keeps the original types.
     @NSManaged var usesPasteboardDaemonReader: Bool
 
-    /// Posts a quiet notification for each copy made in another app, so a Shortcuts automation can save it.
+    /// Posts a notification for each copy made in another app, so a Shortcuts automation can save it.
     @NSManaged var usesCopyNotifications: Bool
+
+    /// Shows that notification as a banner to swipe down on. Otherwise it goes straight to Notification Center.
+    @NSManaged var showsCopyBanners: Bool
 
     /// When the pasteboard was last read outside the app and its copy saved.
     @NSManaged var lastBackgroundReadDate: Date?
@@ -106,7 +109,7 @@ public extension UserDefaults
         #endif
 
         self.register(defaults: [
-            #keyPath(UserDefaults.historyLimit): HistoryLimit._25.rawValue,
+            #keyPath(UserDefaults.historyLimit): HistoryLimit._100.rawValue,
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
             #keyPath(UserDefaults.generateLinkPreviews): true,
             #keyPath(UserDefaults.usesSmartCategories): true,
