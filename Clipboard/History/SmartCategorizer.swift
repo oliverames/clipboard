@@ -10,6 +10,7 @@
 import UIKit
 import CoreData
 import FoundationModels
+import Vision
 
 import ClipboardKit
 
@@ -169,6 +170,9 @@ private extension SmartCategorizer
         {
             guard let thumbnail = await image.byPreparingThumbnail(ofSize: image.size.fitting(1_024))?.cgImage else { return nil }
 
+            // With no words to go on, the model still picks a label, such as a note for an app icon.
+            guard await thumbnail.hasReadableText else { return nil }
+
             return try await session.respond(generating: CategoryChoice.self, options: options) {
                 "Copied image:"
                 Attachment(thumbnail)
@@ -226,6 +230,19 @@ private extension URL
     var isMapLink: Bool {
         let host = self.host()?.lowercased() ?? ""
         return host.hasPrefix("maps.") || host.hasSuffix("openstreetmap.org") || (host.contains("google.") && self.path().hasPrefix("/maps"))
+    }
+}
+
+private extension CGImage
+{
+    /// Whether the image holds enough words to say what it's about, rather than a stray letter or a logo.
+    var hasReadableText: Bool {
+        get async {
+            guard let observations = try? await RecognizeTextRequest().perform(on: self) else { return false }
+
+            let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            return text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).filter { $0.count >= 2 }.count >= 3
+        }
     }
 }
 
