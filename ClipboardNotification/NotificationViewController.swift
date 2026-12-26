@@ -2,7 +2,7 @@
 //  NotificationViewController.swift
 //  ClipboardNotification
 //
-//  Saves the current copy when its notification is pulled down. The notification is on screen then, which is
+//  Saves the current copy when its notification is swiped down. The notification is on screen then, which is
 //  when iOS lets an extension read the pasteboard.
 //
 
@@ -68,6 +68,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     {
         // Lets the app remove the notifications for earlier copies as well.
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
+        UserDefaults.shared.lastAutomaticSaveDate = startDate
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangePasteboard, nil, nil, true)
 
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notification.request.identifier])

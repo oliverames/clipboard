@@ -81,7 +81,7 @@ struct SettingsView: View
                     if let status = self.backgroundSavingStatus
                     {
                         LabeledContent {
-                            if case .on(let lastSaved) = status
+                            if case .on(let lastSaved?) = status
                             {
                                 Text(lastSaved, format: Calendar.current.isDateInToday(lastSaved) ? .dateTime.hour().minute() : .dateTime.month().day())
                                     .accessibilityLabel(Text("Last saved \(lastSaved.formatted(date: .abbreviated, time: .shortened))"))
@@ -119,7 +119,7 @@ struct SettingsView: View
 
                     if self.usesCopyNotifications
                     {
-                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Automation", systemImage: "square.2.layers.3d") }
+                        NavigationLink { AutomationSetupView() } label: { Label("Save Without Swiping", systemImage: "square.2.layers.3d") }
 
                         if self.missedCopyCount > 0
                         {
@@ -140,7 +140,7 @@ struct SettingsView: View
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("iOS hides copies made in other apps, so Clipboard posts a quiet notification for each one, and an automation in Shortcuts saves it. The notification never shows what you copied. Without this, opening Clipboard saves the latest copy. Always location access keeps Clipboard running, and your location is never saved.")
+                    Text("iOS hides copies made in other apps, so Clipboard shows a banner for each one. Swipe down on it to save the copy, or tap it to open Clipboard. The banner never shows what you copied. Without this, opening Clipboard saves the latest copy. Always location access keeps Clipboard running, and your location is never saved.")
                 }
 
                 Section {

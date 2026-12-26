@@ -17,11 +17,9 @@ enum BackgroundSavingStatus: Equatable
     /// Something the feature needs is turned off.
     case needsLocation
     case needsNotifications
-    /// The setting is on, but the automation has never saved anything.
-    case notSetUp
     /// The newest copy wasn't saved.
     case missedLastCopy
-    case on(lastSaved: Date)
+    case on(lastSaved: Date?)
 
     static func current() async -> BackgroundSavingStatus
     {
@@ -35,13 +33,14 @@ enum BackgroundSavingStatus: Equatable
             return .needsLocation
         }
 
-        if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+        // Without banners there's nothing to swipe down on.
+        if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .authorized
         {
             return .needsNotifications
         }
 
-        guard let lastSaved = defaults.lastAutomaticSaveDate else { return .notSetUp }
-        if let lastMissed = defaults.lastMissedCopyDate, lastMissed > lastSaved { return .missedLastCopy }
+        let lastSaved = defaults.lastAutomaticSaveDate
+        if let lastMissed = defaults.lastMissedCopyDate, lastMissed > lastSaved ?? .distantPast { return .missedLastCopy }
         return .on(lastSaved: lastSaved)
     }
 
@@ -54,7 +53,6 @@ enum BackgroundSavingStatus: Equatable
         case .off: return NSLocalizedString("Background Saving Off", comment: "")
         case .needsLocation: return NSLocalizedString("Location Isn't Set to Always", comment: "")
         case .needsNotifications: return NSLocalizedString("Notifications Are Off", comment: "")
-        case .notSetUp: return NSLocalizedString("Background Saving Not Set Up", comment: "")
         case .missedLastCopy: return NSLocalizedString("Last Copy Wasn't Saved", comment: "")
         case .on: return NSLocalizedString("Background Saving On", comment: "")
         }
@@ -68,7 +66,6 @@ enum BackgroundSavingStatus: Equatable
         case .off: return NSLocalizedString("Background Off", comment: "")
         case .needsLocation: return NSLocalizedString("Needs Location", comment: "")
         case .needsNotifications: return NSLocalizedString("Needs Alerts", comment: "")
-        case .notSetUp: return NSLocalizedString("Not Set Up", comment: "")
         case .missedLastCopy: return NSLocalizedString("Copy Missed", comment: "")
         case .on: return NSLocalizedString("Background On", comment: "")
         }
@@ -79,7 +76,7 @@ enum BackgroundSavingStatus: Equatable
         {
         case .paused: return "pause.circle.fill"
         case .off: return "circle.slash"
-        case .needsLocation, .needsNotifications, .notSetUp, .missedLastCopy: return "exclamationmark.triangle.fill"
+        case .needsLocation, .needsNotifications, .missedLastCopy: return "exclamationmark.triangle.fill"
         case .on: return "checkmark.circle.fill"
         }
     }

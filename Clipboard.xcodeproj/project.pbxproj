@@ -1319,6 +1319,10 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-needed_framework,UserNotificationsUI",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.oliverames.clipboard.ClipboardNotification;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1360,6 +1364,10 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-needed_framework,UserNotificationsUI",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.oliverames.clipboard.ClipboardNotification;
 				PRODUCT_NAME = "$(TARGET_NAME)";
