@@ -65,7 +65,8 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 iOS hides the clipboard from an app in the background, so what Clipboard can save depends on what's on screen.
 
 - **Clipboard is open.** It saves each copy as you make it. Opening it also saves whatever is on the clipboard at that moment, but only that one copy.
-- **Save Copies from Other Apps is on.** Clipboard posts a quiet notification for each copy. An automation in Shortcuts runs when it arrives, gets the clipboard, and passes it to Clipboard's Add Clipping action. The notification never says what you copied, makes no sound, and is removed once the copy is saved. This route hasn't been tested on a phone yet, so it's off by default. You can also pull the notification down to save the copy.
+- **Save Copies from Other Apps is on.** Clipboard posts a notification for each copy, and an automation in Shortcuts passes the clipboard to Clipboard's Add Clipping action. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart. The notification never says what you copied, makes no sound, and is removed once the copy is saved. It's meant to stay out of sight, which hasn't been tested on a phone yet. The setting is off by default.
+- **Show a Banner to Swipe is on.** The notification appears as a banner. Swipe down on it to save the copy, or tap it to open Clipboard.
 - **Neither.** Clipboard still notices each copy, but iOS won't let it read one until you open it.
 
 Always location access keeps Clipboard running so it notices copies. Your location is never saved. Swiping Clipboard away in the app switcher stops it until you open it again. Copies you make from within Clipboard are ignored.
@@ -78,7 +79,7 @@ Install Clipboard on your iPhone (see [Building from source](#building-from-sour
 
 1. **Allow paste access.** Go to Settings, then Privacy & Security, then Paste from Other Apps, then Clipboard, and choose Allow. The option appears after Clipboard reads the clipboard once.
 2. **Keep Clipboard running.** Go to Settings, then Clipboard, then Location, and choose Always.
-3. **Optional: save copies from other apps.** In Clipboard's settings, turn on Save Copies from Other Apps, then follow Set Up the Automation.
+3. **Optional: save copies from other apps.** In Clipboard's settings, turn on Save Copies from Other Apps, allow notifications, then follow Set Up the Automation. iOS only starts the automation when notifications are fully allowed. It can't tell when an app marks a copy as private, so pause saving before you copy a password.
 4. **Optional: Shortcuts access.** In Clipboard's settings, turn on Allow Shortcuts Access.
 
 ### Adding the widget
@@ -111,7 +112,7 @@ open Clipboard.xcodeproj
 
 Then, in Xcode:
 
-1. Set your development team for the Clipboard, ClipboardCapture, ClipboardKeyboard, ClipboardReader, and ClipboardKit targets.
+1. Set your development team for the Clipboard, ClipboardCapture, ClipboardNotification, ClipboardKeyboard, ClipboardReader, and ClipboardKit targets.
 2. Replace the bundle identifier prefix `com.oliverames.clipboard` with one you own. Replace `group.com.oliverames.clipboard` in the `.entitlements` files and `Info.plist` files to match. All targets must share the same App Group.
 3. Run the Clipboard scheme on a physical iPhone.
 
@@ -139,7 +140,7 @@ The Core Data model has three entities. `PasteboardItem` holds each clipping, wi
 
 ## Status
 
-Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, still has to be tested on a phone. A record of capture attempts, without contents, is in Settings, then Diagnostics.
+Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. Keeping that notification out of sight, and saving while the phone is locked, still have to be tested. A record of capture attempts, without contents, is in Settings, then Diagnostics.
 
 **Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
 

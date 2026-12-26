@@ -14,6 +14,8 @@ background. On the phone they can't.
   pasteboard looks empty.
 - iOS shows the pasteboard to Clipboard while Clipboard is on screen and active, or while it has a Picture in
   Picture window up.
+- Shortcuts can read the clipboard in the background, so an automation started by Clipboard's notification saves
+  copies with no taps. A notification content extension can read it when the banner is pulled down.
 - Clipboard's own app extension, its widget, the widget's Save button and a Live Activity button were all refused.
 
 The system log gives the reason: "Not allowing bundle ID … access to the pasteboard while it's not foreground."
@@ -27,6 +29,12 @@ The system log gives the reason: "Not allowing bundle ID … access to the paste
 | Picture in Picture window | Home Screen | The app saw the new copy |
 | Picture in Picture window | Settings | The app saw the new copy |
 | The same build, window not showing | Home Screen and Settings | 4 copies, none visible |
+| Automation, notifications fully allowed | Settings | 2 of 2 single copies, about 2 seconds after each |
+| Automation, 50 copies about 5 seconds apart | Settings | 50 of 50, each once with the right text |
+| Automation, 5 copies about 2 seconds apart | Settings | 4 of 5. The first was missed, and the app recorded it |
+| Automation, quiet (provisional) permission | Settings | 0 of 4. The notifications arrived but never started it |
+| Pulling the banner down | Settings | 3 of 3: text, a link and a large image |
+| Tapping the banner | Settings | 1 of 1. The app opens and saves the copy |
 | Capture extension started by the app | Home Screen and Settings | Ran for each copy, refused each time |
 | Widget timeline | Home Screen, widget in view | Often didn't run. Refused whenever it did |
 | Widget Save button | Home Screen | Ran, refused |
@@ -39,14 +47,16 @@ taking the window's place still need testing on a phone.
 ## What the app does
 
 - **On screen:** it reads each copy itself, and saves the current one whenever it becomes active.
-- **Save Copies from Other Apps on:** `CopyNotifier` posts a quiet notification for each copy. A Shortcuts automation
+- **Save Copies from Other Apps on:** `CopyNotifier` posts a notification for each copy. A Shortcuts automation
   runs when it arrives, gets the clipboard and passes it to `AddClippingIntent`. Pulling the notification down saves
-  the copy through the `ClipboardNotification` extension instead. Neither has been tested on a phone yet.
+  the copy through the `ClipboardNotification` extension instead.
 - **Setting off:** the app still starts its `ClipboardCapture` extension for each copy, then asks the widget. Both are
   refused on the phone. They're kept in case an iOS update changes that, and they cost little.
 
-The notification asks for provisional permission, which iOS grants without an alert and which delivers only to
-Notification Center. The pasteboard holds one item, so when copies come close together a read only gets the newest.
+Provisional permission doesn't start the automation, so the app asks for full permission. The notification is
+passive unless Show a Banner to Swipe is on. Every result above came from ordinary notifications that showed a
+banner: whether a passive one, or one with its banners turned off in iOS's settings, starts the automation is not
+tested. The pasteboard holds one item, so when copies come close together a read only gets the newest.
 The app counts the others, and any copy not read within a minute, as possibly missed and says so in Settings.
 
 The Picture in Picture window is on the `capture-window` branch.
@@ -64,9 +74,15 @@ These are read about, not measured here.
 | Control Center control | One per copy | Runs outside the foreground app, so probably refused |
 | Clipboard's keyboard with Full Access | Switch keyboards | [Reported](https://github.com/SNMac/SYKeyboard/issues/154) to read while visible |
 | Shortcuts automation when an app opens or closes | None after setup | Would catch only the latest copy, if it can read at all |
-| Notification per copy with a Shortcuts trigger | None after setup | Built, not tested. [Clip 1.3b1](https://www.patreon.com/rileyshane/posts/clip-1-3b1-true-176282946) says it works with hidden notifications |
-| Pulling down that notification | One per copy | Built, not tested. The original Clip saved copies this way |
+| The automation with a hidden notification | None after setup | Built, not tested. [Clip 1.3b1](https://www.patreon.com/rileyshane/posts/clip-1-3b1-true-176282946) says it works |
+| Any route with the phone locked | None after setup | Not tested |
 | Mac app using Universal Clipboard | None | Only copies that reach a nearby Mac on the same account |
+
+## Setting up the automation
+
+An app can't create an automation. On iOS 27 a shared shortcut can carry one, and MacStories
+[reports](https://www.macstories.net/stories/ios-and-ipados-27-review/13/) that it arrives switched off, so the person
+adds the shortcut and turns on one switch. Clipboard doesn't offer a shared shortcut yet.
 
 ## Ruled out
 
