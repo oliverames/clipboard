@@ -33,6 +33,8 @@ public enum CaptureEvent: String, Codable, CaseIterable
     case storeWaited
     /// The store never became ready, so the copy couldn't be saved here.
     case storeUnavailable
+    /// The system wouldn't let this process see the pasteboard.
+    case readRefused
     /// The app gave up asking the widget without a save landing.
     case missed
     /// The app read the pasteboard itself on returning to the foreground.
@@ -399,7 +401,7 @@ public final class CaptureLedger
                 stats.storeUnavailables += 1
             case .extensionRan:
                 if let changeCount = entry.changeCount { seen.insert(changeCount) }
-            case .foregroundRead:
+            case .foregroundRead, .readRefused:
                 break
             }
         }

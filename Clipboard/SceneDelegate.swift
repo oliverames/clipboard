@@ -14,10 +14,6 @@ import Roxas
 class SceneDelegate: UIResponder, UIWindowSceneDelegate
 {
     var window: UIWindow?
-    
-
-    /// Whether to look for a copy made while the app was away the next time the scene is active.
-    private var shouldReadPasteboard = false
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions)
     {
@@ -44,8 +40,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // Use this method to undo the changes made on entering the background.
         
         Diagnostics.shared.log("Scene will enter foreground")
-        
-        self.shouldReadPasteboard = true
+
+        ApplicationMonitor.shared.pasteboardMonitor.willEnterForeground()
 
         guard DatabaseManager.shared.isStarted else { return }
         DatabaseManager.shared.refresh()
@@ -58,11 +54,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
             guard case .success = result else { return }
             DispatchQueue.main.async { SmartCategorizer.shared.run() }
         }
-
-        // The pasteboard reads as empty until the scene is active. Read it once per visit: iOS's own
-        // paste alert makes the scene inactive and active again, which would otherwise ask forever.
-        guard self.shouldReadPasteboard else { return }
-        self.shouldReadPasteboard = false
 
         // Don't ask to paste before setup has explained why.
         guard UserDefaults.shared.hasCompletedOnboarding else { return }
@@ -77,7 +68,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
             guard case .success = result else { return }
 
             DispatchQueue.main.async {
-                ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUponEnteringForeground()
+                ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUponBecomingActive()
             }
         }
     }
@@ -95,6 +86,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         RSTBeginBackgroundTask("com.rileytestut.Clip.simulatorBackgroundTask")
         #endif
         
+        ApplicationMonitor.shared.pasteboardMonitor.didEnterBackground()
         DatabaseManager.shared.purge()
     }
     

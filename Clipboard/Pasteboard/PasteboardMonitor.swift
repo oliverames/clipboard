@@ -44,6 +44,11 @@ class PasteboardMonitor
     /// The pasteboard change count the current widget trigger is trying to capture.
     private var triggerChangeCount = 0
 
+    /// The last copy the app started reading itself, so a change and an activation never both save it.
+    private var claimedChangeCount = 0
+    /// Whether a copy arrived while the app was on screen but not active.
+    private var isWaitingForActivation = false
+
     private let feedbackGenerator = UINotificationFeedbackGenerator()
 }
 
@@ -138,17 +143,35 @@ extension PasteboardMonitor
         }
     }
 
-    /// Saves a copy made while the app was closed that the widget didn't get to.
-    func savePasteboardUponEnteringForeground()
+    /// Gives a copy that couldn't be read last time another try on each visit to the app.
+    func willEnterForeground()
     {
+        self.claimedChangeCount = 0
+    }
+
+    /// Hands a copy that arrived while the app was on screen but not active to the extension, as the app is
+    /// leaving the screen without having become active.
+    func didEnterBackground()
+    {
+        guard self.isWaitingForActivation else { return }
+        self.isWaitingForActivation = false
+        self.captureUsingExtension()
+    }
+
+    /// Saves a copy that hasn't been saved yet, whether it was made while the app was closed or while something
+    /// such as the screenshot editor or Control Center covered it.
+    func savePasteboardUponBecomingActive()
+    {
+        self.isWaitingForActivation = false
+
         let pasteboard = UIPasteboard.general
         let changeCount = pasteboard.changeCount
 
         // Checking the change count first means iOS only asks about pasting when there is something new to read.
-        guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
+        guard changeCount != 0, pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
 
-        // Images are never seen as duplicates of each other, so only the change count can rule one out.
-        guard changeCount != 0 || !pasteboard.hasImages else { return }
+        // iOS's own paste alert makes the app inactive and active again, so each copy gets one try or it would ask forever.
+        guard self.claim(changeCount: changeCount) else { return }
 
         CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
 
@@ -163,8 +186,21 @@ extension PasteboardMonitor
 
 private extension PasteboardMonitor
 {
+    /// Whether the caller is the first to read this copy.
+    func claim(changeCount: Int) -> Bool
+    {
+        guard changeCount != 0 else { return true }
+        guard changeCount != self.claimedChangeCount else { return false }
+        self.claimedChangeCount = changeCount
+        return true
+    }
+
     func registerForNotifications()
     {
+        // Set up UIKit's pasteboard connection now. If its first use came from inside a change
+        // notification, it would wait on the queue that delivers the notification and crash the app.
+        _ = UIPasteboard.general.changeCount
+
         let center = CFNotificationCenterGetDarwinNotifyCenter()
         CFNotificationCenterAddObserver(center, nil, PasteboardMonitorDidChangePasteboard, CFNotificationName.didChangePasteboard.rawValue, nil, .deliverImmediately)
         CFNotificationCenterAddObserver(center, nil, PasteboardMonitorIgnoreNextPasteboardChange, CFNotificationName.ignoreNextPasteboardChange.rawValue, nil, .deliverImmediately)
@@ -184,7 +220,13 @@ private extension PasteboardMonitor
 
     @objc func pasteboardDidUpdate()
     {
-        // The change count is readable even while backgrounded; only the contents are withheld.
+        // The notification arrives on the pasteboard connection's own queue.
+        DispatchQueue.main.async { self.handlePasteboardChange() }
+    }
+
+    func handlePasteboardChange()
+    {
+        // In the background iOS reports a change count of 0.
         let changeCount = UIPasteboard.general.changeCount
         Diagnostics.shared.log("Pasteboard change notification; state=\(UIApplication.shared.applicationState.rawValue) ignore=\(self.ignoreNextPasteboardChange)")
         CaptureLedger.shared.record(.changeHeard, changeCount: changeCount)
@@ -200,7 +242,10 @@ private extension PasteboardMonitor
             if applicationState == .active
             {
                 // Don't save or notify for items copied from within Clipboard.
-                guard !UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping]) else { return }
+                guard !UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping]) else {
+                    UserDefaults.shared.markCaptured(changeCount: changeCount)
+                    return
+                }
             }
 
             if !DatabaseManager.shared.isStarted
@@ -216,13 +261,29 @@ private extension PasteboardMonitor
                         return
                     }
 
-                    // While the app isn't active the system won't hand over the pasteboard,
-                    // so have an extension read it on our behalf. No notification is involved.
-                    if applicationState != .active
+                    switch applicationState
                     {
+                    case .active: break
+
+                    case .inactive:
+                        // Something such as the screenshot editor covers the app. iOS refuses the extension here
+                        // too, but the app can read the copy itself as soon as it's active.
+                        if UIApplication.shared.applicationState == .active
+                        {
+                            self.savePasteboardUponBecomingActive()
+                        }
+                        else
+                        {
+                            self.isWaitingForActivation = true
+                        }
+                        return
+
+                    default:
                         self.captureUsingExtension()
                         return
                     }
+
+                    guard self.claim(changeCount: changeCount) else { return }
 
                     if UserDefaults.shared.usesPasteboardDaemonReader && PasteboardDaemonReader.isAvailable()
                     {

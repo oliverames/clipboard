@@ -81,11 +81,6 @@ struct SettingsView: View
                         Label("Location Access", systemImage: "location.fill")
                     }
 
-                    if self.locationStatus != .authorizedAlways
-                    {
-                        Button("Open Settings", systemImage: "gear", action: self.openSystemSettings)
-                    }
-
                     LabeledContent {
                         if let hasWidget = self.hasWidget
                         {
@@ -95,6 +90,9 @@ struct SettingsView: View
                     } label: {
                         Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
                     }
+
+                    // The app can't read the paste setting, so this is always here to check it.
+                    Button("Location and Paste Settings", systemImage: "gear", action: self.openSystemSettings)
 
                 } header: {
                     Text("Background Capture")

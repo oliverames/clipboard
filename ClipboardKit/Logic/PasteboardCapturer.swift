@@ -71,7 +71,17 @@ private extension PasteboardCapturer
 
         // Asking for the items themselves would load every type of every item, and a
         // large image that way is more than an extension's memory limit allows.
-        guard pasteboard.numberOfItems > 0 else { return self.finish() }
+        guard pasteboard.numberOfItems > 0 else
+        {
+            // The system reports a pasteboard it won't share as empty with a change count of 0,
+            // so that isn't the same as having nothing to save.
+            if changeCount == 0
+            {
+                CaptureLedger.shared.record(.readRefused, changeCount: changeCount)
+                self.didFailToRead = true
+            }
+            return self.finish()
+        }
 
         // Idempotent by change count: if this copy was already saved (by another
         // extension, or by the app itself), don't read or write it again.
