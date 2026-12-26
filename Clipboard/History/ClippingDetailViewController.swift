@@ -15,6 +15,9 @@ class ClippingDetailViewController: UIViewController
 {
     let pasteboardItem: PasteboardItem
 
+    /// Called after Undo brings the clipping back from the Trash.
+    var onUndoTrash: ((PasteboardItem) -> Void)?
+
     init(pasteboardItem: PasteboardItem)
     {
         self.pasteboardItem = pasteboardItem
@@ -167,9 +170,19 @@ private extension ClippingDetailViewController
 
     func trashItem()
     {
-        self.pasteboardItem.trashedDate = Date()
+        let item = self.pasteboardItem
+        let onUndoTrash = self.onUndoTrash
+
+        // Saving can replace this screen with the next clipping, so find the host first.
+        let hostView = self.navigationController?.view
+
+        item.trashedDate = Date()
         self.save()
-        Haptics.impact()
+        self.confirmTrash(in: hostView) {
+            item.trashedDate = nil
+            try? item.managedObjectContext?.save()
+            onUndoTrash?(item)
+        }
         self.navigationController?.popViewController(animated: true)
     }
 
@@ -199,8 +212,13 @@ struct ClippingDetailView: View
     @Environment(\.dynamicTypeSize)
     private var dynamicTypeSize
 
+    @Environment(\.displayScale)
+    private var displayScale
+
     @ScaledMetric(relativeTo: .title2)
     private var tileSize = 52.0
+
+    @State private var paneHeight = 600.0
 
     /// SwiftUI lays out all of a Text at once, so very long clippings show their start and say so.
     private static let displayLimit = 20_000
@@ -220,6 +238,7 @@ struct ClippingDetailView: View
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemGroupedBackground))
+        .onGeometryChange(for: Double.self) { $0.size.height } action: { self.paneHeight = $0 }
     }
 
     // MARK: Header
@@ -250,9 +269,13 @@ struct ClippingDetailView: View
     private func content(kind: ClippingKind) -> some View {
         if let image = self.item.preferredRepresentation?.imageValue
         {
+            // A small image keeps its own size, since stretching blurs it. A tall one leaves room for the details below.
+            let pixelSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
+                .frame(maxWidth: pixelSize.width / self.displayScale, maxHeight: min(pixelSize.height / self.displayScale, self.paneHeight * 0.6))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -266,6 +289,13 @@ struct ClippingDetailView: View
             let preview = self.linkPreviews.preview(for: link)
 
             VStack(alignment: .leading, spacing: 12) {
+                if let preview, preview.hasPhoto
+                {
+                    LinkPhoto(preview: preview)
+                        .aspectRatio(1.91, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
                 if let title = preview?.title
                 {
                     Text(title)

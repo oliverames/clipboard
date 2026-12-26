@@ -93,6 +93,9 @@ public struct ClippingTile: View
     var icon: UIImage?
     var thumbnail: UIImage?
 
+    @Environment(\.displayScale)
+    private var displayScale
+
     public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil)
     {
         self.kind = kind
@@ -105,11 +108,29 @@ public struct ClippingTile: View
             let radius = proxy.size.width * 0.25
 
             ZStack {
-                if let image = self.thumbnail ?? self.icon
+                // How much of the tile the icon covers at one image pixel per screen pixel. More would blur it.
+                let coverage = self.icon.map { $0.size.width * $0.scale / self.displayScale / max(proxy.size.width, 1) } ?? 0
+
+                if let thumbnail = self.thumbnail
                 {
-                    Image(uiImage: image)
+                    Image(uiImage: thumbnail)
                         .resizable()
                         .scaledToFill()
+                }
+                else if let icon = self.icon, coverage >= 0.9
+                {
+                    Image(uiImage: icon)
+                        .resizable()
+                        .scaledToFill()
+                }
+                else if let icon = self.icon, coverage >= 0.35
+                {
+                    self.kind.color.opacity(0.16)
+
+                    Image(uiImage: icon)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: proxy.size.width * coverage)
                 }
                 else
                 {
@@ -128,6 +149,34 @@ public struct ClippingTile: View
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// A link's page photo, read from disk when it appears.
+public struct LinkPhoto: View
+{
+    var preview: LinkPreview
+
+    @State private var image: UIImage?
+
+    public init(preview: LinkPreview)
+    {
+        self.preview = preview
+    }
+
+    public var body: some View {
+        Color(uiColor: .tertiarySystemFill)
+            .overlay {
+                if let image = self.image
+                {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .clipped()
+            .task(id: self.preview.id) { self.image = await self.preview.loadPhoto() }
+            .accessibilityHidden(true)
     }
 }
 

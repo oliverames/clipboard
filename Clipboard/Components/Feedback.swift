@@ -41,13 +41,13 @@ final class ToastView: UIVisualEffectView
 
     private let label = UILabel()
 
-    static func show(_ message: String, systemImage: String = "checkmark.circle.fill", in hostView: UIView)
+    static func show(_ message: String, systemImage: String = "checkmark.circle.fill", undo: (() -> Void)? = nil, in hostView: UIView)
     {
         UIAccessibility.post(notification: .announcement, argument: message)
 
         self.current?.removeFromSuperview()
 
-        let toast = ToastView(message: message, systemImage: systemImage)
+        let toast = ToastView(message: message, systemImage: systemImage, undo: undo)
         toast.translatesAutoresizingMaskIntoConstraints = false
         hostView.addSubview(toast)
 
@@ -69,19 +69,22 @@ final class ToastView: UIVisualEffectView
             toast.transform = .identity
         }
 
-        UIView.animate(withDuration: 0.3, delay: 1.6, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            toast.alpha = 0
-        } completion: { _ in
-            toast.removeFromSuperview()
+        // An animation with a delay sets the final alpha at once, and a clear view ignores taps, so wait first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (undo == nil ? 1.6 : 5)) { [weak toast] in
+            UIView.animate(withDuration: 0.3) {
+                toast?.alpha = 0
+            } completion: { _ in
+                toast?.removeFromSuperview()
+            }
         }
     }
 
-    private init(message: String, systemImage: String)
+    private init(message: String, systemImage: String, undo: (() -> Void)?)
     {
         super.init(effect: UIGlassEffect())
 
         self.cornerConfiguration = .capsule()
-        self.isUserInteractionEnabled = false
+        self.isUserInteractionEnabled = undo != nil
         self.isAccessibilityElement = false
 
         let imageView = UIImageView(image: UIImage(systemName: systemImage))
@@ -96,6 +99,17 @@ final class ToastView: UIVisualEffectView
 
         let stackView = UIStackView(arrangedSubviews: [imageView, self.label])
         stackView.spacing = 8
+
+        if let undo
+        {
+            let button = UIButton(configuration: .plain(), primaryAction: UIAction(title: NSLocalizedString("Undo", comment: "")) { [weak self] _ in
+                self?.removeFromSuperview()
+                undo()
+            })
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            stackView.addArrangedSubview(button)
+        }
+
         stackView.alignment = .center
         stackView.translatesAutoresizingMaskIntoConstraints = false
         self.contentView.addSubview(stackView)
@@ -124,5 +138,14 @@ extension UIViewController
         // The view's safe area already clears the tab bar or toolbar, so the toast sits just above either.
         guard let hostView = self.viewIfLoaded else { return }
         ToastView.show(message, systemImage: systemImage, in: hostView)
+    }
+
+    /// Says a clipping went to the Trash and offers to bring it back. The host has to outlast this screen, which may close.
+    func confirmTrash(in hostView: UIView?, undo: @escaping () -> Void)
+    {
+        Haptics.impact()
+
+        guard let hostView else { return }
+        ToastView.show(NSLocalizedString("Moved to Trash", comment: ""), systemImage: "trash.circle.fill", undo: undo, in: hostView)
     }
 }

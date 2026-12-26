@@ -11,6 +11,7 @@
 		CB970000000000000000002E /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002B /* PrivateCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002A /* PrivateCopyTests.swift */; };
 		CB9700000000000000000029 /* PrivateCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000028 /* PrivateCopy.swift */; };
+		CB9700000000000000000027 /* LinkIconFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000026 /* LinkIconFinder.swift */; };
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
 		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
 		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
@@ -214,6 +215,7 @@
 		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		CB970000000000000000002A /* PrivateCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopyTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
+		CB9700000000000000000026 /* LinkIconFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkIconFinder.swift; sourceTree = "<group>"; };
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
 		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
@@ -698,6 +700,7 @@
 			children = (
 				8990390C5F80FBACF1B8F29C /* LinkPreviewStore.swift */,
 				D1A2B3C4D5E6F708192A3B702 /* LinkPreviewCache.swift */,
+				CB9700000000000000000026 /* LinkIconFinder.swift */,
 			);
 			path = LinkPreview;
 			sourceTree = "<group>";
@@ -1095,6 +1098,7 @@
 				BFA2DF60247DD21F00E31E4D /* Keyboard.swift in Sources */,
 				34E2B9FD67760CE285438556 /* LinkPreviewStore.swift in Sources */,
 				D1A2B3C4D5E6F708192A3B701 /* LinkPreviewCache.swift in Sources */,
+				CB9700000000000000000027 /* LinkIconFinder.swift in Sources */,
 				BF50E7D922C2BF010070E17B /* Bundle+AppGroups.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

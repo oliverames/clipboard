@@ -18,8 +18,10 @@ struct HistoryItemContent
     var title: AttributedString
     var subtitle: String?
     var thumbnail: UIImage?
-    var icon: UIImage?
+    var linkPreview: LinkPreview?
     var isLinkAddress: Bool
+
+    var icon: UIImage? { self.linkPreview?.icon }
 }
 
 // MARK: - List row
@@ -120,16 +122,28 @@ struct HistoryCard: View
         }
         else if self.content.kind == .link
         {
+            let photoPreview = self.content.linkPreview.flatMap { $0.hasPhoto ? $0 : nil }
+
             VStack(alignment: .leading, spacing: 8) {
-                ClippingTile(kind: .link, icon: self.content.icon)
-                    .frame(width: 40, height: 40)
+                if let photoPreview
+                {
+                    LinkPhoto(preview: photoPreview)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, -12)
+                }
+                else
+                {
+                    ClippingTile(kind: .link, icon: self.content.icon)
+                        .frame(width: 40, height: 40)
+                }
 
                 Text(self.content.title)
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(3)
+                    .lineLimit(photoPreview == nil ? 3 : 2)
+                    .fixedSize(horizontal: false, vertical: photoPreview != nil)
                     .truncationMode(self.content.isLinkAddress ? .middle : .tail)
 
-                Spacer(minLength: 0)
+                if photoPreview == nil { Spacer(minLength: 0) }
 
                 if let subtitle = self.content.subtitle
                 {

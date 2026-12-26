@@ -6,6 +6,7 @@
 import UIKit
 import Combine
 import LinkPresentation
+import UniformTypeIdentifiers
 
 /// Presentation helpers shared by the history list and the keyboard.
 public extension PasteboardItem
@@ -41,41 +42,31 @@ public extension PasteboardItem
     }()
 }
 
-private struct AppStoreSearchResponse: Decodable
-{
-    var results: [AppStoreResult]
-}
-
-private struct AppStoreResult: Decodable
-{
-    var trackName: String?
-    var sellerName: String?
-    var sellerUrl: URL?
-    var artworkUrl512: URL?
-
-    /// Whether the developer's website is the link's site, or the site is a subdomain of it.
-    func isOperated(by host: String) -> Bool
-    {
-        guard let sellerHost = self.sellerUrl?.host?.lowercased() else { return false }
-        return host == sellerHost || host.hasSuffix("." + sellerHost) || sellerHost.hasSuffix("." + host)
-    }
-
-    /// Whether the brand is a whole word in the app's name or seller name.
-    func isNamed(_ brand: String) -> Bool
-    {
-        return [self.trackName, self.sellerName].contains { name in
-            name?.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0 == brand } == true
-        }
-    }
-}
-
 public struct LinkPreview
 {
+    /// New for each fetch, so views know to load the photo again.
+    let id = UUID()
+
     public var title: String?
     public var icon: UIImage?
+
+    /// The page's photo, if it was fetched since the app started.
+    var photo: UIImage?
+
+    /// Where an earlier photo is saved. It's only read when it's shown.
+    var photoURL: URL?
+
+    public var hasPhoto: Bool { self.photo != nil || self.photoURL != nil }
+
+    public func loadPhoto() async -> UIImage?
+    {
+        if let photo = self.photo { return photo }
+        guard let photoURL = self.photoURL else { return nil }
+        return await UIImage(contentsOfFile: photoURL.path)?.byPreparingForDisplay()
+    }
 }
 
-/// Fetches titles and site icons for web links.
+/// Fetches titles, site icons and page photos for web links.
 ///
 /// Fetching only happens when a row for a link is displayed, and only when Generate Link Previews is on.
 /// Clipboard monitoring never calls into this store.
@@ -86,7 +77,14 @@ public final class LinkPreviewStore: ObservableObject
 
     @Published public private(set) var previews = [URL: LinkPreview]()
 
-    private var pendingURLs = Set<URL>()
+    /// Fetches run a few at a time, in the order their links came on screen.
+    private static let maximumFetches = 3
+    private var waitingURLs = [URL]()
+    private var fetchingURLs = Set<URL>()
+
+    /// Previews to fetch again once their link is on screen. The old preview shows until then.
+    private var outdatedURLs = Set<URL>()
+    private var iconFileNames = [URL: String]()
 
     private let cache = LinkPreviewCache()
 
@@ -108,7 +106,9 @@ public final class LinkPreviewStore: ObservableObject
                     guard let url = URL(string: entry.url) else { continue }
 
                     let icon = entry.iconFileName.flatMap { self.cache.icon(named: $0) }
-                    self.previews[url] = LinkPreview(title: entry.title, icon: icon)
+                    self.previews[url] = LinkPreview(title: entry.title, icon: icon, photoURL: entry.photoFileName.map { self.cache.fileURL(for: $0) })
+                    self.iconFileNames[url] = entry.iconFileName
+                    if entry.isOutdated { self.outdatedURLs.insert(url) }
                 }
 
                 self.cachedPreviewCount = entries.count
@@ -151,8 +151,9 @@ public extension LinkPreviewStore
 
     func fetchPreviewIfNeeded(for url: URL)
     {
-        guard UserDefaults.shared.generateLinkPreviews else { return }
-        guard self.previews[url] == nil, !self.pendingURLs.contains(url) else { return }
+        guard UserDefaults.shared.generateLinkPreviews, url.scheme?.lowercased() == "https" else { return }
+        guard self.previews[url] == nil || (self.outdatedURLs.contains(url) && !Self.isExtension) else { return }
+        guard !self.fetchingURLs.contains(url), !self.waitingURLs.contains(url) else { return }
 
         // Wait for the cached previews to load, so a preview that's already on disk
         // doesn't get fetched again.
@@ -162,89 +163,109 @@ public extension LinkPreviewStore
             return
         }
 
-        self.pendingURLs.insert(url)
-
-        let metadataProvider = LPMetadataProvider()
-        metadataProvider.timeout = 10
-        metadataProvider.startFetchingMetadata(for: url) { (metadata, error) in
-            Task { @MainActor in
-                await self.finishFetching(url: url, metadata: metadata)
-            }
-        }
+        self.waitingURLs.append(url)
+        self.startWaitingFetches()
     }
 }
 
 private extension LinkPreviewStore
 {
-    func finishFetching(url: URL, metadata: LPLinkMetadata?) async
+    /// Tiles are at most about 60 points wide, and a photo about 400.
+    nonisolated static let iconPixelSize = 240
+    nonisolated static let photoPixelSize = 1200
+
+    /// An icon this wide fills any tile, so there's no need to look for a larger one.
+    nonisolated static let sharpIconPixelSize = 120
+
+    /// The keyboard has little memory, so it leaves photos for the app to fetch.
+    nonisolated static let isExtension = Bundle.main.bundlePath.hasSuffix(".appex")
+
+    func startWaitingFetches()
     {
-        self.pendingURLs.remove(url)
-
-        // Failed fetches are cached as empty so a row doesn't retry on every redraw.
-        var preview = LinkPreview(title: metadata?.title, icon: nil)
-        // A matching App Store icon beats the site's icon, since it's the app people recognize.
-        if let appIcon = await self.loadAppIcon(for: url)
+        while self.fetchingURLs.count < Self.maximumFetches, !self.waitingURLs.isEmpty
         {
-            preview.icon = appIcon
-        }
-        else
-        {
-            preview.icon = await self.loadIcon(from: metadata?.iconProvider)
-        }
-        self.previews[url] = preview
+            let url = self.waitingURLs.removeFirst()
+            self.fetchingURLs.insert(url)
 
-        // Keep the preview on disk so the next launch doesn't have to fetch it again.
-        self.cache.save(entry: LinkPreviewEntry(url: url.absoluteString, title: preview.title, iconFileName: nil), icon: preview.icon)
-    }
-
-    /// Looks up the App Store icon for the brand in a link's domain, such as GitHub for github.com.
-    /// An app counts when its developer's website is the link's site, or when the brand is a word in its name.
-    func loadAppIcon(for url: URL) async -> UIImage?
-    {
-        guard let host = url.host?.lowercased() else { return nil }
-
-        let labels = host.split(separator: ".")
-        guard labels.count >= 2 else { return nil }
-
-        let brand = String(labels[labels.count - 2])
-        guard brand.count >= 3 else { return nil }
-
-        var components = URLComponents(string: "https://itunes.apple.com/search")
-        components?.queryItems = [
-            URLQueryItem(name: "term", value: brand),
-            URLQueryItem(name: "entity", value: "software"),
-            URLQueryItem(name: "limit", value: "5"),
-            URLQueryItem(name: "country", value: "us")
-        ]
-
-        guard let searchURL = components?.url else { return nil }
-
-        do
-        {
-            let (data, _) = try await URLSession.shared.data(from: searchURL)
-            let response = try JSONDecoder().decode(AppStoreSearchResponse.self, from: data)
-
-            // The developer's own site is the stronger signal, so the name only decides when no app comes from that site.
-            guard let app = response.results.first(where: { $0.isOperated(by: host) })
-                ?? response.results.first(where: { $0.isNamed(brand) }),
-                let artworkURL = app.artworkUrl512 else { return nil }
-
-            let (artworkData, _) = try await URLSession.shared.data(from: artworkURL)
-            return UIImage(data: artworkData)
-        }
-        catch
-        {
-            return nil
+            Task {
+                await self.fetch(url)
+                self.fetchingURLs.remove(url)
+                self.startWaitingFetches()
+            }
         }
     }
 
-    func loadIcon(from provider: NSItemProvider?) async -> UIImage?
+    func fetch(_ url: URL) async
     {
-        guard let provider, provider.canLoadObject(ofClass: UIImage.self) else { return nil }
+        let metadataProvider = LPMetadataProvider()
+        metadataProvider.timeout = 10
+        let metadata = try? await metadataProvider.startFetchingMetadata(for: url)
 
-        return await withCheckedContinuation { (continuation: CheckedContinuation<UIImage?, Never>) in
-            provider.loadObject(ofClass: UIImage.self) { (image, error) in
-                continuation.resume(returning: image as? UIImage)
+        let icon = await Self.loadIcon(for: url, systemIcon: metadata?.iconProvider)
+        let photo = Self.isExtension ? nil : await Self.loadPhoto(from: metadata?.imageProvider)
+
+        // A refresh that finds nothing, such as without a connection, keeps what an older one found.
+        let existing = self.previews[url]
+        let name = LinkPreviewCache.fileName(for: url.absoluteString)
+        let entry = LinkPreviewEntry(url: url.absoluteString,
+                                     title: metadata?.title ?? existing?.title,
+                                     iconFileName: (icon != nil) ? name + ".png" : self.iconFileNames[url],
+                                     photoFileName: (photo != nil) ? name + ".jpg" : nil,
+                                     date: Date(),
+                                     version: Self.isExtension ? nil : LinkPreviewCache.version)
+
+        self.outdatedURLs.remove(url)
+        self.iconFileNames[url] = entry.iconFileName
+        self.cache.save(entry, icon: icon, photo: photo)
+        self.previews[url] = LinkPreview(title: entry.title,
+                                         icon: icon.flatMap(UIImage.init(data:)) ?? existing?.icon,
+                                         photo: photo.flatMap(UIImage.init(data:)),
+                                         photoURL: nil)
+    }
+
+    /// The first icon sharp enough for a tile, otherwise the largest one found.
+    nonisolated static func loadIcon(for url: URL, systemIcon: NSItemProvider?) async -> Data?
+    {
+        if let artworkURL = await LinkIconFinder.appArtworkURL(for: url), let artwork = await LinkIconFinder.data(from: artworkURL),
+           let icon = LinkPreviewCache.resizedData(from: artwork, maximumPixelSize: self.iconPixelSize, type: .png)
+        {
+            return icon
+        }
+
+        var best: (data: Data, width: CGFloat)?
+
+        func consider(_ data: Data?) -> Bool
+        {
+            guard let data, let icon = LinkPreviewCache.resizedData(from: data, maximumPixelSize: self.iconPixelSize, type: .png),
+                  let width = UIImage(data: icon)?.size.width else { return false }
+            if width > (best?.width ?? 0) { best = (icon, width) }
+            return width >= CGFloat(self.sharpIconPixelSize)
+        }
+
+        for iconURL in await LinkIconFinder.iconURLs(for: url).prefix(5)
+        {
+            if consider(await LinkIconFinder.data(from: iconURL)) { return best?.data }
+        }
+
+        _ = consider(await self.loadImageData(from: systemIcon))
+        return best?.data
+    }
+
+    nonisolated static func loadPhoto(from provider: NSItemProvider?) async -> Data?
+    {
+        guard let data = await self.loadImageData(from: provider),
+              let photo = LinkPreviewCache.resizedData(from: data, maximumPixelSize: self.photoPixelSize, type: .jpeg),
+              let size = UIImage(data: photo)?.size, size.width >= 400 else { return nil }
+        return photo
+    }
+
+    nonisolated static func loadImageData(from provider: NSItemProvider?) async -> Data?
+    {
+        guard let provider, provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else { return nil }
+
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { (data, _) in
+                continuation.resume(returning: data)
             }
         }
     }

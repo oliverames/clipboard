@@ -122,7 +122,9 @@ private extension LibrarySplitViewController
         {
             // The history reselects its clipping after every change, so leave the one already shown alone.
             guard (self.detailNavigationController.viewControllers.first as? ClippingDetailViewController)?.pasteboardItem != item else { return }
-            self.detailNavigationController.setViewControllers([ClippingDetailViewController(pasteboardItem: item)], animated: false)
+            let detailViewController = ClippingDetailViewController(pasteboardItem: item)
+            detailViewController.onUndoTrash = { [weak self] item in self?.historyViewController.choose(item) }
+            self.detailNavigationController.setViewControllers([detailViewController], animated: false)
         }
         else
         {

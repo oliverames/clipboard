@@ -8,6 +8,7 @@
 
 import UIKit
 import SwiftUI
+import WidgetKit
 import Combine
 import CoreData
 
@@ -116,6 +117,9 @@ class HistoryViewController: UIViewController
     /// The clipping the next column shows, and whether the person picked it.
     private var selectedObjectID: NSManagedObjectID?
     private var isSelectionChosen = false
+    private var listedCollection: HistoryCollection?
+    private var listedCategory: SmartCategory?
+    private var listedFilter: ContentFilter?
     private var layoutMode = HistoryLayout.saved
     private var searchText: String?
     private var matches = [NSManagedObjectID: FuzzyMatch]()
@@ -328,6 +332,9 @@ extension HistoryViewController
         self.selectedObjectID = item.objectID
         self.isSelectionChosen = true
         self.updateSelection()
+
+        // The list may still be about to change size, as when the device opens.
+        DispatchQueue.main.async { self.scrollToSelection() }
     }
 
     func show(collection: HistoryCollection, category: SmartCategory?)
@@ -594,7 +601,8 @@ private extension HistoryViewController
         snapshot.appendItems(objectIDs)
 
         // Items keep their identity when their contents change, so reconfigure the ones that already exist.
-        let existingObjectIDs = Set(self.dataSource.snapshot().itemIdentifiers)
+        let previousObjectIDs = self.dataSource.snapshot().itemIdentifiers
+        let existingObjectIDs = Set(previousObjectIDs)
         snapshot.reconfigureItems(objectIDs.filter { existingObjectIDs.contains($0) })
 
         self.dataSource.apply(snapshot, animatingDifferences: animated && !UIAccessibility.isReduceMotionEnabled)
@@ -607,7 +615,38 @@ private extension HistoryViewController
             self.refreshFilterBar()
         }
 
+        let isSameList = (self.listedCollection == self.collection && self.listedCategory == self.category && self.listedFilter == self.contentFilter)
+        self.listedCollection = self.collection
+        self.listedCategory = self.category
+        self.listedFilter = self.contentFilter
+
+        if isSameList { self.selectNeighbor(from: previousObjectIDs, to: objectIDs) }
         self.updateSelection()
+    }
+
+    /// When the selected clipping leaves the list, selects the one after it, or the one before if it was last.
+    func selectNeighbor(from previousObjectIDs: [NSManagedObjectID], to objectIDs: [NSManagedObjectID])
+    {
+        let remaining = Set(objectIDs)
+        guard self.isColumn, let selectedObjectID, !remaining.contains(selectedObjectID),
+              let index = previousObjectIDs.firstIndex(of: selectedObjectID),
+              let neighbor = previousObjectIDs[index...].first(where: remaining.contains) ?? previousObjectIDs[..<index].last(where: remaining.contains) else { return }
+
+        self.selectedObjectID = neighbor
+        self.isSelectionChosen = false
+        DispatchQueue.main.async { self.scrollToSelection() }
+    }
+
+    /// Brings the selected row into view, unless the person is scrolling.
+    func scrollToSelection()
+    {
+        guard self.isColumn, !self.collectionView.isTracking, !self.collectionView.isDecelerating,
+              let selectedObjectID, let indexPath = self.dataSource.indexPath(for: selectedObjectID),
+              let frame = self.collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return }
+
+        let visibleBounds = self.collectionView.bounds.inset(by: self.collectionView.adjustedContentInset)
+        guard !visibleBounds.contains(frame) else { return }
+        self.collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: false)
     }
 
     /// Whether the history is one column of several.
@@ -668,7 +707,7 @@ private extension HistoryViewController
 
         var title: String
         var subtitle: String?
-        var icon: UIImage?
+        var linkPreview: LinkPreview?
         var isLinkAddress = false
 
         if let link = item.linkURL
@@ -676,7 +715,7 @@ private extension HistoryViewController
             LinkPreviewStore.shared.fetchPreviewIfNeeded(for: link)
             let preview = LinkPreviewStore.shared.preview(for: link)
 
-            icon = preview?.icon
+            linkPreview = preview
             subtitle = link.host()
 
             if let previewTitle = preview?.title
@@ -722,7 +761,7 @@ private extension HistoryViewController
                                   title: attributedTitle,
                                   subtitle: subtitle,
                                   thumbnail: kind == .image ? self.thumbnail(for: item) : nil,
-                                  icon: icon,
+                                  linkPreview: linkPreview,
                                   isLinkAddress: isLinkAddress)
     }
 
@@ -903,7 +942,7 @@ private extension HistoryViewController
         }
 
         // The sidebar has the collections and Settings, so a column only needs its own controls.
-        self.navigationItem.rightBarButtonItems = self.isColumn ? [layoutButton] : [settingsButton, layoutButton]
+        self.navigationItem.rightBarButtonItems = (self.isColumn ? [layoutButton] : [settingsButton, layoutButton]) + [self.makePauseButton()]
 
         // The collection switcher leads, so where you are and how to go elsewhere sit together.
         let collectionsButton = UIBarButtonItem(title: NSLocalizedString("Collections", comment: ""), image: UIImage(systemName: "tray.2"), target: nil, action: nil, menu: self.makeCollectionsMenu())
@@ -938,6 +977,50 @@ private extension HistoryViewController
 
         self.navigationItem.leftItemsSupplementBackButton = true
         self.navigationItem.leftBarButtonItems = leftItems
+    }
+
+    /// Stops saving for a while, such as before copying a password. Orange while saving is paused.
+    func makePauseButton() -> UIBarButtonItem
+    {
+        func action(_ title: String, _ symbolName: String, _ endDate: Date?) -> UIAction
+        {
+            return UIAction(title: title, image: UIImage(systemName: symbolName)) { [weak self] _ in
+                UserDefaults.shared.savingPauseEndDate = endDate
+                WidgetCenter.shared.reloadAllTimelines()
+                Haptics.selection()
+                self?.updateNavigationItems()
+            }
+        }
+
+        let isPaused = UserDefaults.shared.isSavingPaused
+        let button = UIBarButtonItem(title: isPaused ? NSLocalizedString("Saving Is Paused", comment: "") : NSLocalizedString("Pause Saving", comment: ""),
+                                     image: UIImage(systemName: isPaused ? "pause.circle.fill" : "pause.circle"), target: nil, action: nil, menu: nil)
+
+        if isPaused
+        {
+            button.tintColor = .systemOrange
+            button.visibilityPriority = .high
+            button.menu = UIMenu(title: button.title ?? "", children: [action(NSLocalizedString("Resume Saving", comment: ""), "play.circle", nil)])
+
+            // Show when the pause ends by itself.
+            if let endDate = UserDefaults.shared.savingPauseEndDate, endDate < .distantFuture
+            {
+                DispatchQueue.main.asyncAfter(deadline: .now() + endDate.timeIntervalSinceNow + 0.5) { [weak self] in
+                    guard UserDefaults.shared.savingPauseEndDate == endDate else { return }
+                    self?.updateNavigationItems()
+                }
+            }
+        }
+        else
+        {
+            button.visibilityPriority = .low
+            button.menu = UIMenu(title: button.title ?? "", children: [
+                action(NSLocalizedString("For 10 Minutes", comment: ""), "timer", Date().addingTimeInterval(UserDefaults.shortPause)),
+                action(NSLocalizedString("Until I Resume", comment: ""), "pause", .distantFuture)
+            ])
+        }
+
+        return button
     }
 
     func symbolName(for collection: HistoryCollection) -> String
@@ -1165,7 +1248,12 @@ private extension HistoryViewController
     {
         item.trashedDate = Date()
         self.saveChanges()
-        Haptics.impact()
+
+        self.confirmTrash(in: self.view) { [weak self] in
+            item.trashedDate = nil
+            self?.saveChanges()
+            if self?.isColumn == true { self?.choose(item) }
+        }
     }
 
     func restore(_ item: PasteboardItem)
@@ -1173,6 +1261,16 @@ private extension HistoryViewController
         item.trashedDate = nil
         self.saveChanges()
         self.confirm(NSLocalizedString("Restored", comment: ""), systemImage: "arrow.uturn.backward.circle.fill")
+    }
+
+    func confirmDeletion(of item: PasteboardItem)
+    {
+        let alertController = UIAlertController(title: NSLocalizedString("Delete Permanently?", comment: ""), message: NSLocalizedString("You can't undo this.", comment: ""), preferredStyle: .alert)
+        alertController.addAction(.cancel)
+        alertController.addAction(UIAlertAction(title: NSLocalizedString("Delete", comment: ""), style: .destructive) { [weak self] _ in
+            self?.deletePermanently([item])
+        })
+        self.present(alertController, animated: true)
     }
 
     func deletePermanently(_ items: [PasteboardItem])
@@ -1257,7 +1355,7 @@ private extension HistoryViewController
                     self?.copy(item)
                 },
                 UIAction(title: NSLocalizedString("Delete Permanently", comment: ""), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
-                    self?.deletePermanently([item])
+                    self?.confirmDeletion(of: item)
                 }
             ]
         }
@@ -1323,7 +1421,7 @@ private extension HistoryViewController
                     return true
                 },
                 UIAccessibilityCustomAction(name: NSLocalizedString("Delete Permanently", comment: ""), image: UIImage(systemName: "trash")) { [weak self] _ in
-                    self?.deletePermanently([item])
+                    self?.confirmDeletion(of: item)
                     return true
                 }
             ]
@@ -1379,8 +1477,8 @@ private extension HistoryViewController
             restoreAction.backgroundColor = .systemGreen
 
             let deleteAction = UIContextualAction(style: .destructive, title: NSLocalizedString("Delete", comment: "")) { [weak self] _, _, completion in
-                self?.deletePermanently([item])
-                completion(true)
+                self?.confirmDeletion(of: item)
+                completion(false)
             }
             deleteAction.image = UIImage(systemName: "trash")
 
@@ -1440,6 +1538,9 @@ private extension HistoryViewController
     {
         self.startUpdating()
         self.reconfigureVisibleItems()
+
+        // The widget can pause saving too.
+        self.updateNavigationItems()
     }
 
     @objc func settingsDidChange(_ notification: Notification)

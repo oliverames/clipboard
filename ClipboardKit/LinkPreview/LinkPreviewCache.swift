@@ -9,7 +9,8 @@
 //
 
 import UIKit
-import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// A cached link preview, as stored on disk.
 struct LinkPreviewEntry: Codable
@@ -17,20 +18,30 @@ struct LinkPreviewEntry: Codable
     var url: String
     var title: String?
     var iconFileName: String?
+    var photoFileName: String?
     var date: Date
 
-    init(url: String, title: String?, iconFileName: String?, date: Date = Date())
-    {
-        self.url = url
-        self.title = title
-        self.iconFileName = iconFileName
-        self.date = date
+    /// Which version of the fetch made it. Nil for previews from before versions, which had low-resolution icons.
+    var version: Int?
+
+    /// Whether to fetch it again the next time its link is on screen.
+    var isOutdated: Bool {
+        if self.version != LinkPreviewCache.version { return true }
+
+        let isEmpty = (self.title == nil && self.iconFileName == nil && self.photoFileName == nil)
+        return isEmpty && self.date.timeIntervalSinceNow < -LinkPreviewCache.retryInterval
     }
 }
 
-/// Stores link previews as an index file plus one image per icon.
+/// Stores link previews as an index file plus an icon and a photo for each.
 final class LinkPreviewCache
 {
+    /// Raise this when previews change, so older ones are fetched again.
+    static let version = 2
+
+    /// How long to wait before trying a link again when nothing was found.
+    static let retryInterval: TimeInterval = 60 * 60 * 24
+
     /// How many previews to keep. Older ones are dropped so the cache can't grow forever.
     private let maximumEntries = 200
 
@@ -78,32 +89,48 @@ extension LinkPreviewCache
     }
 
     /// Saves a preview, replacing any earlier version of it.
-    func save(entry: LinkPreviewEntry, icon: UIImage?, completion: (() -> Void)? = nil)
+    func save(_ entry: LinkPreviewEntry, icon: Data?, photo: Data?)
     {
         self.queue.async {
             var entries = self.currentEntries()
             entries.removeAll { $0.url == entry.url }
 
-            var entry = entry
-            entry.date = Date()
+            entries.append(entry)
 
-            if let icon = icon, let data = icon.pngData()
+            for (data, fileName) in [(icon, entry.iconFileName), (photo, entry.photoFileName)]
             {
-                let fileName = self.fileName(for: entry.url)
-                let fileURL = self.directory.appendingPathComponent(fileName)
-
-                if (try? data.write(to: fileURL, options: .atomic)) != nil
-                {
-                    entry.iconFileName = fileName
-                }
+                guard let data, let fileName else { continue }
+                try? data.write(to: self.fileURL(for: fileName), options: .atomic)
             }
 
-            entries.append(entry)
-            self.prune(entries)
-            self.write(entries)
-
-            completion?()
+            self.write(self.pruned(entries))
         }
+    }
+
+    func fileURL(for fileName: String) -> URL
+    {
+        return self.directory.appendingPathComponent(fileName)
+    }
+
+    /// Shrinks an image to the size it's shown at. Decodes only what that size needs. Returns nil for data that isn't an image.
+    static func resizedData(from data: Data, maximumPixelSize: Int, type: UTType) -> Data?
+    {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+
+        // An .ico file holds several sizes.
+        let widths = (0 ..< CGImageSourceGetCount(source)).map { index in
+            (CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        }
+        let largest = widths.indices.max { widths[$0] < widths[$1] } ?? 0
+
+        // This never enlarges a smaller image.
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize] as CFDictionary
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, largest, options) else { return nil }
+
+        let result = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(result, type.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? result as Data : nil
     }
 
     /// Loads a cached icon from disk.
@@ -135,8 +162,8 @@ private extension LinkPreviewCache
         }
     }
 
-    /// Drops the oldest previews, and any icons that are no longer referenced.
-    func prune(_ entries: [LinkPreviewEntry])
+    /// Drops the oldest previews, and any images that are no longer referenced.
+    func pruned(_ entries: [LinkPreviewEntry]) -> [LinkPreviewEntry]
     {
         var entries = entries.sorted { $0.date > $1.date }
 
@@ -146,30 +173,26 @@ private extension LinkPreviewCache
         }
 
         let expirationDate = Date().addingTimeInterval(-self.maximumAge)
-        let expired = entries.filter { $0.date < expirationDate }
         entries.removeAll { $0.date < expirationDate }
 
-        for entry in expired
-        {
-            if let fileName = entry.iconFileName
-            {
-                try? FileManager.default.removeItem(at: self.directory.appendingPathComponent(fileName))
-            }
-        }
-
-        let referenced = Set(entries.compactMap { $0.iconFileName })
+        let referenced = Set(entries.flatMap { [$0.iconFileName, $0.photoFileName].compactMap { $0 } })
 
         if let files = try? FileManager.default.contentsOfDirectory(atPath: self.directory.path)
         {
-            for file in files where file.hasSuffix(".png") && !referenced.contains(file)
+            for file in files where file != self.indexURL.lastPathComponent && !referenced.contains(file)
             {
                 try? FileManager.default.removeItem(at: self.directory.appendingPathComponent(file))
             }
         }
-    }
 
-    /// A stable, unique file name for a URL's icon.
-    func fileName(for url: String) -> String
+        return entries
+    }
+}
+
+extension LinkPreviewCache
+{
+    /// A stable, unique file name for a URL's images.
+    static func fileName(for url: String) -> String
     {
         var hash: UInt64 = 5381
         for byte in url.utf8
@@ -177,6 +200,6 @@ private extension LinkPreviewCache
             hash = (hash &* 33) &+ UInt64(byte)
         }
 
-        return String(format: "%016llx.png", hash)
+        return String(format: "%016llx", hash)
     }
 }
