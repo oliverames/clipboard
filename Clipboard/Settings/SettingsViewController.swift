@@ -334,7 +334,7 @@ private extension BackgroundSavingMethod
         switch self
         {
         case .automatic: return "A shortcut you set up once saves each copy. You don't do anything, though its notification may show."
-        case .banner: return "A banner appears for each copy. Swipe down on it to save, or tap it to open Clipboard."
+        case .banner: return "A banner appears for each copy. Swipe down on it to save, or tap it to open Clipboard. Shortcuts that use Add Clipping save nothing."
         case .off: return "Nothing appears, and copies are only saved when you open Clipboard."
         }
     }
