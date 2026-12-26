@@ -239,7 +239,10 @@ private extension PasteboardMonitor
         DispatchQueue.main.async {
             let applicationState = UIApplication.shared.applicationState
 
-            if applicationState == .active
+            // With the capture window up, iOS shows the app the pasteboard in the background too.
+            let canRead = applicationState == .active || (applicationState == .background && changeCount != 0)
+
+            if canRead
             {
                 // Don't save or notify for items copied from within Clipboard.
                 guard !UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping]) else {
@@ -261,11 +264,8 @@ private extension PasteboardMonitor
                         return
                     }
 
-                    switch applicationState
+                    if applicationState == .inactive
                     {
-                    case .active: break
-
-                    case .inactive:
                         // Something such as the screenshot editor covers the app. iOS refuses the extension here
                         // too, but the app can read the copy itself as soon as it's active.
                         if UIApplication.shared.applicationState == .active
@@ -277,12 +277,9 @@ private extension PasteboardMonitor
                             self.isWaitingForActivation = true
                         }
                         return
-
-                    default:
-                        self.captureUsingExtension()
-                        return
                     }
 
+                    guard canRead else { return self.captureUsingExtension() }
                     guard self.claim(changeCount: changeCount) else { return }
 
                     if UserDefaults.shared.usesPasteboardDaemonReader && PasteboardDaemonReader.isAvailable()

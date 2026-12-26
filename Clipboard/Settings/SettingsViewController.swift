@@ -49,6 +49,7 @@ struct SettingsView: View
     @State private var historyLimit = UserDefaults.shared.historyLimit
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
+    @State private var usesCaptureWindow = UserDefaults.shared.usesCaptureWindow
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -91,13 +92,17 @@ struct SettingsView: View
                         Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
                     }
 
+                    Toggle(isOn: self.$usesCaptureWindow) {
+                        Label("Capture Window", systemImage: "pip")
+                    }
+
                     // The app can't read the paste setting, so this is always here to check it.
                     Button("Location and Paste Settings", systemImage: "gear", action: self.openSystemSettings)
 
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Saving copies in the background needs Always location access, and Paste from Other Apps set to Allow. Location access only keeps Clipboard running, and your location is never saved. The widget is a backup for when Clipboard isn't running.")
+                    Text("iOS only lets Clipboard read copies made in other apps while its Capture Window is on screen. Drag the window off the side of the screen to tuck it away. Without it, opening Clipboard saves the latest copy. Capture also needs Always location access, which keeps Clipboard running and never saves your location, and Paste from Other Apps set to Allow.")
                 }
 
                 Section {
@@ -173,6 +178,10 @@ struct SettingsView: View
             UserDefaults.shared.usesSmartCategories = value
             SmartCategorizer.shared.run()
             NotificationCenter.default.post(name: .settingsDidChange, object: nil)
+        }
+        .onChange(of: self.usesCaptureWindow) { _, value in
+            UserDefaults.shared.usesCaptureWindow = value
+            CaptureWindow.shared.update()
         }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value

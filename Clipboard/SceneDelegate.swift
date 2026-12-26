@@ -63,6 +63,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         guard !DemoClippings.isRequested else { return }
         #endif
 
+        CaptureWindow.shared.update()
+
         // The store is still loading when this is a fresh launch, so wait for it.
         DatabaseManager.shared.prepare { (result) in
             guard case .success = result else { return }

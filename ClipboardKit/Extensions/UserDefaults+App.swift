@@ -40,6 +40,9 @@ public extension UserDefaults
     /// background changes can be saved without tapping a notification.
     @NSManaged var usesPasteboardDaemonReader: Bool
 
+    /// Keeps a small Picture in Picture window up, so iOS lets the app read copies made in other apps.
+    @NSManaged var usesCaptureWindow: Bool
+
     /// Records a content-free ledger of capture events into the App Group so the
     /// background pipeline can be measured. See `CaptureLedger`.
     @NSManaged var captureDiagnosticsEnabled: Bool
