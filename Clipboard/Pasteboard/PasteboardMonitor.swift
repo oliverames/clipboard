@@ -8,6 +8,7 @@
 
 import UIKit
 import AVFoundation
+import UserNotifications
 import WidgetKit
 
 import ClipboardKit
@@ -156,7 +157,7 @@ extension PasteboardMonitor
     {
         guard self.isWaitingForActivation else { return }
         self.isWaitingForActivation = false
-        self.captureUsingExtension()
+        self.saveFromBackground(date: Date())
     }
 
     /// Saves a copy that hasn't been saved yet, whether it was made while the app was closed or while something
@@ -303,14 +304,7 @@ private extension PasteboardMonitor
 
                     default:
                         // iOS hides the copy from the app here, so have something it does show the copy to save it.
-                        if UserDefaults.shared.usesCopyNotifications
-                        {
-                            CopyNotifier.shared.post(for: date)
-                        }
-                        else
-                        {
-                            self.captureUsingExtension()
-                        }
+                        self.saveFromBackground(date: date)
                         return
                     }
 
@@ -345,6 +339,22 @@ private extension PasteboardMonitor
               UIApplication.shared.applicationState.rawValue)
     }
     #endif
+
+    /// Saves a copy the app can't read itself, in the way the person chose.
+    func saveFromBackground(date: Date)
+    {
+        let method = UserDefaults.shared.backgroundSavingMethod
+        guard method != .off else { return }
+
+        CopyNotifier.shared.post(for: date)
+
+        // Without notifications the automation never starts, so the extension is all that's left to try.
+        guard method == .automatic else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { (settings) in
+            guard settings.authorizationStatus != .authorized else { return }
+            DispatchQueue.main.async { self.captureUsingExtension() }
+        }
+    }
 
     /// Has the capture extension save the copy, and falls back to the widget if that doesn't work.
     func captureUsingExtension()

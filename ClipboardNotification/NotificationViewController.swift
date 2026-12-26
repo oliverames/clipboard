@@ -43,6 +43,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     func didReceive(_ notification: UNNotification)
     {
+        UserDefaults.shared.registerAppDefaults()
+
+        guard UserDefaults.shared.allowsSaving(by: .notification) else {
+            self.label.text = UserDefaults.shared.isSavingPaused
+                ? NSLocalizedString("Saving is paused, so this copy wasn't saved.", comment: "")
+                : NSLocalizedString("Saving with a banner is off. Tap to open Clipboard and save this copy.", comment: "")
+            return
+        }
+
         self.save(notification, attempt: 1)
     }
 
@@ -50,7 +59,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     {
         let startDate = Date()
 
-        PasteboardCapturer.shared.capture {
+        PasteboardCapturer.shared.capture(for: .notification) {
             guard PasteboardCapturer.shared.didFailToRead else { return self.finish(notification, startDate: startDate) }
 
             guard attempt < Self.maximumAttempts else {

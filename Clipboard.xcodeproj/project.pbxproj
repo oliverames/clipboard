@@ -12,8 +12,10 @@
 		CB970000000000000000002E /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002B /* PrivateCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002A /* PrivateCopyTests.swift */; };
 		CB9700000000000000000029 /* PrivateCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000028 /* PrivateCopy.swift */; };
+		CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E0 /* BackgroundSavingMethod.swift */; };
 		CB9700000000000000000027 /* LinkIconFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000026 /* LinkIconFinder.swift */; };
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
+		CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */; };
 		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
 		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
 		D83BE9D0FC5BD251B8D08123 /* CrashReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F74DA4EB0D1D2E233D2B520 /* CrashReporting.swift */; };
@@ -217,8 +219,10 @@
 		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		CB970000000000000000002A /* PrivateCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopyTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
+		CB97000000000000000000E0 /* BackgroundSavingMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethod.swift; sourceTree = "<group>"; };
 		CB9700000000000000000026 /* LinkIconFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkIconFinder.swift; sourceTree = "<group>"; };
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
+		CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethodTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
 		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
 		C4537C902A4696ED25A5B9EB /* Diagnostics.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Diagnostics.xcconfig; sourceTree = "<group>"; };
@@ -403,6 +407,7 @@
 				A32CAFB052E6B0464DCB6806 /* ChangeCountGateTests.swift */,
 				CA9700000000000000000008 /* FuzzyMatcherTests.swift */,
 				CB9700000000000000000024 /* PendingCopiesTests.swift */,
+				CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
 				CA9700000000000000000108 /* MistakenURLTests.swift */,
 				86A8F270A629D489169F1784 /* DatabaseStoreRaceTests.swift */,
@@ -719,6 +724,7 @@
 				CA9700000000000000000006 /* PasteboardCapturer.swift */,
 				CB9700000000000000000022 /* PendingCopies.swift */,
 				CB9700000000000000000028 /* PrivateCopy.swift */,
+				CB97000000000000000000E0 /* BackgroundSavingMethod.swift */,
 				0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */,
 			);
 			path = Logic;
@@ -1008,6 +1014,7 @@
 				A74074A1E5268DFBA7E2C657 /* ChangeCountGateTests.swift in Sources */,
 				CA9700000000000000000009 /* FuzzyMatcherTests.swift in Sources */,
 				CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */,
+				CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */,
 				CB970000000000000000002B /* PrivateCopyTests.swift in Sources */,
 				CA9700000000000000000109 /* MistakenURLTests.swift in Sources */,
 				13A013EEE4563B478F09A852 /* DatabaseStoreRaceTests.swift in Sources */,
@@ -1078,6 +1085,7 @@
 				CA9700000000000000000007 /* PasteboardCapturer.swift in Sources */,
 				CB9700000000000000000023 /* PendingCopies.swift in Sources */,
 				CB9700000000000000000029 /* PrivateCopy.swift in Sources */,
+				CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */,
 				CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */,
 				BF0BDE5E22B47D4900E1419D /* UserDefaults+App.swift in Sources */,
 				BFC9E67C22B2CA4400974663 /* CFNotification+PasteboardListener.swift in Sources */,

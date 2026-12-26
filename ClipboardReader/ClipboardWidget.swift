@@ -38,7 +38,7 @@ struct ClipboardProvider: TimelineProvider
     {
         // The system may suspend this process as soon as it has the timeline, so hand it
         // over only once the copy is saved.
-        PasteboardCapturer.shared.capture {
+        PasteboardCapturer.shared.capture(for: .captureExtension) {
             ClipboardStore.makeEntry { (entry) in
                 var entries = [entry]
 

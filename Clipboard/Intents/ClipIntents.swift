@@ -24,6 +24,7 @@ enum ClipIntentError: LocalizedError
     case noClippings
     case latestClippingIsNotText
     case shortcutsAccessDisabled
+    case backgroundSavingOff
 
     var errorDescription: String? {
         switch self
@@ -31,6 +32,7 @@ enum ClipIntentError: LocalizedError
         case .noClippings: return NSLocalizedString("There are no clippings in Clipboard yet.", comment: "")
         case .latestClippingIsNotText: return NSLocalizedString("The latest clipping in Clipboard isn't text.", comment: "")
         case .shortcutsAccessDisabled: return NSLocalizedString("Shortcuts access is off. Turn on Allow Shortcuts Access in Clipboard's settings.", comment: "")
+        case .backgroundSavingOff: return NSLocalizedString("Saving from other apps is off. Choose Save by Itself in Clipboard's settings.", comment: "")
         }
     }
 }
@@ -83,8 +85,12 @@ struct AddClippingIntent: AppIntent
 
     func perform() async throws -> some IntentResult
     {
-        // The copy may be the reason for the pause.
-        guard !UserDefaults.shared.isSavingPaused else { return .result() }
+        // The copy may be the reason for the pause. With banners chosen, their notifications still start the automation,
+        // so it does nothing rather than report an error for each copy.
+        guard UserDefaults.shared.allowsSaving(by: .shortcut) else {
+            guard UserDefaults.shared.isSavingPaused || UserDefaults.shared.backgroundSavingMethod == .banner else { throw ClipIntentError.backgroundSavingOff }
+            return .result()
+        }
 
         let startDate = Date()
         let types = self.content.availableContentTypes

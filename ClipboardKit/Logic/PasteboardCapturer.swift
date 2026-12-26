@@ -19,6 +19,7 @@ public final class PasteboardCapturer
     /// Whether the last capture found a copy it couldn't read.
     public private(set) var didFailToRead = false
 
+    private var route = SavingRoute.captureExtension
     private var isCapturing = false
     private var completionHandlers = [() -> Void]()
 
@@ -27,7 +28,7 @@ public final class PasteboardCapturer
     }
 
     /// Saves the current copy, then calls the completion handler whether or not there was anything to save.
-    public func capture(completionHandler: @escaping () -> Void)
+    public func capture(for route: SavingRoute, completionHandler: @escaping () -> Void)
     {
         DispatchQueue.main.async {
             self.completionHandlers.append(completionHandler)
@@ -35,6 +36,7 @@ public final class PasteboardCapturer
             // Requests can come in quick succession, such as for two widget sizes or two copies.
             guard !self.isCapturing else { return }
             self.isCapturing = true
+            self.route = route
 
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
                 self.callCompletionHandlers()
@@ -63,7 +65,7 @@ private extension PasteboardCapturer
 
     func captureCurrentCopy()
     {
-        guard !UserDefaults.shared.isSavingPaused else
+        guard UserDefaults.shared.allowsSaving(by: self.route) else
         {
             self.didFailToRead = false
             return self.finish()

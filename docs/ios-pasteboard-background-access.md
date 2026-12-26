@@ -47,14 +47,17 @@ taking the window's place still need testing on a phone.
 ## What the app does
 
 - **On screen:** it reads each copy itself, and saves the current one whenever it becomes active.
-- **Save Copies from Other Apps on:** `CopyNotifier` posts a notification for each copy. A Shortcuts automation
-  runs when it arrives, gets the clipboard and passes it to `AddClippingIntent`. Pulling the notification down saves
-  the copy through the `ClipboardNotification` extension instead.
-- **Setting off:** the app still starts its `ClipboardCapture` extension for each copy, then asks the widget. Both are
-  refused on the phone. They're kept in case an iOS update changes that, and they cost little.
+- **Save by Itself, the default:** `CopyNotifier` posts a notification for each copy. A Shortcuts automation
+  runs when it arrives, gets the clipboard and passes it to `AddClippingIntent`. Without notification permission the app
+  tries its `ClipboardCapture` extension and then the widget, which the phone refuses.
+- **Show a Banner:** pulling the notification down saves the copy through the `ClipboardNotification` extension. The
+  automation still starts, but Add Clipping saves nothing.
+- **Don't Save:** nothing is saved until the app is opened.
+
+`UserDefaults.allowsSaving(by:)` holds these rules, and every route asks it before saving.
 
 Provisional permission doesn't start the automation, so the app asks for full permission. The notification is
-passive unless Show a Banner to Swipe is on. Every result above came from ordinary notifications that showed a
+passive unless Show a Banner is chosen. Every result above came from ordinary notifications that showed a
 banner: whether a passive one, or one with its banners turned off in iOS's settings, starts the automation is not
 tested. The pasteboard holds one item, so when copies come close together a read only gets the newest.
 The app counts the others, and any copy not read within a minute, as possibly missed and says so in Settings.

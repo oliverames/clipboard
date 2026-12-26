@@ -4,9 +4,9 @@
 //
 //  Posts a notification for each copy the app hears in the background but isn't allowed to read.
 //
-//  A Shortcuts automation saves the copy when the notification arrives. The notification is passive, so it's meant
-//  to arrive without a banner, unless the person asks for banners to swipe down on, as in Clip. Swiping down saves
-//  the copy through the ClipboardNotification extension, and tapping opens the app, which reads the copy itself.
+//  With Save by Itself chosen, a Shortcuts automation saves the copy when the notification arrives. The notification
+//  is passive then, so it's meant to arrive without a banner. With Show a Banner chosen, swiping down on it saves the
+//  copy through the ClipboardNotification extension, as in Clip. Tapping opens the app, which reads the copy itself.
 //  It never says what was copied, and it's removed as soon as the copy is saved.
 //
 
@@ -41,10 +41,24 @@ final class CopyNotifier
     {
     }
 
-    /// iOS only starts the automation with full permission, not the quiet kind it gives without asking. There's never a sound or a badge.
+    /// iOS only starts the automation with full permission, not the quiet kind it gives without asking. There's never a
+    /// sound or a badge. After the first time, iOS doesn't ask again.
     func requestAuthorization() async
     {
         _ = try? await self.center.requestAuthorization(options: [.alert])
+    }
+
+    /// Asks for notifications, or opens their settings if iOS has asked before and won't again.
+    @MainActor func turnOnNotifications() async
+    {
+        if await self.center.notificationSettings().authorizationStatus == .notDetermined
+        {
+            await self.requestAuthorization()
+        }
+        else
+        {
+            await UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!)
+        }
     }
 
     func post(for date: Date)
@@ -53,10 +67,11 @@ final class CopyNotifier
 
         let content = UNMutableNotificationContent()
         content.title = NSLocalizedString("Clipboard Changed", comment: "")
-        content.body = NSLocalizedString("Swipe down to save it.", comment: "")
+        let showsBanner = UserDefaults.shared.backgroundSavingMethod == .banner
+        content.body = showsBanner ? NSLocalizedString("Swipe down to save it.", comment: "") : NSLocalizedString("If this stays here, tap to save the copy.", comment: "")
         content.categoryIdentifier = Self.categoryIdentifier
         content.threadIdentifier = Self.categoryIdentifier
-        content.interruptionLevel = UserDefaults.shared.showsCopyBanners ? .active : .passive
+        content.interruptionLevel = showsBanner ? .active : .passive
 
         let request = UNNotificationRequest(identifier: Self.notificationIdentifier, content: content, trigger: nil)
         self.center.add(request) { (error) in

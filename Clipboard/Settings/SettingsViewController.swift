@@ -49,8 +49,7 @@ struct SettingsView: View
     @State private var historyLimit = UserDefaults.shared.historyLimit
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
-    @State private var usesCopyNotifications = UserDefaults.shared.usesCopyNotifications
-    @State private var showsCopyBanners = UserDefaults.shared.showsCopyBanners
+    @State private var savingMethod = UserDefaults.shared.backgroundSavingMethod
     @State private var backgroundSavingStatus: BackgroundSavingStatus?
     @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
     @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
@@ -79,6 +78,36 @@ struct SettingsView: View
                 }
 
                 Section {
+                    Picker("When Clipboard Is Closed", selection: self.$savingMethod) {
+                        ForEach(BackgroundSavingMethod.allCases, id: \.self) { method in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(method.title)
+                                Text(method.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .tag(method)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("When Clipboard Is Closed")
+                } footer: {
+                    Text("Clipboard only saves in the way you choose here. The first two need notifications, because iOS hides copies from a closed app: its notification starts the shortcut or shows the banner. It never says what you copied. Whichever you choose, opening Clipboard saves the latest copy.")
+                }
+
+                Section {
+                    if let problem = self.backgroundSavingStatus?.notificationProblem
+                    {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(problem, systemImage: "bell.slash.fill")
+                            Button("Turn On Notifications", action: self.turnOnNotifications)
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.vertical, 4)
+                    }
+
                     if let status = self.backgroundSavingStatus
                     {
                         LabeledContent {
@@ -114,18 +143,13 @@ struct SettingsView: View
                         Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
                     }
 
-                    Toggle(isOn: self.$usesCopyNotifications) {
-                        Label("Save Copies from Other Apps", systemImage: "bell.badge")
+                    if self.savingMethod == .automatic
+                    {
+                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Shortcut", systemImage: "square.2.layers.3d") }
                     }
 
-                    if self.usesCopyNotifications
+                    if self.savingMethod != .off
                     {
-                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Automation", systemImage: "square.2.layers.3d") }
-
-                        Toggle(isOn: self.$showsCopyBanners) {
-                            Label("Show a Banner to Swipe", systemImage: "platter.filled.top.iphone")
-                        }
-
                         if self.missedCopyCount > 0
                         {
                             LabeledContent {
@@ -145,7 +169,7 @@ struct SettingsView: View
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Opening Clipboard saves the latest copy. While Clipboard is closed, iOS hides copies from it, so a Shortcuts automation you set up once saves them. It starts from a notification that never shows what you copied. With banners on, you can also swipe down on one to save the copy. Always location access keeps Clipboard running, and your location is never saved.")
+                    Text("Always location access keeps Clipboard running, and your location is never saved.")
                 }
 
                 Section {
@@ -230,17 +254,15 @@ struct SettingsView: View
             SmartCategorizer.shared.run()
             NotificationCenter.default.post(name: .settingsDidChange, object: nil)
         }
-        .onChange(of: self.usesCopyNotifications) { _, value in
-            UserDefaults.shared.usesCopyNotifications = value
+        .onChange(of: self.savingMethod) { _, value in
+            UserDefaults.shared.backgroundSavingMethod = value
+            Haptics.selection()
 
             Task {
-                if value { await CopyNotifier.shared.requestAuthorization() }
+                if value != .off { await CopyNotifier.shared.requestAuthorization() }
                 self.backgroundSavingStatus = await .current()
                 NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
             }
-        }
-        .onChange(of: self.showsCopyBanners) { _, value in
-            UserDefaults.shared.showsCopyBanners = value
         }
         .onChange(of: self.skipsLikelySecrets) { _, value in
             UserDefaults.shared.skipsLikelySecrets = value
@@ -281,9 +303,40 @@ struct SettingsView: View
         return String(format: NSLocalizedString("Clipboard %@ (%@)", comment: "Clipboard [version] ([build])"), version, build)
     }
 
+    private func turnOnNotifications()
+    {
+        Task {
+            await CopyNotifier.shared.turnOnNotifications()
+            self.backgroundSavingStatus = await .current()
+            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+        }
+    }
+
     private func openSystemSettings()
     {
         UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+    }
+}
+
+private extension BackgroundSavingMethod
+{
+    var title: LocalizedStringKey {
+        switch self
+        {
+        case .automatic: return "Save by Itself"
+        case .banner: return "Show a Banner"
+        case .off: return "Don't Save"
+        }
+    }
+
+    /// What the person will see.
+    var detail: LocalizedStringKey {
+        switch self
+        {
+        case .automatic: return "A shortcut you set up once saves each copy. You don't do anything, though its notification may show."
+        case .banner: return "A banner appears for each copy. Swipe down on it to save, or tap it to open Clipboard."
+        case .off: return "Nothing appears, and copies are only saved when you open Clipboard."
+        }
     }
 }
 
@@ -302,6 +355,10 @@ private struct AutomationSetupView: View
     {
         Form {
             Section {
+                Text("Clipboard's notifications have to stay on, because they start this shortcut. Without them, nothing is saved until you open Clipboard.")
+            }
+
+            Section {
                 ForEach(Array(self.steps.enumerated()), id: \.offset) { index, step in
                     Label { Text(step) } icon: { Image(systemName: "\(index + 1).circle.fill") }
                 }
@@ -315,7 +372,7 @@ private struct AutomationSetupView: View
                 }
             }
         }
-        .navigationTitle("Automation")
+        .navigationTitle("Shortcut")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

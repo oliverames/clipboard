@@ -17,6 +17,7 @@ enum BackgroundSavingStatus: Equatable
     /// Something the feature needs is turned off.
     case needsLocation
     case needsNotifications
+    case needsBanners
     /// The newest copy wasn't saved.
     case missedLastCopy
     case on(lastSaved: Date?)
@@ -26,7 +27,7 @@ enum BackgroundSavingStatus: Equatable
         let defaults = UserDefaults.shared
 
         if defaults.isSavingPaused, let endDate = defaults.savingPauseEndDate { return .paused(until: endDate) }
-        guard defaults.usesCopyNotifications else { return .off }
+        guard defaults.backgroundSavingMethod != .off else { return .off }
 
         if CLLocationManager().authorizationStatus != .authorizedAlways
         {
@@ -34,10 +35,9 @@ enum BackgroundSavingStatus: Equatable
         }
 
         // The automation and the banner both need the notification.
-        if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .authorized
-        {
-            return .needsNotifications
-        }
+        let notificationSettings = await UNUserNotificationCenter.current().notificationSettings()
+        guard notificationSettings.authorizationStatus == .authorized else { return .needsNotifications }
+        guard defaults.backgroundSavingMethod != .banner || notificationSettings.alertStyle != .none else { return .needsBanners }
 
         let lastSaved = defaults.lastAutomaticSaveDate
         if let lastMissed = defaults.lastMissedCopyDate, lastMissed > lastSaved ?? .distantPast { return .missedLastCopy }
@@ -52,7 +52,8 @@ enum BackgroundSavingStatus: Equatable
         case .paused: return NSLocalizedString("Saving Is Paused", comment: "")
         case .off: return NSLocalizedString("Background Saving Off", comment: "")
         case .needsLocation: return NSLocalizedString("Location Isn't Set to Always", comment: "")
-        case .needsNotifications: return NSLocalizedString("Notifications Are Off", comment: "")
+        case .needsNotifications: return NSLocalizedString("Not Saving: Notifications Are Off", comment: "")
+        case .needsBanners: return NSLocalizedString("Not Saving: Banners Are Off", comment: "")
         case .missedLastCopy: return NSLocalizedString("Last Copy Wasn't Saved", comment: "")
         case .on: return NSLocalizedString("Background Saving On", comment: "")
         }
@@ -65,7 +66,7 @@ enum BackgroundSavingStatus: Equatable
         case .paused: return NSLocalizedString("Paused", comment: "")
         case .off: return NSLocalizedString("Background Off", comment: "")
         case .needsLocation: return NSLocalizedString("Needs Location", comment: "")
-        case .needsNotifications: return NSLocalizedString("Needs Alerts", comment: "")
+        case .needsNotifications, .needsBanners: return NSLocalizedString("Needs Alerts", comment: "")
         case .missedLastCopy: return NSLocalizedString("Copy Missed", comment: "")
         case .on: return NSLocalizedString("Background On", comment: "")
         }
@@ -76,7 +77,7 @@ enum BackgroundSavingStatus: Equatable
         {
         case .paused: return "pause.circle.fill"
         case .off: return "circle.slash"
-        case .needsLocation, .needsNotifications, .missedLastCopy: return "exclamationmark.triangle.fill"
+        case .needsLocation, .needsNotifications, .needsBanners, .missedLastCopy: return "exclamationmark.triangle.fill"
         case .on: return "checkmark.circle.fill"
         }
     }
@@ -84,5 +85,15 @@ enum BackgroundSavingStatus: Equatable
     var isOn: Bool {
         if case .on = self { return true }
         return false
+    }
+
+    /// Why nothing is being saved, when notifications are the reason.
+    var notificationProblem: String? {
+        switch self
+        {
+        case .needsNotifications: return NSLocalizedString("Copies from other apps aren't being saved. Clipboard can't read them itself, so it needs its notification to start the shortcut or show the banner.", comment: "")
+        case .needsBanners: return NSLocalizedString("Copies from other apps aren't being saved. You chose to save them from a banner, but banners are turned off for Clipboard.", comment: "")
+        default: return nil
+        }
     }
 }

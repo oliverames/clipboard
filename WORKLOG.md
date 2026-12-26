@@ -13,7 +13,8 @@
   UserNotificationsUI. For those tests it was built under ClipboardCapture's identifier, because its own has no
   signing profile. Xcode needs a signed-in developer account to make one, and distribution profiles for both.
 - Decisions by Oliver: the automation is the main route and should show nothing. With the app open, copies are saved
-  directly with no notification. The banner stays as an option, off by default (`showsCopyBanners`).
+  directly with no notification. The banner stays as an option. Notifications stay on, and the app says why it needs
+  them. Only the chosen method may save, and an update never changes the choice (`BackgroundSavingMethod`).
 - The notification is now passive when banners are off. That, saving while locked, and the new limit of 100 clippings
   have not been tried on a phone.
 - iOS ended the app once (0x8BADF00D) after it went to the background with Settings open. The side margin could feed

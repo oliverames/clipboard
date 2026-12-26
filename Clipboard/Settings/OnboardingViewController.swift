@@ -36,6 +36,7 @@ private struct OnboardingStep: Identifiable
     var title: LocalizedStringKey
     var detail: LocalizedStringKey
     var opensSettings: Bool
+    var allowsNotifications = false
     var isOptional = false
 }
 
@@ -60,8 +61,8 @@ struct OnboardingView: View
                        opensSettings: true),
         OnboardingStep(id: 3, symbolName: "bell.badge.fill", tint: .red,
                        title: "Save copies from other apps",
-                       detail: "In Clipboard's settings, turn on Save Copies from Other Apps, then set up the automation it describes. Without it, opening Clipboard saves the latest copy.",
-                       opensSettings: false, isOptional: true),
+                       detail: "Allow notifications. iOS hides copies from a closed app, so Clipboard's notification has to start a shortcut that saves them. It never says what you copied. Then set up the shortcut in Clipboard's settings, where you can also choose a banner to swipe, or not to save. Without this, opening Clipboard saves the latest copy.",
+                       opensSettings: false, allowsNotifications: true, isOptional: true),
         OnboardingStep(id: 4, symbolName: "square.grid.2x2.fill", tint: .orange,
                        title: "Add the Clipboard widget",
                        detail: "Tap Save on the widget right after you copy, and Clipboard opens and saves it. Touch and hold your Home Screen, tap Edit, then Add Widget, and choose Clipboard.",
@@ -159,6 +160,17 @@ struct OnboardingView: View
                 {
                     Button("Open Settings") {
                         UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .padding(.top, 2)
+                }
+
+                if step.allowsNotifications
+                {
+                    Button("Allow Notifications") {
+                        Task { await CopyNotifier.shared.turnOnNotifications() }
                     }
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.bordered)
