@@ -14,7 +14,6 @@ import WidgetKit
 } timeline: {
     ClipboardEntry(date: .now, count: 24, lastSaved: .now)
     ClipboardEntry(date: .now, count: 1, lastSaved: .now.addingTimeInterval(-3 * 86_400))
-    ClipboardEntry(date: .now, count: 24, isBlocked: true)
 }
 
 #Preview("Medium", as: .systemMedium) {
@@ -22,5 +21,4 @@ import WidgetKit
 } timeline: {
     ClipboardEntry(date: .now.addingTimeInterval(-300), count: 24, lastSaved: .now)
     ClipboardEntry(date: .now, count: 1, lastSaved: .now.addingTimeInterval(-3 * 86_400))
-    ClipboardEntry(date: .now, count: 24, isBlocked: true)
 }

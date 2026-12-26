@@ -2,18 +2,16 @@
 //  ClipboardWidget.swift
 //  ClipboardReader
 //
-//  Shows the size of the clipboard history, and saves a copy whenever it runs.
+//  Shows the size of the clipboard history, and opens the app to save the current copy.
 //
-//  The app normally has the ClipboardCapture extension read each copy. The widget is the
-//  backup, because the system can run it without the app: on the widget's own schedule and
-//  when its Save button is tapped. The app also asks for it if the extension won't start.
+//  The widget also tries to save a copy whenever it runs. On an iPhone running iOS 27.4 that read is
+//  refused, whether it runs on its own schedule, for the app or for a tap, so the button opens the app instead.
 //
 
 import WidgetKit
 import SwiftUI
 import UIKit
 import CoreData
-import AppIntents
 
 import ClipboardKit
 
@@ -48,30 +46,11 @@ struct ClipboardProvider: TimelineProvider
     }
 }
 
-/// The widget's Save button. It runs in the widget's process, so the app doesn't need to be running.
-struct CaptureClipboardIntent: AppIntent
-{
-    static let title: LocalizedStringResource = "Save Clipboard from Widget"
-    static let isDiscoverable = false
-
-    func perform() async throws -> some IntentResult
-    {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            PasteboardCapturer.shared.capture { continuation.resume() }
-        }
-
-        return .result()
-    }
-}
-
 struct ClipboardEntry: TimelineEntry
 {
     let date: Date
     let count: Int
     var lastSaved: Date? = nil
-
-    /// There is a copy the widget couldn't read, usually because iOS isn't set to allow it.
-    var isBlocked = false
 }
 
 struct ClipboardWidgetView: View
@@ -83,6 +62,9 @@ struct ClipboardWidgetView: View
 
     @Environment(\.widgetRenderingMode)
     private var renderingMode
+
+    /// Opening the app saves the current copy.
+    private static let appURL = URL(string: "clipboard://save")!
 
     private static let amber = Color(red: 0.95, green: 0.55, blue: 0.15)
 
@@ -114,14 +96,7 @@ struct ClipboardWidgetView: View
 
             Spacer(minLength: 4)
 
-            if self.entry.isBlocked
-            {
-                self.status
-            }
-            else
-            {
-                self.count
-            }
+            self.count
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -175,19 +150,7 @@ struct ClipboardWidgetView: View
     @ViewBuilder
     private var status: some View
     {
-        if self.entry.isBlocked
-        {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Copy Not Saved")
-                    .font(.footnote.weight(.semibold))
-                Text("Check that Paste from Other Apps is set to Allow.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .minimumScaleFactor(0.8)
-            .accessibilityElement(children: .combine)
-        }
-        else if let lastSaved = self.entry.lastSaved
+        if let lastSaved = self.entry.lastSaved
         {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Last saved")
@@ -204,22 +167,20 @@ struct ClipboardWidgetView: View
         }
     }
 
+    /// The small widget is one button, so this only shows what tapping it does.
     private var compactSaveButton: some View
     {
-        Button(intent: CaptureClipboardIntent()) {
-            Label("Save Clipboard", systemImage: "square.and.arrow.down")
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(self.accent)
-                .frame(width: 44, height: 44)
-                .background(self.accent.opacity(0.16), in: .circle)
-        }
-        .buttonStyle(.plain)
+        Label("Save Clipboard", systemImage: "square.and.arrow.down")
+            .labelStyle(.iconOnly)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(self.accent)
+            .frame(width: 44, height: 44)
+            .background(self.accent.opacity(0.16), in: .circle)
     }
 
     private var saveButton: some View
     {
-        Button(intent: CaptureClipboardIntent()) {
+        Link(destination: Self.appURL) {
             Label("Save Clipboard", systemImage: "square.and.arrow.down")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
@@ -229,7 +190,6 @@ struct ClipboardWidgetView: View
                 .frame(minHeight: 44)
                 .background(self.accent.opacity(0.22), in: .capsule)
         }
-        .buttonStyle(.plain)
         .layoutPriority(1)
     }
 }
@@ -253,7 +213,7 @@ struct ClipboardWidget: Widget
             ClipboardWidgetView(entry: entry)
         }
         .configurationDisplayName("Clipboard")
-        .description("Saves new copies through the day, and saves one right away when you tap its button.")
+        .description("Shows how many clippings you have. Tap Save to open Clipboard, which saves what you last copied.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -261,7 +221,7 @@ struct ClipboardWidget: Widget
 /// Reads what the widget shows from the shared store.
 enum ClipboardStore
 {
-    /// The size of the history, its newest clipping's date, and whether a copy is still unsaved.
+    /// The size of the history and its newest clipping's date.
     static func makeEntry(completionHandler: @escaping (ClipboardEntry) -> Void)
     {
         UserDefaults.shared.registerAppDefaults()
@@ -274,7 +234,7 @@ enum ClipboardStore
                 let lastSaved = items.map(\.date).max()
 
                 DispatchQueue.main.async {
-                    completionHandler(ClipboardEntry(date: Date(), count: items.count, lastSaved: lastSaved, isBlocked: PasteboardCapturer.shared.didFailToRead))
+                    completionHandler(ClipboardEntry(date: Date(), count: items.count, lastSaved: lastSaved))
                 }
             }
         }
