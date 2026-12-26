@@ -926,7 +926,7 @@ private extension HistoryViewController
     {
         Task { [weak self] in
             let status = await BackgroundSavingStatus.current()
-            self?.navigationItem.subtitle = status.title
+            self?.navigationItem.subtitle = status.shortTitle
         }
     }
 
@@ -994,10 +994,10 @@ private extension HistoryViewController
     /// Stops saving for a while, such as before copying a password. Orange while saving is paused.
     func makePauseButton() -> UIBarButtonItem
     {
-        func action(_ title: String, _ symbolName: String, _ endDate: Date?) -> UIAction
+        func action(_ title: String, _ symbolName: String, _ endDate: @escaping () -> Date?) -> UIAction
         {
             return UIAction(title: title, image: UIImage(systemName: symbolName)) { [weak self] _ in
-                UserDefaults.shared.savingPauseEndDate = endDate
+                UserDefaults.shared.savingPauseEndDate = endDate()
                 WidgetCenter.shared.reloadAllTimelines()
                 Haptics.selection()
                 self?.updateNavigationItems()
@@ -1012,7 +1012,7 @@ private extension HistoryViewController
         {
             button.tintColor = .systemOrange
             button.visibilityPriority = .high
-            button.menu = UIMenu(title: button.title ?? "", children: [action(NSLocalizedString("Resume Saving", comment: ""), "play.circle", nil)])
+            button.menu = UIMenu(title: button.title ?? "", children: [action(NSLocalizedString("Resume Saving", comment: ""), "play.circle", { nil })])
 
             // Show when the pause ends by itself.
             if let endDate = UserDefaults.shared.savingPauseEndDate, endDate < .distantFuture
@@ -1027,8 +1027,8 @@ private extension HistoryViewController
         {
             button.visibilityPriority = .low
             button.menu = UIMenu(title: button.title ?? "", children: [
-                action(NSLocalizedString("For 10 Minutes", comment: ""), "timer", Date().addingTimeInterval(UserDefaults.shortPause)),
-                action(NSLocalizedString("Until I Resume", comment: ""), "pause", .distantFuture)
+                action(NSLocalizedString("For 10 Minutes", comment: ""), "timer", { Date().addingTimeInterval(UserDefaults.shortPause) }),
+                action(NSLocalizedString("Until I Resume", comment: ""), "pause", { .distantFuture })
             ])
         }
 

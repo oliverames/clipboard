@@ -171,7 +171,9 @@ public class DatabaseManager
                     
                     for transaction in transactions
                     {
-                        self.persistentContainer.viewContext.mergeChanges(fromContextDidSave: transaction.objectIDNotification())
+                        // The widget and the extensions save from their own processes. This call also updates the row cache,
+                        // without which a clipping trashed in the widget stays in the list.
+                        NSManagedObjectContext.mergeChanges(fromRemoteContextSave: transaction.objectIDNotification().userInfo ?? [:], into: [self.persistentContainer.viewContext])
                     }
                     
                     if let token = transactions.last?.token

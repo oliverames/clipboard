@@ -15,7 +15,8 @@ enum BackgroundSavingStatus: Equatable
     case paused(until: Date)
     case off
     /// Something the feature needs is turned off.
-    case blocked(reason: String)
+    case needsLocation
+    case needsNotifications
     /// The setting is on, but the automation has never saved anything.
     case notSetUp
     /// The newest copy wasn't saved.
@@ -31,12 +32,12 @@ enum BackgroundSavingStatus: Equatable
 
         if CLLocationManager().authorizationStatus != .authorizedAlways
         {
-            return .blocked(reason: NSLocalizedString("Location Isn't Set to Always", comment: ""))
+            return .needsLocation
         }
 
         if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
         {
-            return .blocked(reason: NSLocalizedString("Notifications Are Off", comment: ""))
+            return .needsNotifications
         }
 
         guard let lastSaved = defaults.lastAutomaticSaveDate else { return .notSetUp }
@@ -51,10 +52,25 @@ enum BackgroundSavingStatus: Equatable
             return String(format: NSLocalizedString("Paused Until %@", comment: ""), endDate.formatted(date: .omitted, time: .shortened))
         case .paused: return NSLocalizedString("Saving Is Paused", comment: "")
         case .off: return NSLocalizedString("Background Saving Off", comment: "")
-        case .blocked(let reason): return reason
+        case .needsLocation: return NSLocalizedString("Location Isn't Set to Always", comment: "")
+        case .needsNotifications: return NSLocalizedString("Notifications Are Off", comment: "")
         case .notSetUp: return NSLocalizedString("Background Saving Not Set Up", comment: "")
         case .missedLastCopy: return NSLocalizedString("Last Copy Wasn't Saved", comment: "")
         case .on: return NSLocalizedString("Background Saving On", comment: "")
+        }
+    }
+
+    /// Fits under the history's title in the narrow column on iPhone Duo's inner display.
+    var shortTitle: String {
+        switch self
+        {
+        case .paused: return NSLocalizedString("Paused", comment: "")
+        case .off: return NSLocalizedString("Background Off", comment: "")
+        case .needsLocation: return NSLocalizedString("Needs Location", comment: "")
+        case .needsNotifications: return NSLocalizedString("Needs Alerts", comment: "")
+        case .notSetUp: return NSLocalizedString("Not Set Up", comment: "")
+        case .missedLastCopy: return NSLocalizedString("Copy Missed", comment: "")
+        case .on: return NSLocalizedString("Background On", comment: "")
         }
     }
 
@@ -63,7 +79,7 @@ enum BackgroundSavingStatus: Equatable
         {
         case .paused: return "pause.circle.fill"
         case .off: return "circle.slash"
-        case .blocked, .notSetUp, .missedLastCopy: return "exclamationmark.triangle.fill"
+        case .needsLocation, .needsNotifications, .notSetUp, .missedLastCopy: return "exclamationmark.triangle.fill"
         case .on: return "checkmark.circle.fill"
         }
     }

@@ -239,16 +239,8 @@ struct ClipboardWidgetView: View
     private var saveButton: some View
     {
         Link(destination: Self.appURL) {
-            Label("Save", systemImage: "square.and.arrow.down")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
-                .background(self.accent.opacity(0.22), in: .capsule)
+            self.circleLabel("Save Clipboard", systemImage: "square.and.arrow.down")
         }
-        .layoutPriority(1)
     }
 }
 
