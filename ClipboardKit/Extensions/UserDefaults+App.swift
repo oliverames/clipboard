@@ -29,7 +29,6 @@ public extension UserDefaults
     
     @NSManaged var historyLimit: HistoryLimit
     @NSManaged var maximumClippingSize: Int
-    @NSManaged var showLocationIcon: Bool
     @NSManaged var generateLinkPreviews: Bool
     @NSManaged var allowsShortcutsHistory: Bool
     @NSManaged var hasCompletedOnboarding: Bool
@@ -69,7 +68,6 @@ public extension UserDefaults
         self.register(defaults: [
             #keyPath(UserDefaults.historyLimit): HistoryLimit._25.rawValue,
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
-            #keyPath(UserDefaults.showLocationIcon): true,
             #keyPath(UserDefaults.generateLinkPreviews): true,
             #keyPath(UserDefaults.usesSmartCategories): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,

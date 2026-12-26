@@ -10,7 +10,6 @@
 //  so it doesn't show up in the share sheet.
 //
 
-import CoreLocation
 import Foundation
 
 import ClipboardKit
@@ -20,15 +19,7 @@ final class ClipboardCapture: NSObject, NSExtensionRequestHandling
 {
     func beginRequest(with context: NSExtensionContext)
     {
-        var location: CLLocation?
-        if let userInfo = (context.inputItems.first as? NSExtensionItem)?.userInfo,
-           let latitude = userInfo["latitude"] as? Double,
-           let longitude = userInfo["longitude"] as? Double
-        {
-            location = CLLocation(latitude: latitude, longitude: longitude)
-        }
-
-        PasteboardCapturer.shared.capture(location: location) {
+        PasteboardCapturer.shared.capture {
             if PasteboardCapturer.shared.didFailToRead
             {
                 context.cancelRequest(withError: PasteboardError.noItem)

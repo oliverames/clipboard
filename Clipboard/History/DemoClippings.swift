@@ -15,7 +15,6 @@
 
 import UIKit
 import CoreData
-import CoreLocation
 
 import ClipboardKit
 
@@ -53,13 +52,10 @@ private extension DemoClippings
         var isPinned = false
         var isTrashed = false
         var listName: String?
-        var location: CLLocation?
     }
 
     static func seed(in context: NSManagedObjectContext)
     {
-        let burlington = CLLocation(latitude: 44.4759, longitude: -73.2121)
-        let montpelier = CLLocation(latitude: 44.2601, longitude: -72.5754)
 
         let code = """
         func greet(_ name: String) -> String {
@@ -73,16 +69,16 @@ private extension DemoClippings
         let richText = NSAttributedString(string: "Meeting moved to Thursday at 3 PM. Bring the Q4 numbers.", attributes: [.font: UIFont.boldSystemFont(ofSize: 17)])
 
         let samples: [Sample] = [
-            Sample(object: "The quick brown fox jumps over the lazy dog." as NSString, minutesAgo: 1, location: burlington),
+            Sample(object: "The quick brown fox jumps over the lazy dog." as NSString, minutesAgo: 1),
             Sample(object: NSURL(string: "https://developer.apple.com/design/human-interface-guidelines/")!, minutesAgo: 4, isFavorite: true),
-            Sample(object: self.makeImage(), minutesAgo: 9, location: montpelier),
+            Sample(object: self.makeImage(), minutesAgo: 9),
             Sample(object: code as NSString, minutesAgo: 16, isPinned: true, listName: "Snippets"),
             Sample(object: "Order #48213 ships Tuesday" as NSString, minutesAgo: 34, isPinned: true),
             Sample(object: richText, minutesAgo: 52, isFavorite: true, listName: "Work"),
             Sample(object: json as NSString, minutesAgo: 75, listName: "Snippets"),
-            Sample(object: "oliver@example.com" as NSString, minutesAgo: 140, location: burlington),
+            Sample(object: "oliver@example.com" as NSString, minutesAgo: 140),
             Sample(object: NSURL(string: "https://github.com/rileytestut/Clip")!, minutesAgo: 300),
-            Sample(object: "128 Church Street\nBurlington, VT 05401" as NSString, minutesAgo: 600, isFavorite: true, location: burlington),
+            Sample(object: "128 Church Street\nBurlington, VT 05401" as NSString, minutesAgo: 600, isFavorite: true),
             Sample(object: "Here's to the crazy ones. The misfits. The rebels. The troublemakers. The round pegs in the square holes. The ones who see things differently." as NSString, minutesAgo: 1_500),
             Sample(object: "UA 1482 BTV to ORD, departs 6:15 AM Friday, seat 14C, confirmation K7QX2P" as NSString, minutesAgo: 1_600),
             Sample(object: "2 cups flour, 1 tsp baking soda, 1 cup maple syrup, 2 eggs. Bake at 350 for 25 minutes." as NSString, minutesAgo: 1_800),
@@ -108,7 +104,6 @@ private extension DemoClippings
                 item.setValue(Date().addingTimeInterval(-sample.minutesAgo * 60), forKey: #keyPath(PasteboardItem.date))
                 item.isFavorite = sample.isFavorite
                 item.isPinned = sample.isPinned
-                item.location = sample.location
                 item.trashedDate = sample.isTrashed ? Date() : nil
 
                 if let listName = sample.listName

@@ -26,10 +26,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
         guard scene is UIWindowScene else { return }
 
-        // The storyboard's tabs are the narrow layout. The split view adds columns where there's room for them.
-        if let tabs = self.window?.rootViewController as? UITabBarController
+        // The storyboard's history is the narrow layout. The split view adds columns where there's room for them.
+        if let navigationController = self.window?.rootViewController as? UINavigationController
         {
-            self.window?.rootViewController = LibrarySplitViewController(compactTabs: tabs)
+            self.window?.rootViewController = LibrarySplitViewController(compactNavigationController: navigationController)
         }
         
         if let context = connectionOptions.urlContexts.first

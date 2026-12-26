@@ -10,7 +10,6 @@ import UIKit
 import SwiftUI
 import Combine
 import CoreData
-import CoreLocation
 
 import ClipboardKit
 import Roxas
@@ -109,8 +108,7 @@ class HistoryViewController: UIViewController
 
     /// Set when the history is one column of several. It then keeps a clipping selected and reports it here,
     /// or nil when there's none to show, instead of pushing the clipping onto its own navigation stack.
-    /// The flag says whether the person just picked it.
-    var onSelectItem: ((PasteboardItem?, Bool) -> Void)?
+    var onSelectItem: ((PasteboardItem?) -> Void)?
 
     /// Called when a chip changes the category, so the sidebar can follow.
     var onFilterChange: (() -> Void)?
@@ -184,10 +182,6 @@ class HistoryViewController: UIViewController
             .sink { [weak self] _ in self?.reconfigureVisibleItems() }
             .store(in: &self.cancellables)
 
-        self.navigationController?.tabBarItem.title = NSLocalizedString("History", comment: "")
-        self.navigationController?.tabBarItem.image = UIImage(systemName: "clock")
-        self.navigationController?.tabBarItem.selectedImage = UIImage(systemName: "clock.fill")
-
         self.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             // Grid columns depend on the text size, so rebuild the layout when it changes.
             self.collectionView.setCollectionViewLayout(self.makeLayout(), animated: false)
@@ -207,6 +201,9 @@ class HistoryViewController: UIViewController
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator)
     {
         super.viewWillTransition(to: size, with: coordinator)
+
+        // The layout that isn't showing also hears about size changes, before it has loaded its view.
+        guard self.isViewLoaded else { return }
 
         coordinator.animate(alongsideTransition: { _ in
             self.collectionView.collectionViewLayout.invalidateLayout()
@@ -330,16 +327,14 @@ extension HistoryViewController
         self.loadViewIfNeeded()
         self.selectedObjectID = item.objectID
         self.isSelectionChosen = true
-        self.updateSelection(isChosen: true)
+        self.updateSelection()
     }
 
     func show(collection: HistoryCollection, category: SmartCategory?)
     {
+        guard collection != self.collection || category != self.category else { return }
+
         self.loadViewIfNeeded()
-
-        // The next column may show something else, such as the map, so give it the clipping again.
-        guard collection != self.collection || category != self.category else { return self.updateSelection() }
-
         self.category = category
         self.select(collection: collection)
         self.refreshFilterBar()
@@ -619,7 +614,7 @@ private extension HistoryViewController
     var isColumn: Bool { self.onSelectItem != nil }
 
     /// Keeps a clipping selected beside the next column: the current one while it's listed, otherwise the first.
-    func updateSelection(isChosen: Bool = false)
+    func updateSelection()
     {
         guard let onSelectItem = self.onSelectItem else { return }
 
@@ -635,11 +630,11 @@ private extension HistoryViewController
         if let objectID = self.selectedObjectID, let indexPath = self.dataSource.indexPath(for: objectID)
         {
             self.collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
-            onSelectItem(self.item(withObjectID: objectID), isChosen)
+            onSelectItem(self.item(withObjectID: objectID))
         }
         else
         {
-            onSelectItem(nil, isChosen)
+            onSelectItem(nil)
         }
     }
 
@@ -728,7 +723,6 @@ private extension HistoryViewController
                                   subtitle: subtitle,
                                   thumbnail: kind == .image ? self.thumbnail(for: item) : nil,
                                   icon: icon,
-                                  showsLocation: UserDefaults.shared.showLocationIcon && item.location != nil,
                                   isLinkAddress: isLinkAddress)
     }
 
@@ -864,23 +858,6 @@ private extension HistoryViewController
         activityViewController.popoverPresentationController?.sourceView = sourceView ?? self.view
         activityViewController.popoverPresentationController?.sourceRect = sourceView?.bounds ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
         self.present(activityViewController, animated: true, completion: nil)
-    }
-
-    func showLocation(of item: PasteboardItem)
-    {
-        guard let location = item.location else { return }
-
-        Task {
-            // The town name is looked up from Apple Maps once per clipping, then kept on this device.
-            let name = await PlaceNames.name(for: item)
-            let coordinates = String(format: "%.3f, %.3f", location.coordinate.latitude, location.coordinate.longitude)
-
-            let alertController = UIAlertController(title: name ?? coordinates,
-                                                    message: name == nil ? NSLocalizedString("Couldn't find a place name for this location.", comment: "") : NSLocalizedString("Copied near this place.", comment: ""),
-                                                    preferredStyle: .alert)
-            alertController.addAction(.ok)
-            self.present(alertController, animated: true)
-        }
     }
 
     func startUpdating()
@@ -1325,13 +1302,6 @@ private extension HistoryViewController
             })
         }
 
-        if item.location != nil
-        {
-            organizeActions.append(UIAction(title: NSLocalizedString("Show Location", comment: ""), image: UIImage(systemName: "location")) { [weak self] _ in
-                self?.showLocation(of: item)
-            })
-        }
-
         let trashAction = UIAction(title: NSLocalizedString("Move to Trash", comment: ""), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.moveToTrash(item)
         }
@@ -1567,7 +1537,7 @@ private extension HistoryViewController
 {
     /// Opens the screen named by the -ClipboardDemoScreen launch argument, for simulator screenshots.
     /// Values: grid, grid-favorites, favorites, trash, list, filter-code, search, detail-text, detail-image,
-    /// detail-link, detail-code, settings, map, keyboard.
+    /// detail-link, detail-code, settings, category, keyboard.
     func showDemoScreenIfRequested()
     {
         guard let screen = UserDefaults.standard.string(forKey: "ClipboardDemoScreen"), !self.hasShownDemoScreen else { return }
@@ -1616,9 +1586,6 @@ private extension HistoryViewController
         case "detail-image": showDetail { $0.preferredRepresentation?.type == .image }
         case "detail-link": showDetail { $0.linkURL != nil }
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
-        case "map":
-            if self.isColumn { (self.splitViewController as? LibrarySplitViewController)?.select(.map) }
-            else { self.tabBarController?.selectedIndex = 1 }
         case "settings": self.showSettings(self.navigationItem.rightBarButtonItems![0])
         case "category":
             guard let category = self.availableCategories.first else { return }

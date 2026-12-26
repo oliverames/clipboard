@@ -50,7 +50,7 @@ struct SaveClipboardIntent: AppIntent
         {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 UIPasteboard.general.requestReadAccess {
-                    DatabaseManager.shared.savePasteboard(location: ApplicationMonitor.shared.locationManager.location) { continuation.resume(with: $0) }
+                    DatabaseManager.shared.savePasteboard { continuation.resume(with: $0) }
                 }
             }
         }

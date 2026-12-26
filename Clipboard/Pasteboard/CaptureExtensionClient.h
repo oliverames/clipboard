@@ -5,7 +5,6 @@
 //  Starts the ClipboardCapture extension and has it save the current copy.
 //
 
-#import <CoreLocation/CoreLocation.h>
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
@@ -22,7 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Saves the current copy. The completion handler is called once, on the main queue, with an
 /// error if the extension didn't run or couldn't read the copy.
-+ (void)captureWithLocation:(nullable CLLocation *)location completionHandler:(void (^)(NSError * _Nullable error))completionHandler;
++ (void)captureWithCompletionHandler:(void (^)(NSError * _Nullable error))completionHandler;
 
 @end
 

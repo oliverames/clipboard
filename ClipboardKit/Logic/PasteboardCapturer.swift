@@ -6,7 +6,6 @@
 //  read the general pasteboard while the app is in the background.
 //
 
-import CoreLocation
 import UIKit
 
 /// Reads the pasteboard and stores it. Its state is only touched on the main queue.
@@ -21,7 +20,6 @@ public final class PasteboardCapturer
     public private(set) var didFailToRead = false
 
     private var isCapturing = false
-    private var location: CLLocation?
     private var completionHandlers = [() -> Void]()
 
     private init()
@@ -29,10 +27,9 @@ public final class PasteboardCapturer
     }
 
     /// Saves the current copy, then calls the completion handler whether or not there was anything to save.
-    public func capture(location: CLLocation? = nil, completionHandler: @escaping () -> Void)
+    public func capture(completionHandler: @escaping () -> Void)
     {
         DispatchQueue.main.async {
-            self.location = location ?? self.location
             self.completionHandlers.append(completionHandler)
 
             // Requests can come in quick succession, such as for two widget sizes or two copies.
@@ -102,7 +99,7 @@ private extension PasteboardCapturer
                     self.finish()
 
                 case .success:
-                    DatabaseManager.shared.savePasteboard(location: self.location) { (result) in
+                    DatabaseManager.shared.savePasteboard { (result) in
                         CaptureLedger.shared.recordSave(result, changeCount: changeCount)
                         if case .failure(PasteboardError.noItem) = result { self.didFailToRead = true }
 

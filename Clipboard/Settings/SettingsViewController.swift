@@ -15,7 +15,7 @@ import ClipboardKit
 
 extension Notification.Name
 {
-    /// Posted when a setting that changes how the history draws, such as location icons, changes.
+    /// Posted when a setting that changes how the history draws changes.
     static let settingsDidChange = Notification.Name("SettingsDidChangeNotification")
 }
 
@@ -47,7 +47,6 @@ struct SettingsView: View
     private var dismiss
 
     @State private var historyLimit = UserDefaults.shared.historyLimit
-    @State private var showLocationIcon = UserDefaults.shared.showLocationIcon
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
@@ -97,13 +96,10 @@ struct SettingsView: View
                         Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
                     }
 
-                    Toggle(isOn: self.$showLocationIcon) {
-                        Label("Show Location Icons", systemImage: "mappin.and.ellipse")
-                    }
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Saving copies in the background needs Always location access, and Paste from Other Apps set to Allow. Location access keeps Clipboard watching, and tags each clipping with where you copied it. The widget is a backup for when Clipboard isn't running. To show a town name, Clipboard sends a tagged clipping's coordinates to Apple Maps once, then keeps the name on this iPhone.")
+                    Text("Saving copies in the background needs Always location access, and Paste from Other Apps set to Allow. Location access only keeps Clipboard running, and your location is never saved. The widget is a backup for when Clipboard isn't running.")
                 }
 
                 Section {
@@ -171,10 +167,6 @@ struct SettingsView: View
         .onChange(of: self.historyLimit) { _, value in
             UserDefaults.shared.historyLimit = value
             Haptics.selection()
-        }
-        .onChange(of: self.showLocationIcon) { _, value in
-            UserDefaults.shared.showLocationIcon = value
-            NotificationCenter.default.post(name: .settingsDidChange, object: nil)
         }
         .onChange(of: self.generateLinkPreviews) { _, value in
             UserDefaults.shared.generateLinkPreviews = value

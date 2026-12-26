@@ -19,7 +19,6 @@ struct HistoryItemContent
     var subtitle: String?
     var thumbnail: UIImage?
     var icon: UIImage?
-    var showsLocation: Bool
     var isLinkAddress: Bool
 }
 
@@ -172,11 +171,6 @@ private struct HistoryMetadata: View
             if self.content.item.isFavorite
             {
                 Image(systemName: "star.fill").foregroundStyle(.yellow)
-            }
-
-            if self.content.showsLocation
-            {
-                Image(systemName: "location.fill").foregroundStyle(.secondary)
             }
 
             Text([self.content.subtitle ?? self.content.kind.title, self.content.item.ageText()].joined(separator: " · "))

@@ -8,7 +8,6 @@
 
 import CoreData
 import MobileCoreServices
-import CoreLocation
 
 private extension PasteboardItemRepresentation.RepresentationType
 {
@@ -33,26 +32,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
     @NSManaged public var isPinned: Bool
     @NSManaged public var trashedDate: Date?
 
-    /// The town this clipping was copied in, looked up once from its location and deleted with the clipping.
-    @NSManaged public var placeName: String?
-
     /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
     @NSManaged public var categoryName: String?
-
-    public var location: CLLocation? {
-        get {
-            guard let latitude, let longitude else { return nil }
-            
-            let coordinate = CLLocation(latitude: latitude.doubleValue, longitude: longitude.doubleValue)
-            return coordinate
-        }
-        set {
-            self.latitude = newValue?.coordinate.latitude as? NSNumber
-            self.longitude = newValue?.coordinate.longitude as? NSNumber
-        }
-    }
-    @NSManaged private var latitude: NSNumber?
-    @NSManaged private var longitude: NSNumber?
     
     /* Relationships */
     @nonobjc public var representations: [PasteboardItemRepresentation] {

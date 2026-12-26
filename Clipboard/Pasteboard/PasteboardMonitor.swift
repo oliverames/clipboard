@@ -8,7 +8,6 @@
 
 import UIKit
 import AVFoundation
-import CoreLocation
 import WidgetKit
 
 import ClipboardKit
@@ -65,13 +64,12 @@ extension PasteboardMonitor
     /// Reads the pasteboard from the daemon, which works while the app is in the background.
     func savePasteboardUsingDaemonReader()
     {
-        let location = ApplicationMonitor.shared.locationManager.location
         let reader = PasteboardDaemonReader()
 
-        self.readFromDaemon(reader: reader, attempt: 0, location: location)
+        self.readFromDaemon(reader: reader, attempt: 0)
     }
 
-    private func readFromDaemon(reader: PasteboardDaemonReader, attempt: Int, location: CLLocation?)
+    private func readFromDaemon(reader: PasteboardDaemonReader, attempt: Int)
     {
         Diagnostics.shared.log("Daemon read start; attempt=\(attempt) state=\(UIApplication.shared.applicationState.rawValue)")
 
@@ -92,7 +90,7 @@ extension PasteboardMonitor
                     let delay = Self.daemonReadRetryDelays[attempt]
                     Diagnostics.shared.log("Daemon read retrying in \(delay)s")
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                        self.readFromDaemon(reader: reader, attempt: attempt + 1, location: location)
+                        self.readFromDaemon(reader: reader, attempt: attempt + 1)
                     }
                     return
                 }
@@ -103,7 +101,7 @@ extension PasteboardMonitor
             }
 
             let changeCount = UIPasteboard.general.changeCount
-            DatabaseManager.shared.savePasteboard(snapshot: snapshots, location: location) { (result) in
+            DatabaseManager.shared.savePasteboard(snapshot: snapshots) { (result) in
                 CaptureLedger.shared.recordSave(result, changeCount: changeCount)
 
                 switch result
@@ -127,7 +125,7 @@ extension PasteboardMonitor
         let changeCount = pasteboard.changeCount
         Diagnostics.shared.log("UIPasteboard raw: changeCount=\(changeCount) types=\(pasteboard.types) items=\(pasteboard.numberOfItems)")
 
-        DatabaseManager.shared.savePasteboard(location: ApplicationMonitor.shared.locationManager.location) { (result) in
+        DatabaseManager.shared.savePasteboard { (result) in
             CaptureLedger.shared.recordSave(result, changeCount: changeCount)
 
             switch result
@@ -155,7 +153,7 @@ extension PasteboardMonitor
         CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
 
         pasteboard.requestReadAccess {
-            DatabaseManager.shared.savePasteboard(location: ApplicationMonitor.shared.locationManager.location) { (result) in
+            DatabaseManager.shared.savePasteboard { (result) in
                 CaptureLedger.shared.recordSave(result, changeCount: changeCount)
                 Diagnostics.shared.log("Foreground read finished: \(result)")
             }
@@ -259,7 +257,7 @@ private extension PasteboardMonitor
     /// Has the capture extension save the copy, and falls back to the widget if that doesn't work.
     func captureUsingExtension()
     {
-        CaptureExtensionClient.capture(with: ApplicationMonitor.shared.locationManager.location) { (error) in
+        CaptureExtensionClient.capture { (error) in
             guard let error else { return Diagnostics.shared.log("The capture extension handled the pasteboard.") }
 
             Diagnostics.shared.log("The capture extension failed, asking the widget: \(error)")

@@ -7,7 +7,6 @@
 //
 
 import CoreData
-import CoreLocation
 
 import Roxas
 
@@ -245,7 +244,7 @@ public class DatabaseManager
 
 public extension DatabaseManager
 {
-    func savePasteboard(location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -259,7 +258,7 @@ public extension DatabaseManager
             guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
             let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-            self.savePasteboard(in: context, location: location, representationProvider: { (completionHandler) in
+            self.savePasteboard(in: context, representationProvider: { (completionHandler) in
                 PasteboardItemRepresentation.representations(for: itemProvider, in: context, completionHandler: completionHandler)
             }, completionHandler: completionHandler)
         }
@@ -272,7 +271,7 @@ public extension DatabaseManager
     /// Saves a snapshot read directly from the pasteboard daemon.
     ///
     /// `snapshot` contains one dictionary per pasteboard item, mapping UTI to data.
-    func savePasteboard(snapshot: [[String: Data]], location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(snapshot: [[String: Data]], completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         // Ignore copies that we made from the app.
         guard !snapshot.contains(where: { $0.keys.contains(UTI.clipping) }) else {
@@ -288,7 +287,7 @@ public extension DatabaseManager
         print("Did read pasteboard from daemon!")
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-        self.savePasteboard(in: context, location: location, representationProvider: { (completionHandler) in
+        self.savePasteboard(in: context, representationProvider: { (completionHandler) in
             PasteboardItemRepresentation.representations(for: itemSnapshot, in: context, completionHandler: completionHandler)
         }, completionHandler: completionHandler)
     }
@@ -296,13 +295,12 @@ public extension DatabaseManager
 
 private extension DatabaseManager
 {
-    func savePasteboard(in context: NSManagedObjectContext, location: CLLocation?, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(in context: NSManagedObjectContext, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         representationProvider { (representations) in
             do
             {
                 guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
-                pasteboardItem.location = location
                 
                 let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
                 fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))

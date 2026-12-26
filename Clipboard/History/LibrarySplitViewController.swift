@@ -3,7 +3,7 @@
 //  Clipboard
 //
 //  The app's root. With room for columns it shows the sidebar, the history and one clipping side by
-//  side. Otherwise, as on a closed iPhone Duo, it shows the storyboard's tabs. Opening or closing the
+//  side. Otherwise, as on a closed iPhone Duo, it shows only the storyboard's history. Opening or closing the
 //  device carries the collection, the filters and the open clipping across.
 //
 
@@ -14,23 +14,19 @@ import ClipboardKit
 
 final class LibrarySplitViewController: UISplitViewController
 {
-    private let compactTabs: UITabBarController
+    private let compactNavigationController: UINavigationController
     private let historyViewController = HistoryViewController()
     private let detailNavigationController = UINavigationController()
     private let sidebarModel = SidebarModel()
     private var appliedDisplayMode: DisplayMode?
 
-    private var compactNavigationController: UINavigationController? {
-        self.compactTabs.viewControllers?.first as? UINavigationController
-    }
-
     private var compactHistoryViewController: HistoryViewController? {
-        self.compactNavigationController?.viewControllers.first as? HistoryViewController
+        self.compactNavigationController.viewControllers.first as? HistoryViewController
     }
 
-    init(compactTabs: UITabBarController)
+    init(compactNavigationController: UINavigationController)
     {
-        self.compactTabs = compactTabs
+        self.compactNavigationController = compactNavigationController
         super.init(style: .tripleColumn)
 
         self.delegate = self
@@ -47,23 +43,12 @@ final class LibrarySplitViewController: UISplitViewController
             guard let self else { return }
             self.sidebarModel.selection = self.historyViewController.sidebarItem
         }
-        self.historyViewController.onSelectItem = { [weak self] item, isChosen in
-            guard let self else { return }
-
-            // New copies update the history while the map is open. Only picking a clipping closes the map.
-            if self.sidebarModel.selection == .map
-            {
-                guard isChosen else { return }
-                self.sidebarModel.selection = self.historyViewController.sidebarItem
-            }
-
-            self.showDetail(for: item)
-        }
+        self.historyViewController.onSelectItem = { [weak self] item in self?.showDetail(for: item) }
 
         self.setViewController(sidebarViewController, for: .primary)
         self.setViewController(self.historyViewController, for: .supplementary)
         self.setViewController(self.detailNavigationController, for: .secondary)
-        self.setViewController(compactTabs, for: .compact)
+        self.setViewController(compactNavigationController, for: .compact)
 
         self.showDetail(for: nil)
     }
@@ -128,15 +113,7 @@ private extension LibrarySplitViewController
         {
         case .collection(let collection): self.historyViewController.show(collection: collection, category: nil)
         case .category(let category): self.historyViewController.show(collection: .history, category: category)
-        case .map: self.showMap()
         }
-    }
-
-    func showMap()
-    {
-        let map = ClippingsMapView().environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)
-        self.detailNavigationController.setViewControllers([UIHostingController(rootView: map)], animated: false)
-        self.detailNavigationController.setToolbarHidden(true, animated: false)
     }
 
     func showDetail(for item: PasteboardItem?)
@@ -174,21 +151,12 @@ extension LibrarySplitViewController: UISplitViewControllerDelegate
         guard let compactHistory = self.compactHistoryViewController else { return .compact }
 
         compactHistory.copyState(from: self.historyViewController)
-        self.compactNavigationController?.popToRootViewController(animated: false)
+        self.compactNavigationController.popToRootViewController(animated: false)
 
-        if self.sidebarModel.selection == .map
+        // A clipping the person opened stays open. One that was only filled in as a default doesn't.
+        if let item = self.historyViewController.chosenItem
         {
-            self.compactTabs.selectedIndex = 1
-        }
-        else
-        {
-            self.compactTabs.selectedIndex = 0
-
-            // A clipping the person opened stays open. One that was only filled in as a default doesn't.
-            if let item = self.historyViewController.chosenItem
-            {
-                self.compactNavigationController?.pushViewController(ClippingDetailViewController(pasteboardItem: item), animated: false)
-            }
+            self.compactNavigationController.pushViewController(ClippingDetailViewController(pasteboardItem: item), animated: false)
         }
 
         return .compact
@@ -199,21 +167,14 @@ extension LibrarySplitViewController: UISplitViewControllerDelegate
         let displayMode = self.displayMode(forWidth: svc.view.bounds.width)
         guard let compactHistory = self.compactHistoryViewController else { return displayMode }
 
-        let openItem = (self.compactNavigationController?.topViewController as? ClippingDetailViewController)?.pasteboardItem
+        let openItem = (self.compactNavigationController.topViewController as? ClippingDetailViewController)?.pasteboardItem
         self.historyViewController.copyState(from: compactHistory)
 
-        if self.compactTabs.selectedIndex == 1
-        {
-            self.select(.map)
-        }
-        else
-        {
-            self.sidebarModel.selection = self.historyViewController.sidebarItem
+        self.sidebarModel.selection = self.historyViewController.sidebarItem
 
-            if let openItem
-            {
-                self.historyViewController.choose(openItem)
-            }
+        if let openItem
+        {
+            self.historyViewController.choose(openItem)
         }
 
         return displayMode

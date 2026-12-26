@@ -36,7 +36,7 @@ static NSError *CaptureExtensionClientMakeError(CaptureExtensionClientErrorCode 
 
 @implementation CaptureExtensionClient
 
-+ (void)captureWithLocation:(CLLocation *)location completionHandler:(void (^)(NSError * _Nullable))completionHandler
++ (void)captureWithCompletionHandler:(void (^)(NSError * _Nullable))completionHandler
 {
     // The extension can answer, stop or time out, so only the first of those counts. Holding the
     // extension object until then also keeps its process running.
@@ -84,12 +84,7 @@ static NSError *CaptureExtensionClientMakeError(CaptureExtensionClientErrorCode 
         finish(CaptureExtensionClientMakeError(CaptureExtensionClientErrorInterrupted, @"The capture extension stopped."));
     }];
 
-    NSExtensionItem *item = [[NSExtensionItem alloc] init];
-    if (location != nil)
-    {
-        item.userInfo = @{@"latitude": @(location.coordinate.latitude), @"longitude": @(location.coordinate.longitude)};
-    }
-    [extension beginExtensionRequestWithInputItems:@[item] completion:^(NSUUID *requestIdentifier) {
+    [extension beginExtensionRequestWithInputItems:@[[[NSExtensionItem alloc] init]] completion:^(NSUUID *requestIdentifier) {
         if (requestIdentifier == nil)
         {
             finish(CaptureExtensionClientMakeError(CaptureExtensionClientErrorUnavailable, @"The capture extension didn't start."));

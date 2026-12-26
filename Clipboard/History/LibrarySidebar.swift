@@ -16,7 +16,6 @@ enum SidebarItem: Hashable
 {
     case collection(HistoryCollection)
     case category(SmartCategory)
-    case map
 }
 
 /// What the sidebar has selected, shared with the split view that owns it.
@@ -53,7 +52,6 @@ struct LibrarySidebar: View
             Section {
                 self.row(.collection(.history), title: NSLocalizedString("All Clippings", comment: ""), symbolName: "tray.full", count: self.history.count)
                 self.row(.collection(.favorites), title: NSLocalizedString("Favorites", comment: ""), symbolName: "star", count: self.favorites.count)
-                self.row(.map, title: NSLocalizedString("Map", comment: ""), symbolName: "map")
                 self.row(.collection(.trash), title: NSLocalizedString("Trash", comment: ""), symbolName: "trash", count: self.trash.count)
             }
 

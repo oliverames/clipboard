@@ -44,13 +44,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                 CrashReporting.report(.database, "Database failed to load", error: error)
             }
 
-            if case .success = result
-            {
-                DispatchQueue.main.async {
-                    PlaceNames.migrateLegacyCache(in: DatabaseManager.shared.persistentContainer.viewContext)
-                }
-            }
-
             #if DEBUG
             DemoClippings.seedIfRequested()
             #endif

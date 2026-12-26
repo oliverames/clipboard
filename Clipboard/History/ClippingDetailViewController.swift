@@ -8,7 +8,6 @@
 
 import UIKit
 import SwiftUI
-import CoreLocation
 
 import ClipboardKit
 
@@ -203,9 +202,6 @@ struct ClippingDetailView: View
     @ScaledMetric(relativeTo: .title2)
     private var tileSize = 52.0
 
-    @State
-    private var placeName: String?
-
     /// SwiftUI lays out all of a Text at once, so very long clippings show their start and say so.
     private static let displayLimit = 20_000
 
@@ -224,9 +220,6 @@ struct ClippingDetailView: View
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .task {
-            await self.lookUpPlace()
-        }
     }
 
     // MARK: Header
@@ -405,23 +398,7 @@ struct ClippingDetailView: View
             details.append((NSLocalizedString("Lists", comment: ""), names.formatted(.list(type: .and))))
         }
 
-        if self.item.location != nil
-        {
-            details.append((NSLocalizedString("Location", comment: ""), self.placeName ?? NSLocalizedString("Tagged", comment: "")))
-        }
-
         return details
-    }
-
-    private func lookUpPlace() async
-    {
-        guard self.item.location != nil else { return }
-
-        // A saved name shows at once; otherwise Apple Maps is asked once for this clipping and the answer is kept.
-        self.placeName = PlaceNames.cachedName(for: self.item)
-        guard self.placeName == nil else { return }
-
-        self.placeName = await PlaceNames.name(for: self.item)
     }
 }
 
