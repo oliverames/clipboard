@@ -1,4 +1,4 @@
 [submodule "Dependencies/Roxas"]
 	path = Dependencies/Roxas
-	url = https://github.com/oliverames/Roxas.git
-	branch = clipboard-ios16
+	url = https://github.com/rileytestut/Roxas.git
+	branch = master
