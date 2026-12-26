@@ -4,11 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The app needs a recent iOS, so take an iPhone from the newest version installed.
 device="$(xcrun simctl list devices available --json |
-  jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name | startswith("iPhone"))][0].udid // empty')"
+  jq -r '[.devices | to_entries[] | (.key | capture("iOS-(?<v>[0-9-]+)$").v // empty | split("-") | map(tonumber)) as $v
+    | .value[] | select(.name | startswith("iPhone")) | {v: $v, udid}] | max_by(.v).udid // empty')"
 
 if [ -z "$device" ]; then
-  echo "No iPhone simulator with iOS 27 is available." >&2
+  echo "No iPhone simulator is available." >&2
   exit 1
 fi
 
