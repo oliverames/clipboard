@@ -8,8 +8,8 @@
   device keeps the open clipping, collection and filters.
 - Clippings are sorted into smart categories on the device, only while the app is on screen.
 - Text such as "Note: call Sam" was being saved as a link, because iOS turns it into a URL. Fixed for new copies.
-- Clippings no longer record a location, and the map is gone. The store still has the old columns, so coordinates
-  saved by earlier builds remain until their clippings are deleted.
+- Clippings no longer record a location, and the map is gone. Coordinates saved by earlier builds are
+  erased the first time the store loads.
 
 ## 2026-10-29 - device crash audit and detail verification
 

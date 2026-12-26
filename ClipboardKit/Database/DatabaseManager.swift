@@ -202,6 +202,8 @@ public class DatabaseManager
                 catch { print("Failed to delete persistent distory.", error) }
             }
             
+            self.eraseLocations(in: context)
+
             do
             {
                 // List what exists before deciding what to keep. The widget saves right after it loads the
@@ -239,6 +241,17 @@ public class DatabaseManager
                 print("Failed to delete pasteboard items.", error)
             }
         }
+    }
+
+    /// Builds before December 2026 saved where each clipping was copied. Nothing reads that now, so it's cleared.
+    private func eraseLocations(in context: NSManagedObjectContext)
+    {
+        let request = NSBatchUpdateRequest(entity: PasteboardItem.entity())
+        request.predicate = NSPredicate(format: "latitude != nil OR longitude != nil OR placeName != nil")
+        request.propertiesToUpdate = ["latitude", "longitude", "placeName"].reduce(into: [:]) { $0[$1] = NSExpression(forConstantValue: nil) }
+
+        do { try context.execute(request) }
+        catch { print("Failed to erase saved locations.", error) }
     }
 }
 
