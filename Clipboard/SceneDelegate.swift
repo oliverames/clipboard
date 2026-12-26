@@ -7,7 +7,6 @@
 //
 
 import UIKit
-import UserNotifications
 import ClipboardKit
 
 import Roxas
@@ -16,7 +15,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
 {
     var window: UIWindow?
     
-    private var saveFailureObserver: NSObjectProtocol?
+
+    /// Whether to look for a copy made while the app was away the next time the scene is active.
+    private var shouldReadPasteboard = false
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions)
     {
@@ -24,15 +25,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // If using a storyboard, the `window` property will automatically be initialized and attached to the scene.
         // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
         guard let windowScene = (scene as? UIWindowScene) else { return }
-        
-        self.saveFailureObserver = NotificationCenter.default.addObserver(forName: .clipboardSaveFailed, object: nil, queue: .main) { [weak self, weak windowScene] (notification) in
-            guard let self, let windowScene, windowScene.activationState == .foregroundActive else { return }
-            guard let error = notification.userInfo?[NSUnderlyingErrorKey] as? Error else { return }
-            
-            let alertController = UIAlertController(title: NSLocalizedString("Failed to Save Clipboard", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
-            alertController.addAction(.ok)
-            self.window?.rootViewController?.present(alertController, animated: true, completion: nil)
-        }
         
         if let context = connectionOptions.urlContexts.first
         {
@@ -47,30 +39,33 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         
         Diagnostics.shared.log("Scene will enter foreground")
         
+        self.shouldReadPasteboard = true
+
         guard DatabaseManager.shared.isStarted else { return }
-        
         DatabaseManager.shared.refresh()
-        
-        guard !UIPasteboard.general.hasImages else {
-            // Our duplicate detection does not work for images,
-            // so don't automatically save images upon returning to foreground.
-            return
-        }
-        
-        let location = ApplicationMonitor.shared.locationManager.location
-        DatabaseManager.shared.savePasteboard(location: location) { (result) in
-            do
-            {
-                try result.get()
-                print("Saved clipboard upon returning to foreground!")
-            }
-            catch PasteboardError.noItem, PasteboardError.duplicateItem
-            {
-                // Ignore
-            }
-            catch
-            {
-                print("Failed to save clipboard upon returning to app.")
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene)
+    {
+        // The pasteboard reads as empty until the scene is active. Read it once per visit: iOS's own
+        // paste alert makes the scene inactive and active again, which would otherwise ask forever.
+        guard self.shouldReadPasteboard else { return }
+        self.shouldReadPasteboard = false
+
+        // Don't ask to paste before setup has explained why.
+        guard UserDefaults.shared.hasCompletedOnboarding else { return }
+
+        #if DEBUG
+        // Demo runs are for screenshots, so keep the paste alert off the screen.
+        guard !DemoClippings.isRequested else { return }
+        #endif
+
+        // The store is still loading when this is a fresh launch, so wait for it.
+        DatabaseManager.shared.prepare { (result) in
+            guard case .success = result else { return }
+
+            DispatchQueue.main.async {
+                ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUponEnteringForeground()
             }
         }
     }

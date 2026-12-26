@@ -334,8 +334,9 @@ private extension HistoryViewController
 
                 let section = NSCollectionLayoutSection(group: group)
                 section.interGroupSpacing = 12
-                section.contentInsetsReference = .readableContent
-                section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 24, trailing: 0)
+                // The collection view's own margins are zero, so match the list rows and the title.
+                section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 16, bottom: 24, trailing: 16)
+                section.supplementaryContentInsetsReference = .none
                 section.boundarySupplementaryItems = [header]
                 return section
             }
@@ -369,8 +370,8 @@ private extension HistoryViewController
                     self?.setContentFilter(filter)
                 }
             }
-            .margins(.horizontal, self.layoutMode == .grid ? 0 : 16)
-            .margins(.vertical, 0)
+            // The bar spans the full width and insets its own content, so chips scroll off at the screen's edge.
+            .margins(.all, 0)
             header.backgroundConfiguration = .clear()
         }
 

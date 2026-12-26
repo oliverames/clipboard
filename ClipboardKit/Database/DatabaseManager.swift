@@ -205,18 +205,23 @@ public class DatabaseManager
             
             do
             {
+                // List what exists before deciding what to keep. The widget saves right after it loads the
+                // store, and a clipping saved while this runs must not count as one to delete.
+                let existingFetchRequest = PasteboardItem.fetchRequest() as! NSFetchRequest<NSManagedObjectID>
+                existingFetchRequest.resultType = .managedObjectIDResultType
+                let existingObjectIDs = try context.fetch(existingFetchRequest)
+
                 let historyFetchRequest = PasteboardItem.historyFetchRequest() as! NSFetchRequest<NSManagedObjectID>
                 historyFetchRequest.resultType = .managedObjectIDResultType
 
                 let protectedFetchRequest = PasteboardItem.protectedFetchRequest() as! NSFetchRequest<NSManagedObjectID>
                 protectedFetchRequest.resultType = .managedObjectIDResultType
 
-                let objectIDs = try context.fetch(historyFetchRequest) + context.fetch(protectedFetchRequest)
+                let keptObjectIDs = try Set(context.fetch(historyFetchRequest) + context.fetch(protectedFetchRequest))
+                let expiredObjectIDs = existingObjectIDs.filter { !keptObjectIDs.contains($0) }
+                guard !expiredObjectIDs.isEmpty else { return }
 
-                let deletionFetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<NSFetchRequestResult>
-                deletionFetchRequest.predicate = NSPredicate(format: "NOT (SELF IN %@)", objectIDs)
-                
-                let batchDeleteRequest = NSBatchDeleteRequest(fetchRequest: deletionFetchRequest)
+                let batchDeleteRequest = NSBatchDeleteRequest(objectIDs: expiredObjectIDs)
                 batchDeleteRequest.resultType = .resultTypeObjectIDs
                 
                 guard

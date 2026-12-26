@@ -9,6 +9,7 @@
 import UIKit
 import SwiftUI
 import CoreLocation
+import WidgetKit
 
 import ClipboardKit
 
@@ -50,6 +51,9 @@ struct SettingsView: View
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
+
+    /// Whether the Clipboard widget is on the Home Screen. Nil until the system answers.
+    @State private var hasWidget: Bool?
     @AppStorage(CrashReporting.preferenceKey) private var shareCrashReports = true
 
     var body: some View {
@@ -74,7 +78,7 @@ struct SettingsView: View
                         Text(self.locationStatusText)
                             .foregroundStyle(self.locationStatus == .authorizedAlways ? .green : .orange)
                     } label: {
-                        Label("Background Capture", systemImage: "location.fill")
+                        Label("Location Access", systemImage: "location.fill")
                     }
 
                     if self.locationStatus != .authorizedAlways
@@ -82,13 +86,23 @@ struct SettingsView: View
                         Button("Open Settings", systemImage: "gear", action: self.openSystemSettings)
                     }
 
+                    LabeledContent {
+                        if let hasWidget = self.hasWidget
+                        {
+                            Text(hasWidget ? "Added" : "Not Added")
+                                .foregroundStyle(hasWidget ? .green : .orange)
+                        }
+                    } label: {
+                        Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
+                    }
+
                     Toggle(isOn: self.$showLocationIcon) {
                         Label("Show Location Icons", systemImage: "mappin.and.ellipse")
                     }
                 } header: {
-                    Text("Capture")
+                    Text("Background Capture")
                 } footer: {
-                    Text("Always location access keeps Clipboard watching the clipboard in the background, and tags each clipping with where you copied it. To show a town name, Clipboard sends a tagged clipping's coordinates to Apple Maps once, then keeps the name on this iPhone.")
+                    Text("Saving copies in the background needs both Always location access and the Clipboard widget on your Home Screen. Location access keeps Clipboard watching, and tags each clipping with where you copied it. To show a town name, Clipboard sends a tagged clipping's coordinates to Apple Maps once, then keeps the name on this iPhone.")
                 }
 
                 Section {
@@ -161,7 +175,15 @@ struct SettingsView: View
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             self.locationStatus = CLLocationManager().authorizationStatus
+            Task { await self.updateWidgetStatus() }
         }
+        .task { await self.updateWidgetStatus() }
+    }
+
+    private func updateWidgetStatus() async
+    {
+        guard let configurations = try? await WidgetCenter.shared.currentConfigurations() else { return }
+        self.hasWidget = !configurations.isEmpty
     }
 
     private var locationStatusText: String {

@@ -27,6 +27,12 @@ final class ChangeCountGateTests: XCTestCase
         XCTAssertTrue(ChangeCountGate.shouldProcess(0, lastHandled: 5))
     }
 
+    func testCountHandledBeforeARestartIsProcessedAgain()
+    {
+        // Counts start over at a restart, so the same number is a different copy.
+        XCTAssertTrue(ChangeCountGate.shouldProcess(42, lastHandled: 42, handledSinceRestart: false))
+    }
+
     func testMonotonicSequenceProcessesEachOnce()
     {
         var lastHandled = 0

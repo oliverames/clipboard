@@ -8,7 +8,6 @@
 
 import UIKit
 import AVFoundation
-import UserNotifications
 import CoreLocation
 import WidgetKit
 
@@ -105,16 +104,12 @@ extension PasteboardMonitor
 
             let changeCount = UIPasteboard.general.changeCount
             DatabaseManager.shared.savePasteboard(snapshot: snapshots, location: location) { (result) in
+                CaptureLedger.shared.recordSave(result, changeCount: changeCount)
+
                 switch result
                 {
-                case .success:
-                    if changeCount != 0 { UserDefaults.shared.lastSavedChangeCount = changeCount }
-                    CaptureLedger.shared.record(.saved, changeCount: changeCount)
-                    Diagnostics.shared.log("Daemon snapshot saved")
-                case .failure(PasteboardError.duplicateItem):
-                    if changeCount != 0 { UserDefaults.shared.lastSavedChangeCount = changeCount }
-                    CaptureLedger.shared.record(.duplicate, changeCount: changeCount)
-                    Diagnostics.shared.log("Daemon snapshot was a duplicate")
+                case .success: Diagnostics.shared.log("Daemon snapshot saved")
+                case .failure(PasteboardError.duplicateItem): Diagnostics.shared.log("Daemon snapshot was a duplicate")
                 case .failure(let error):
                     NSLog("Failed to save pasteboard daemon snapshot, falling back to UIPasteboard: %@", error.localizedDescription)
                     Diagnostics.shared.log("Daemon snapshot save failed: \(error)")
@@ -130,22 +125,39 @@ extension PasteboardMonitor
         
         let pasteboard = UIPasteboard.general
         let changeCount = pasteboard.changeCount
-        Diagnostics.shared.log("UIPasteboard raw: changeCount=\(pasteboard.changeCount) types=\(pasteboard.types) items=\(pasteboard.items.count) stringLength=\(pasteboard.string?.count ?? 0)")
+        Diagnostics.shared.log("UIPasteboard raw: changeCount=\(changeCount) types=\(pasteboard.types) items=\(pasteboard.numberOfItems)")
 
         DatabaseManager.shared.savePasteboard(location: ApplicationMonitor.shared.locationManager.location) { (result) in
+            CaptureLedger.shared.recordSave(result, changeCount: changeCount)
+
             switch result
             {
-            case .success:
-                if changeCount != 0 { UserDefaults.shared.lastSavedChangeCount = changeCount }
-                CaptureLedger.shared.record(.saved, changeCount: changeCount)
-                Diagnostics.shared.log("UIPasteboard snapshot saved")
-            case .failure(PasteboardError.duplicateItem):
-                if changeCount != 0 { UserDefaults.shared.lastSavedChangeCount = changeCount }
-                CaptureLedger.shared.record(.duplicate, changeCount: changeCount)
-                Diagnostics.shared.log("UIPasteboard snapshot was a duplicate")
+            case .success: Diagnostics.shared.log("UIPasteboard snapshot saved")
+            case .failure(PasteboardError.duplicateItem): Diagnostics.shared.log("UIPasteboard snapshot was a duplicate")
             case .failure(let error):
                 Diagnostics.shared.log("UIPasteboard snapshot save failed: \(error)")
-                self.presentChangeNotification()
+            }
+        }
+    }
+
+    /// Saves a copy made while the app was closed that the widget didn't get to.
+    func savePasteboardUponEnteringForeground()
+    {
+        let pasteboard = UIPasteboard.general
+        let changeCount = pasteboard.changeCount
+
+        // Checking the change count first means iOS only asks about pasting when there is something new to read.
+        guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
+
+        // Images are never seen as duplicates of each other, so only the change count can rule one out.
+        guard changeCount != 0 || !pasteboard.hasImages else { return }
+
+        CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
+
+        pasteboard.requestReadAccess {
+            DatabaseManager.shared.savePasteboard(location: ApplicationMonitor.shared.locationManager.location) { (result) in
+                CaptureLedger.shared.recordSave(result, changeCount: changeCount)
+                Diagnostics.shared.log("Foreground read finished: \(result)")
             }
         }
     }
@@ -203,15 +215,14 @@ private extension PasteboardMonitor
                 DispatchQueue.main.async {
                     guard case .success = preparation else {
                         CaptureLedger.shared.record(.storeUnavailable, changeCount: changeCount)
-                        return self.presentChangeNotification()
+                        return
                     }
 
                     // While the app isn't active the system won't hand over the pasteboard,
-                    // so ask a widget extension to read it on our behalf. The system launches
-                    // the widget's process on demand, and no notification is involved.
+                    // so have an extension read it on our behalf. No notification is involved.
                     if applicationState != .active
                     {
-                        self.presentWidgetTrigger()
+                        self.captureUsingExtension()
                         return
                     }
 
@@ -244,6 +255,17 @@ private extension PasteboardMonitor
               UIApplication.shared.applicationState.rawValue)
     }
     #endif
+
+    /// Has the capture extension save the copy, and falls back to the widget if that doesn't work.
+    func captureUsingExtension()
+    {
+        CaptureExtensionClient.capture(with: ApplicationMonitor.shared.locationManager.location) { (error) in
+            guard let error else { return Diagnostics.shared.log("The capture extension handled the pasteboard.") }
+
+            Diagnostics.shared.log("The capture extension failed, asking the widget: \(error)")
+            self.presentWidgetTrigger()
+        }
+    }
 
     /// Asks the system to start the widget extension, which reads the pasteboard and
     /// saves it. The system launches the widget's process on demand, so this works
@@ -288,16 +310,18 @@ private extension PasteboardMonitor
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.widgetCheckDelay) {
             guard self.isTriggerRunning, let startDate = self.triggerStartDate else { return }
 
-            // The widget marks the change count it saved, so prefer that signal; fall
-            // back to "any clipping saved since we started" for copies with no count.
-            let savedChangeCount = UserDefaults.shared.lastSavedChangeCount
-            let savedByChangeCount = self.triggerChangeCount != 0 && savedChangeCount == self.triggerChangeCount
+            // The widget reads whatever is current and marks its change count, so go by that. "Any
+            // clipping saved since we started" can be an older copy, so it only stands in for a
+            // copy with no count.
+            let changeCount = UIPasteboard.general.changeCount
+            self.triggerChangeCount = changeCount
+            let isHandled = changeCount != 0 && !UserDefaults.shared.needsCapture(changeCount: changeCount)
 
             DatabaseManager.shared.hasItemSaved(after: startDate) { (wasSaved) in
                 DispatchQueue.main.async {
                     guard self.isTriggerRunning else { return }
 
-                    guard !(wasSaved || savedByChangeCount) else {
+                    guard !(isHandled || (changeCount == 0 && wasSaved)) else {
                         Diagnostics.shared.log("The widget saved the pasteboard.")
                         self.isTriggerRunning = false
                         return
@@ -316,31 +340,6 @@ private extension PasteboardMonitor
             }
         }
     }
-
-    /// Only used when the store couldn't be opened, which means the copy can't be saved
-    /// until the app is running again.
-    func presentChangeNotification()
-    {
-        let content = UNMutableNotificationContent()
-        content.categoryIdentifier = UNNotificationCategory.clipboardReaderIdentifier
-        content.title = NSLocalizedString("Clipboard Changed", comment: "")
-        content.body = NSLocalizedString("Couldn't save to Clipboard.", comment: "")
-
-        if let location = ApplicationMonitor.shared.locationManager.location
-        {
-            content.userInfo = [
-                UNNotification.latitudeUserInfoKey: location.coordinate.latitude,
-                UNNotification.longitudeUserInfoKey: location.coordinate.longitude
-            ]
-        }
-
-        let request = UNNotificationRequest(identifier: "ClipboardChanged", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request) { (error) in
-            if let error = error {
-                print(error)
-            }
-        }
-    }
 }
 
 private extension PasteboardMonitor
@@ -348,7 +347,5 @@ private extension PasteboardMonitor
     func didChangePasteboard()
     {
         DatabaseManager.shared.refresh()
-
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["ClipboardChanged"])
     }
 }

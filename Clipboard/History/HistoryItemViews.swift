@@ -220,6 +220,7 @@ struct FilterBar: View
             }
             .padding(.vertical, 6)
         }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
         .scrollIndicators(.hidden)
     }
 }

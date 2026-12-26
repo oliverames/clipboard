@@ -46,6 +46,9 @@ public extension UserDefaults
     /// across the app and its extensions so a change count is only saved once.
     /// A value of 0 means nothing has been saved yet.
     @NSManaged var lastSavedChangeCount: Int
+
+    /// When `lastSavedChangeCount` was recorded. Change counts start over when the device restarts.
+    @NSManaged var lastSavedChangeCountDate: Date?
 }
 
 public extension UserDefaults

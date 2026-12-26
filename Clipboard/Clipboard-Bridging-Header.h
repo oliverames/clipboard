@@ -3,4 +3,5 @@
 //  Clipboard
 //
 
+#import "Pasteboard/CaptureExtensionClient.h"
 #import "Pasteboard/PasteboardDaemonReader.h"
