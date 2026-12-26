@@ -2,12 +2,11 @@
 //  ClipboardCapture.swift
 //  ClipboardCapture
 //
-//  Reads the pasteboard while the app is in the background.
+//  Tries to save a copy the app heard in the background but couldn't read.
 //
-//  iOS withholds the general pasteboard from a backgrounded app but not from an app extension.
-//  The app starts this one itself for each copy it hears, so unlike a widget reload it isn't
-//  rationed by the system, and no notification is involved. Its activation rule never matches,
-//  so it doesn't show up in the share sheet.
+//  The app starts this extension itself for each copy, with no notification. On an iPhone running iOS 27.4
+//  the read is refused, though the simulator allows it, so CaptureWindow is what works there. Its activation
+//  rule never matches, so it doesn't show up in the share sheet.
 //
 
 import Foundation

@@ -2,8 +2,8 @@
 //  PasteboardCapturer.swift
 //  ClipboardKit
 //
-//  Saves the current copy from an extension's process, which is the only kind iOS lets
-//  read the general pasteboard while the app is in the background.
+//  Saves the current copy from an extension's process. On an iPhone, iOS refuses that read while
+//  another app is in front, and the refusal is recorded so the caller can tell.
 //
 
 import UIKit

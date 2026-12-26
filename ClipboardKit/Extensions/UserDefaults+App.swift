@@ -36,8 +36,7 @@ public extension UserDefaults
     /// Sorts clippings into `SmartCategory` groups with the on-device model.
     @NSManaged var usesSmartCategories: Bool
     
-    /// Reads the general pasteboard from the private pasteboard daemon so
-    /// background changes can be saved without tapping a notification.
+    /// Reads the general pasteboard from the private pasteboard daemon, which keeps the original types.
     @NSManaged var usesPasteboardDaemonReader: Bool
 
     /// Keeps a small Picture in Picture window up, so iOS lets the app read copies made in other apps.

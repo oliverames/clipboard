@@ -1,9 +1,16 @@
 # Worklog
 
-## 2026-12-26 - background capture without the widget, columns and categories
+## 2026-12-26 - background capture, columns and categories
 
-- Background copies are now read by `ClipboardCapture`, an extension the app starts itself. Details and
-  measurements are in `docs/ios-pasteboard-background-access.md`. Still to do: the same checks on a physical iPhone.
+- On a phone, iOS refuses the capture extension and the widget while another app is in front, so neither saves
+  background copies. An earlier entry said the extension worked; that was only true in the simulator.
+- With a Picture in Picture window up, iOS showed the app two copies made in the background. `CaptureWindow` adds
+  that as a setting, off by default. Still to test on a phone: real saves, bursts, the window tucked away, the lock
+  screen, long runs and battery. Results are in `docs/ios-pasteboard-background-access.md`.
+- The widget's Save button now opens the app, because iOS refused the widget's own read.
+- A copy made while Clipboard is on screen but covered, as by the screenshot editor, is saved when it's active
+  again. Not yet tested on a phone.
+- Images without readable words are no longer given a category.
 - With room for it, as on an open iPhone Duo, the app shows a sidebar, the history and one clipping. Folding the
   device keeps the open clipping, collection and filters.
 - Clippings are sorted into smart categories on the device, only while the app is on screen.

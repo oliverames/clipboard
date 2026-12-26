@@ -66,7 +66,7 @@ extension PasteboardMonitor
 
 extension PasteboardMonitor
 {
-    /// Reads the pasteboard from the daemon, which works while the app is in the background.
+    /// Reads the pasteboard from the daemon. iOS allows it while the app is active or has its capture window up.
     func savePasteboardUsingDaemonReader()
     {
         let reader = PasteboardDaemonReader()
@@ -323,12 +323,10 @@ private extension PasteboardMonitor
         }
     }
 
-    /// Asks the system to start the widget extension, which reads the pasteboard and
-    /// saves it. The system launches the widget's process on demand, so this works
-    /// without a notification and without any interaction.
+    /// Asks the system to start the widget extension, which tries to read the pasteboard and save it.
     ///
-    /// The system throttles how often it will start a widget, so the request is made
-    /// again until the store shows the copy was saved.
+    /// On an iPhone running iOS 27.4 that read is refused too. The system throttles how often it will start
+    /// a widget, so the request is made again until the store shows the copy was saved.
     func presentWidgetTrigger()
     {
         let changeCount = UIPasteboard.general.changeCount

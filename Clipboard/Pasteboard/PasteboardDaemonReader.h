@@ -3,9 +3,8 @@
 //  Clipboard
 //
 //  Reads the general pasteboard directly from the private pasteboard daemon
-//  (Pasteboard.framework) instead of going through UIPasteboard. This keeps
-//  working while the app is in the background, where UIPasteboard refuses to
-//  return pasteboard contents.
+//  (Pasteboard.framework) instead of going through UIPasteboard, which keeps
+//  the original type identifiers.
 //
 
 #import <Foundation/Foundation.h>
@@ -22,11 +21,8 @@ typedef void (^PasteboardDaemonReaderCompletion)(NSArray<NSDictionary<NSString *
 
 /// Reads the general pasteboard. The completion handler is always called on the main queue.
 ///
-/// This only works while the app is in the foreground. The pasteboard server withholds the
-/// general pasteboard from apps in the background unless they carry Apple's private
-/// `com.apple.Pasteboard.background-access` entitlement, which can't be issued to a
-/// third-party app. Background copies are read by the `ClipboardCapture`
-/// extension instead; see `CaptureExtensionClient`.
+/// This only works while iOS shows the app the pasteboard: when it's active, or in the background
+/// with `CaptureWindow` up.
 - (void)readGeneralPasteboardWithCompletionHandler:(PasteboardDaemonReaderCompletion)completionHandler;
 
 @end
