@@ -8,13 +8,12 @@
 
 import UIKit
 import SwiftUI
-import CoreLocation
 
 import ClipboardKit
 
 class ClippingDetailViewController: UIViewController
 {
-    private let pasteboardItem: PasteboardItem
+    let pasteboardItem: PasteboardItem
 
     init(pasteboardItem: PasteboardItem)
     {
@@ -203,9 +202,6 @@ struct ClippingDetailView: View
     @ScaledMetric(relativeTo: .title2)
     private var tileSize = 52.0
 
-    @State
-    private var placeName: String?
-
     /// SwiftUI lays out all of a Text at once, so very long clippings show their start and say so.
     private static let displayLimit = 20_000
 
@@ -224,9 +220,6 @@ struct ClippingDetailView: View
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .task {
-            await self.lookUpPlace()
-        }
     }
 
     // MARK: Header
@@ -369,6 +362,11 @@ struct ClippingDetailView: View
         var details = [(title: String, value: String)]()
         details.append((NSLocalizedString("Kind", comment: ""), kind.title))
 
+        if let category = self.item.category
+        {
+            details.append((NSLocalizedString("Category", comment: ""), category.title))
+        }
+
         if representation?.type != .image, let text = self.item.contentText
         {
             let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
@@ -400,27 +398,12 @@ struct ClippingDetailView: View
             details.append((NSLocalizedString("Lists", comment: ""), names.formatted(.list(type: .and))))
         }
 
-        if self.item.location != nil
-        {
-            details.append((NSLocalizedString("Location", comment: ""), self.placeName ?? NSLocalizedString("Tagged", comment: "")))
-        }
-
         return details
-    }
-
-    private func lookUpPlace() async
-    {
-        guard self.item.location != nil else { return }
-
-        // A saved name shows at once; otherwise Apple Maps is asked once for this clipping and the answer is kept.
-        self.placeName = PlaceNames.cachedName(for: self.item)
-        guard self.placeName == nil else { return }
-
-        self.placeName = await PlaceNames.name(for: self.item)
     }
 }
 
-/// A label and value. They sit side by side until text gets large, then the value moves under its label.
+/// A label and value. They sit side by side while the value fits on one line there, and otherwise the value
+/// moves under its label, so a number or date never breaks across lines. Large text always stacks them.
 private struct MetadataRow: View
 {
     var title: String
@@ -430,25 +413,46 @@ private struct MetadataRow: View
     private var dynamicTypeSize
 
     var body: some View {
-        let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-
-        layout {
-            Text(self.title)
-                .foregroundStyle(.secondary)
-
-            if !self.dynamicTypeSize.isAccessibilitySize
+        Group {
+            if self.dynamicTypeSize.isAccessibilitySize
             {
-                Spacer(minLength: 8)
+                self.stacked
             }
+            else
+            {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        self.label
+                        Spacer(minLength: 8)
+                        self.content
+                    }
+                    .lineLimit(1)
 
-            Text(self.value)
-                .layoutPriority(1)
-                .multilineTextAlignment(self.dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-                .textSelection(.enabled)
+                    self.stacked
+                }
+            }
         }
         .font(.subheadline)
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .accessibilityElement(children: .combine)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            self.label
+            self.content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var label: some View {
+        Text(self.title)
+            .foregroundStyle(.secondary)
+    }
+
+    private var content: some View {
+        Text(self.value)
+            .textSelection(.enabled)
     }
 }

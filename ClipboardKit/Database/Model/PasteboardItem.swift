@@ -8,7 +8,6 @@
 
 import CoreData
 import MobileCoreServices
-import CoreLocation
 
 private extension PasteboardItemRepresentation.RepresentationType
 {
@@ -33,23 +32,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
     @NSManaged public var isPinned: Bool
     @NSManaged public var trashedDate: Date?
 
-    /// The town this clipping was copied in, looked up once from its location and deleted with the clipping.
-    @NSManaged public var placeName: String?
-
-    public var location: CLLocation? {
-        get {
-            guard let latitude, let longitude else { return nil }
-            
-            let coordinate = CLLocation(latitude: latitude.doubleValue, longitude: longitude.doubleValue)
-            return coordinate
-        }
-        set {
-            self.latitude = newValue?.coordinate.latitude as? NSNumber
-            self.longitude = newValue?.coordinate.longitude as? NSNumber
-        }
-    }
-    @NSManaged private var latitude: NSNumber?
-    @NSManaged private var longitude: NSNumber?
+    /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
+    @NSManaged public var categoryName: String?
     
     /* Relationships */
     @nonobjc public var representations: [PasteboardItemRepresentation] {
@@ -71,6 +55,12 @@ public class PasteboardItem: NSManagedObject, Identifiable
     
     public init?(representations: [PasteboardItemRepresentation], context: NSManagedObjectContext)
     {
+        // iOS makes a URL out of any text with a colon after its first word, so "Note: call Sam" also arrives as "Note:%20call%20Sam".
+        let text = representations.first { $0.type == .text }?.stringValue
+        let mistakenURLs = representations.filter { $0.type == .url && Self.isMistakenURL($0.urlValue, madeFrom: text) }
+        mistakenURLs.forEach(context.delete)
+
+        let representations = representations.filter { !mistakenURLs.contains($0) }
         guard !representations.isEmpty else { return nil }
         
         super.init(entity: PasteboardItem.entity(), insertInto: context)
@@ -87,6 +77,15 @@ public class PasteboardItem: NSManagedObject, Identifiable
         }
     }
     
+    /// Whether a URL is only copied text with its spaces encoded. A real address has no spaces to encode.
+    static func isMistakenURL(_ url: URL?, madeFrom text: String?) -> Bool
+    {
+        guard let url, let text = text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              text.contains(where: \.isWhitespace) else { return false }
+
+        return url.absoluteString.removingPercentEncoding == text
+    }
+
     override public func awakeFromInsert()
     {
         super.awakeFromInsert()

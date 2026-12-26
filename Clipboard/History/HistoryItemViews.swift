@@ -19,7 +19,6 @@ struct HistoryItemContent
     var subtitle: String?
     var thumbnail: UIImage?
     var icon: UIImage?
-    var showsLocation: Bool
     var isLinkAddress: Bool
 }
 
@@ -62,6 +61,7 @@ struct HistoryRow: View
 struct HistoryCard: View
 {
     var content: HistoryItemContent
+    var isSelected = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -102,7 +102,7 @@ struct HistoryCard: View
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.4), lineWidth: 0.5)
+                .strokeBorder(self.isSelected ? Color.accentColor : Color(uiColor: .separator).opacity(0.4), lineWidth: self.isSelected ? 2.5 : 0.5)
         }
     }
 
@@ -173,11 +173,6 @@ private struct HistoryMetadata: View
                 Image(systemName: "star.fill").foregroundStyle(.yellow)
             }
 
-            if self.content.showsLocation
-            {
-                Image(systemName: "location.fill").foregroundStyle(.secondary)
-            }
-
             Text([self.content.subtitle ?? self.content.kind.title, self.content.item.ageText()].joined(separator: " · "))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -187,39 +182,73 @@ private struct HistoryMetadata: View
     }
 }
 
-/// The filter chips above the history: one per content type.
+/// The filter chips above the history: one per content type, then one per smart category in use.
 struct FilterBar: View
 {
     var selection: ContentFilter
+    var categories: [SmartCategory] = []
+    var selectedCategory: SmartCategory?
     var onSelect: (ContentFilter) -> Void
+    var onSelectCategory: (SmartCategory) -> Void = { _ in }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(ContentFilter.allCases, id: \.self) { filter in
-                    let isSelected = (filter == self.selection)
-
-                    Button {
-                        self.onSelect(filter)
-                    } label: {
-                        Label(filter.title, systemImage: filter.symbolName)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(ContentFilter.allCases, id: \.self) { filter in
+                        // A chosen category narrows the history too, so All isn't what's showing.
+                        let isSelected = (filter == self.selection) && !(filter == .all && self.selectedCategory != nil)
+                        FilterChip(title: filter.title, symbolName: filter.symbolName, tint: .accentColor, isSelected: isSelected) { self.onSelect(filter) }
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .tint(isSelected ? .accentColor : .secondary)
-                    .background {
-                        if isSelected
-                        {
-                            Capsule().fill(Color.accentColor.opacity(0.12))
+
+                    if !self.categories.isEmpty
+                    {
+                        Divider()
+                            .frame(height: 22)
+                            .padding(.horizontal, 2)
+
+                        ForEach(self.categories) { category in
+                            FilterChip(title: category.title, symbolName: category.symbolName, tint: category.color, isSelected: category == self.selectedCategory) { self.onSelectCategory(category) }
+                                .id(category)
                         }
                     }
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
+                .padding(.vertical, 6)
             }
-            .padding(.vertical, 6)
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            .onChange(of: self.selectedCategory, initial: true) { _, category in
+                // The sidebar can choose a category whose chip is out of sight.
+                guard let category else { return }
+                withAnimation { proxy.scrollTo(category, anchor: .center) }
+            }
         }
-        .scrollIndicators(.hidden)
+    }
+}
+
+private struct FilterChip: View
+{
+    var title: String
+    var symbolName: String
+    var tint: Color
+    var isSelected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: self.action) {
+            Label(self.title, systemImage: self.symbolName)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(self.isSelected ? self.tint : .secondary)
+        .background {
+            if self.isSelected
+            {
+                Capsule().fill(self.tint.opacity(0.12))
+            }
+        }
+        .accessibilityAddTraits(self.isSelected ? .isSelected : [])
     }
 }

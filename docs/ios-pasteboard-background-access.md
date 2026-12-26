@@ -21,8 +21,8 @@ follow the logic.
 ## The rule
 
 > **The general pasteboard is readable in the background by a process carrying
-> `com.apple.Pasteboard.background-access`, by an Apple-signed process, or by a
-> process the system launches itself as an app extension — and by nothing else.**
+> `com.apple.Pasteboard.background-access`, by an Apple-signed process, or by an app
+> extension, whoever starts it, and by nothing else.**
 
 The daemon grants background access on `background-access` **or** the extension bit
 (`isExtension`), not on a single entitlement. The entitlement is the first-party
@@ -244,14 +244,34 @@ our bundle identifier made no difference: the same code 10 error.
 
 ## What does work
 
-The rule above leaves one opening: a process the *system* launches may read the
-general pasteboard in the background. Two kinds of app extension qualify, and the
-difference matters.
+The rule above leaves one opening: an app extension may read the general pasteboard
+in the background. What differs between extensions is who starts them, and when.
+
+### The capture extension
+
+`ClipboardCapture` is what the app uses. It is a legacy `NSExtension` on Apple's
+`com.apple.services` extension point, with an activation rule that never matches, so it
+isn't offered in the share sheet. The app starts it for each copy it hears, through the
+private host methods on `NSExtension` (`extensionWithIdentifier:error:` and
+`beginExtensionRequestWithInputItems:completion:`). See `CaptureExtensionClient`.
+
+- It runs at once, isn't rationed by the system, and involves no notification.
+- It is covered by the app's own Paste from Other Apps permission, which must be Allow.
+  With Ask, a background read is refused.
+- `extensionWithIdentifier:error:` returns a private subclass, so check for the host
+  methods on that object. The `NSExtension` class itself doesn't respond to them.
+- The public route, ExtensionFoundation's `AppExtensionProcess`, also starts an
+  extension, but `tccd` doesn't attribute one on an app-defined extension point to the
+  app, so it never gets the app's paste permission.
+
+In the iOS 27 simulator, on December 26, 2026, with the app in the background, copies
+0.4 seconds apart were all saved, as were single copies after 3, 6 and 11 minutes and a
+5.6 MB image. It hasn't been measured on a physical iPhone yet.
 
 ### The widget extension
 
-`ClipboardReader` is a WidgetKit extension. When the app notices the pasteboard
-changed, it calls `WidgetCenter.shared.reloadTimelines(ofKind:)`, and the system
+`ClipboardReader` is a WidgetKit extension, and the backup for when the capture
+extension fails. The app calls `WidgetCenter.shared.reloadTimelines(ofKind:)`, and the system
 starts the widget's process to produce a timeline. That process is an app extension,
 so the pasteboard daemon serves it the general pasteboard.
 
@@ -293,15 +313,15 @@ two drawbacks:
 - **A notification still has to be delivered**, even if it's passive and removed
   again a moment later.
 
-The widget has neither problem, which is why it is the mechanism the app uses now.
+Neither the capture extension nor the widget has these problems.
 The notification path is kept in the git history.
 
 ### What the app does
 
 The app never reads the pasteboard in the background itself. It only has to notice
 that the pasteboard changed, which it can do with the private
-`+[PBServerConnection beginListeningToPasteboardChangeNotifications]`, and then ask
-the widget to do the reading.
+`+[PBServerConnection beginListeningToPasteboardChangeNotifications]`, and then start
+the capture extension to do the reading.
 
 While the app is in the foreground it reads the pasteboard itself, through
 `PBServerConnection`, which returns the original type identifiers rather than the
@@ -320,14 +340,15 @@ save. It is on by default in development builds and off in a shipped release.
 
 ## Known limits
 
-- **The system throttles how often it starts a widget.** Asking for a timeline is a
+- **The system throttles how often it starts a widget**, which is why it is only the
+  backup. Asking for a timeline is a
   request, not a command: WidgetKit may serve it immediately, coalesce it, or drop
   it. In testing, a copy made in the background was sometimes captured within a
   minute and sometimes not at all, even with the app asking nine times over three
   minutes. Adding the widget to a home screen makes WidgetKit far more willing to
   run it, because the system then has something to render.
-- **The pasteboard only holds one item.** If a second copy arrives before the widget
-  reads the first, the first is gone for good. The widget always reads whatever is
+- **The pasteboard only holds one item.** If a second copy arrives before the first
+  is read, the first is gone for good. The extension always reads whatever is
   current, so the newest copy is the one that survives.
 - **Opening the app is the fast path.** While the app is in the foreground it reads
   the pasteboard itself, so bringing it forward captures the current clipboard
@@ -344,7 +365,7 @@ silent, from Apple engineers on the developer forums (flagged as such).
 
 | Close case | What happens today | What can bring capture back without opening the app |
 |-----------|--------------------|-----------------------------------------------------|
-| **Suspended / backgrounded** (normal) | The process stays alive under the location session; the change listener fires and the widget trigger runs. | Already works. This is the common case. |
+| **Suspended / backgrounded** (normal) | The process stays alive under the location session; the change listener fires and the capture extension runs. | Already works. This is the common case. |
 | **System-terminated** (memory pressure, Low Power Mode) | The process is killed. | Significant-location-change, which the app uses, **relaunches the app into the background** when a new event arrives (Apple, documented; region and visit monitoring do the same but aren't used). The app re-registers the listener on launch and capture resumes, with latency. |
 | **User force-quit** (swipe up in the App Switcher) | The process is killed and not relaunched. **Capture stops until Oliver opens the app again.** | Nothing the app ships. **Accepted** (Oliver, 2026-10-25). The current docs name no relaunch mechanism; region monitoring is the only candidate, on the strength of a single Apple-engineer forum post, and it was considered and dropped (see below). |
 | **Reboot, before first unlock** | Nothing runs. | Nothing. Apple: "the system does not launch an app in the background before the user first unlocks the device." |
@@ -411,9 +432,8 @@ force-quit wall; recorded here with the evidence so they are not re-investigated
   `[LSBundleRecord isKindOfClass:LSApplicationExtensionRecord]` — no narrowing by
   extension-point identifier, by being currently hosted, or by host foreground state.
   For the general pasteboard the daemon even skips the `linkedOnVersion >= 14.5` check
-  it applies to other named pasteboards. So *any* system-launched app extension
-  clears the background-withholding rule; the differentiator between extension points
-  is only who launches each, and when.
+  it applies to other named pasteboards. So *any* app extension clears the
+  background-withholding rule, including one the app starts itself.
 - **Private WidgetKit/ChronoKit SPI to force an unthrottled reload.** None exposed.
   Refresh goes through `CHSWidgetRefreshStrategyFactory rateLimitedWithPolicyIdentifier:`
   and is budgeted by `DuetBudgetServicing` ("Throttling additional refresh request…").
@@ -424,7 +444,7 @@ force-quit wall; recorded here with the evidence so they are not re-investigated
 - **Other extension points.** WidgetKit, ChronoServices, ChronoCore and ChronoKit
   contain **zero** references to "pasteboard". Only the widget and the notification
   service extension are launched by the system without user interaction, and neither
-  is launched by a pasteboard change. App Intents, Live Activity, a full-access
+  is launched by a pasteboard change. The app has to be alive to start its own. App Intents, Live Activity, a full-access
   keyboard and the share extension are all user- or automation-invoked, so none is a
   background, copy-triggered reader.
 

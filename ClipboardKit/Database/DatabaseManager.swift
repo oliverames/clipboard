@@ -7,7 +7,6 @@
 //
 
 import CoreData
-import CoreLocation
 
 import Roxas
 
@@ -203,20 +202,27 @@ public class DatabaseManager
                 catch { print("Failed to delete persistent distory.", error) }
             }
             
+            self.eraseLocations(in: context)
+
             do
             {
+                // List what exists before deciding what to keep. The widget saves right after it loads the
+                // store, and a clipping saved while this runs must not count as one to delete.
+                let existingFetchRequest = PasteboardItem.fetchRequest() as! NSFetchRequest<NSManagedObjectID>
+                existingFetchRequest.resultType = .managedObjectIDResultType
+                let existingObjectIDs = try context.fetch(existingFetchRequest)
+
                 let historyFetchRequest = PasteboardItem.historyFetchRequest() as! NSFetchRequest<NSManagedObjectID>
                 historyFetchRequest.resultType = .managedObjectIDResultType
 
                 let protectedFetchRequest = PasteboardItem.protectedFetchRequest() as! NSFetchRequest<NSManagedObjectID>
                 protectedFetchRequest.resultType = .managedObjectIDResultType
 
-                let objectIDs = try context.fetch(historyFetchRequest) + context.fetch(protectedFetchRequest)
+                let keptObjectIDs = try Set(context.fetch(historyFetchRequest) + context.fetch(protectedFetchRequest))
+                let expiredObjectIDs = existingObjectIDs.filter { !keptObjectIDs.contains($0) }
+                guard !expiredObjectIDs.isEmpty else { return }
 
-                let deletionFetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<NSFetchRequestResult>
-                deletionFetchRequest.predicate = NSPredicate(format: "NOT (SELF IN %@)", objectIDs)
-                
-                let batchDeleteRequest = NSBatchDeleteRequest(fetchRequest: deletionFetchRequest)
+                let batchDeleteRequest = NSBatchDeleteRequest(objectIDs: expiredObjectIDs)
                 batchDeleteRequest.resultType = .resultTypeObjectIDs
                 
                 guard
@@ -236,11 +242,22 @@ public class DatabaseManager
             }
         }
     }
+
+    /// Builds before December 2026 saved where each clipping was copied. Nothing reads that now, so it's cleared.
+    private func eraseLocations(in context: NSManagedObjectContext)
+    {
+        let request = NSBatchUpdateRequest(entity: PasteboardItem.entity())
+        request.predicate = NSPredicate(format: "latitude != nil OR longitude != nil OR placeName != nil")
+        request.propertiesToUpdate = ["latitude", "longitude", "placeName"].reduce(into: [:]) { $0[$1] = NSExpression(forConstantValue: nil) }
+
+        do { try context.execute(request) }
+        catch { print("Failed to erase saved locations.", error) }
+    }
 }
 
 public extension DatabaseManager
 {
-    func savePasteboard(location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         do
         {
@@ -254,7 +271,7 @@ public extension DatabaseManager
             guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
             let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-            self.savePasteboard(in: context, location: location, representationProvider: { (completionHandler) in
+            self.savePasteboard(in: context, representationProvider: { (completionHandler) in
                 PasteboardItemRepresentation.representations(for: itemProvider, in: context, completionHandler: completionHandler)
             }, completionHandler: completionHandler)
         }
@@ -267,7 +284,7 @@ public extension DatabaseManager
     /// Saves a snapshot read directly from the pasteboard daemon.
     ///
     /// `snapshot` contains one dictionary per pasteboard item, mapping UTI to data.
-    func savePasteboard(snapshot: [[String: Data]], location: CLLocation?, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(snapshot: [[String: Data]], completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         // Ignore copies that we made from the app.
         guard !snapshot.contains(where: { $0.keys.contains(UTI.clipping) }) else {
@@ -283,7 +300,7 @@ public extension DatabaseManager
         print("Did read pasteboard from daemon!")
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-        self.savePasteboard(in: context, location: location, representationProvider: { (completionHandler) in
+        self.savePasteboard(in: context, representationProvider: { (completionHandler) in
             PasteboardItemRepresentation.representations(for: itemSnapshot, in: context, completionHandler: completionHandler)
         }, completionHandler: completionHandler)
     }
@@ -291,13 +308,12 @@ public extension DatabaseManager
 
 private extension DatabaseManager
 {
-    func savePasteboard(in context: NSManagedObjectContext, location: CLLocation?, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(in context: NSManagedObjectContext, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         representationProvider { (representations) in
             do
             {
                 guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
-                pasteboardItem.location = location
                 
                 let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
                 fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))

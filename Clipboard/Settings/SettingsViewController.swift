@@ -9,12 +9,13 @@
 import UIKit
 import SwiftUI
 import CoreLocation
+import WidgetKit
 
 import ClipboardKit
 
 extension Notification.Name
 {
-    /// Posted when a setting that changes how the history draws, such as location icons, changes.
+    /// Posted when a setting that changes how the history draws changes.
     static let settingsDidChange = Notification.Name("SettingsDidChangeNotification")
 }
 
@@ -46,10 +47,13 @@ struct SettingsView: View
     private var dismiss
 
     @State private var historyLimit = UserDefaults.shared.historyLimit
-    @State private var showLocationIcon = UserDefaults.shared.showLocationIcon
     @State private var generateLinkPreviews = UserDefaults.shared.generateLinkPreviews
+    @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
+
+    /// Whether the Clipboard widget is on the Home Screen. Nil until the system answers.
+    @State private var hasWidget: Bool?
     @AppStorage(CrashReporting.preferenceKey) private var shareCrashReports = true
 
     var body: some View {
@@ -74,21 +78,34 @@ struct SettingsView: View
                         Text(self.locationStatusText)
                             .foregroundStyle(self.locationStatus == .authorizedAlways ? .green : .orange)
                     } label: {
-                        Label("Background Capture", systemImage: "location.fill")
+                        Label("Location Access", systemImage: "location.fill")
                     }
 
-                    if self.locationStatus != .authorizedAlways
-                    {
-                        Button("Open Settings", systemImage: "gear", action: self.openSystemSettings)
+                    LabeledContent {
+                        if let hasWidget = self.hasWidget
+                        {
+                            Text(hasWidget ? "Added" : "Optional")
+                                .foregroundStyle(hasWidget ? .green : .secondary)
+                        }
+                    } label: {
+                        Label("Clipboard Widget", systemImage: "square.grid.2x2.fill")
                     }
 
-                    Toggle(isOn: self.$showLocationIcon) {
-                        Label("Show Location Icons", systemImage: "mappin.and.ellipse")
-                    }
+                    // The app can't read the paste setting, so this is always here to check it.
+                    Button("Location and Paste Settings", systemImage: "gear", action: self.openSystemSettings)
+
                 } header: {
-                    Text("Capture")
+                    Text("Background Capture")
                 } footer: {
-                    Text("Always location access keeps Clipboard watching the clipboard in the background, and tags each clipping with where you copied it. To show a town name, Clipboard sends a tagged clipping's coordinates to Apple Maps once, then keeps the name on this iPhone.")
+                    Text("Saving copies in the background needs Always location access, and Paste from Other Apps set to Allow. Location access only keeps Clipboard running, and your location is never saved. The widget is a backup for when Clipboard isn't running.")
+                }
+
+                Section {
+                    Toggle(isOn: self.$usesSmartCategories) {
+                        Label("Smart Categories", systemImage: "sparkles")
+                    }
+                } footer: {
+                    Text(["Sorts clippings by what they're about, such as orders, places or contacts. This happens on your device, and nothing you copy is sent anywhere.", self.usesSmartCategories ? SmartCategorizer.unavailableReason : nil].compactMap { $0 }.joined(separator: " "))
                 }
 
                 Section {
@@ -149,19 +166,28 @@ struct SettingsView: View
             UserDefaults.shared.historyLimit = value
             Haptics.selection()
         }
-        .onChange(of: self.showLocationIcon) { _, value in
-            UserDefaults.shared.showLocationIcon = value
-            NotificationCenter.default.post(name: .settingsDidChange, object: nil)
-        }
         .onChange(of: self.generateLinkPreviews) { _, value in
             UserDefaults.shared.generateLinkPreviews = value
+        }
+        .onChange(of: self.usesSmartCategories) { _, value in
+            UserDefaults.shared.usesSmartCategories = value
+            SmartCategorizer.shared.run()
+            NotificationCenter.default.post(name: .settingsDidChange, object: nil)
         }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             self.locationStatus = CLLocationManager().authorizationStatus
+            Task { await self.updateWidgetStatus() }
         }
+        .task { await self.updateWidgetStatus() }
+    }
+
+    private func updateWidgetStatus() async
+    {
+        guard let configurations = try? await WidgetCenter.shared.currentConfigurations() else { return }
+        self.hasWidget = !configurations.isEmpty
     }
 
     private var locationStatusText: String {

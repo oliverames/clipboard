@@ -29,10 +29,12 @@ public extension UserDefaults
     
     @NSManaged var historyLimit: HistoryLimit
     @NSManaged var maximumClippingSize: Int
-    @NSManaged var showLocationIcon: Bool
     @NSManaged var generateLinkPreviews: Bool
     @NSManaged var allowsShortcutsHistory: Bool
     @NSManaged var hasCompletedOnboarding: Bool
+
+    /// Sorts clippings into `SmartCategory` groups with the on-device model.
+    @NSManaged var usesSmartCategories: Bool
     
     /// Reads the general pasteboard from the private pasteboard daemon so
     /// background changes can be saved without tapping a notification.
@@ -46,6 +48,9 @@ public extension UserDefaults
     /// across the app and its extensions so a change count is only saved once.
     /// A value of 0 means nothing has been saved yet.
     @NSManaged var lastSavedChangeCount: Int
+
+    /// When `lastSavedChangeCount` was recorded. Change counts start over when the device restarts.
+    @NSManaged var lastSavedChangeCountDate: Date?
 }
 
 public extension UserDefaults
@@ -63,8 +68,8 @@ public extension UserDefaults
         self.register(defaults: [
             #keyPath(UserDefaults.historyLimit): HistoryLimit._25.rawValue,
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
-            #keyPath(UserDefaults.showLocationIcon): true,
             #keyPath(UserDefaults.generateLinkPreviews): true,
+            #keyPath(UserDefaults.usesSmartCategories): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,
             #keyPath(UserDefaults.captureDiagnosticsEnabled): captureDiagnosticsDefault
         ])

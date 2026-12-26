@@ -4,6 +4,7 @@
 //
 
 import AppIntents
+import UIKit
 
 import ClipboardKit
 
@@ -48,7 +49,9 @@ struct SaveClipboardIntent: AppIntent
         do
         {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                DatabaseManager.shared.savePasteboard(location: ApplicationMonitor.shared.locationManager.location) { continuation.resume(with: $0) }
+                UIPasteboard.general.requestReadAccess {
+                    DatabaseManager.shared.savePasteboard { continuation.resume(with: $0) }
+                }
             }
         }
         catch PasteboardError.duplicateItem

@@ -55,7 +55,7 @@ extension UIView
     /// The space the system reserves along each physical side of this view, plus a small gap.
     ///
     /// Controls stay with the hardware, so the side column can sit on either edge (a left-hand Split View app puts it
-    /// on the left), and `UIEdgeInsets` is physical to match. A region that spans the full width isn't a side column.
+    /// on the left), and `UIEdgeInsets` is physical to match.
     func reservedRegionInsets(spacing: CGFloat = 8) -> (left: CGFloat, right: CGFloat)
     {
         var left: CGFloat = 0
@@ -63,6 +63,10 @@ extension UIView
 
         for region in self.reservedRegions(kind: .occlusion, options: []) where region.isActive
         {
+            // Only a tall region is a side column. The inner display's status bar sits in a corner when it's upright,
+            // where the bars already make room for it, and its width would squeeze everything below it.
+            guard region.frame.height > region.frame.width else { continue }
+
             let touchesLeft = region.frame.minX <= self.bounds.minX + 1
             let touchesRight = region.frame.maxX >= self.bounds.maxX - 1
 

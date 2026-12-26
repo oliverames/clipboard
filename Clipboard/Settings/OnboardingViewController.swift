@@ -56,12 +56,12 @@ struct OnboardingView: View
                        opensSettings: true),
         OnboardingStep(id: 2, symbolName: "location.fill", tint: .green,
                        title: "Keep watching in the background",
-                       detail: "In Settings, go to Clipboard, then Location, and choose Always. This keeps Clipboard watching while it's closed.",
+                       detail: "In Settings, go to Clipboard, then Location, and choose Always. This keeps Clipboard watching while you use other apps. If you swipe it away in the app switcher, open it again to resume.",
                        opensSettings: true),
         OnboardingStep(id: 3, symbolName: "square.grid.2x2.fill", tint: .orange,
                        title: "Add the Clipboard widget",
-                       detail: "iOS only lets a widget read the clipboard while the app is closed. Touch and hold your Home Screen, tap Edit, then Add Widget, and choose Clipboard.",
-                       opensSettings: false),
+                       detail: "A backup for when Clipboard isn't running: tap Save on the widget right after you copy. Touch and hold your Home Screen, tap Edit, then Add Widget, and choose Clipboard.",
+                       opensSettings: false, isOptional: true),
         OnboardingStep(id: 4, symbolName: "square.2.layers.3d.fill", tint: .indigo,
                        title: "Let Shortcuts read clippings",
                        detail: "In Clipboard's settings, turn on Allow Shortcuts Access. A locked iPhone never returns clipboard history.",
@@ -72,14 +72,9 @@ struct OnboardingView: View
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Image(systemName: "doc.on.clipboard.fill")
-                        .font(.system(size: self.heroSize * 0.42, weight: .semibold))
-                        .foregroundStyle(.white)
+                    Image(.welcomeIcon)
+                        .resizable()
                         .frame(width: self.heroSize, height: self.heroSize)
-                        .background(
-                            LinearGradient(colors: [Color(red: 0.99, green: 0.72, blue: 0.26), Color(red: 0.93, green: 0.42, blue: 0.13)], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: self.heroSize * 0.26, style: .continuous)
-                        )
                         .accessibilityHidden(true)
 
                     Text("Welcome to Clipboard")
