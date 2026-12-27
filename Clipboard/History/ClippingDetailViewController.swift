@@ -254,7 +254,7 @@ struct ClippingDetailView: View
                 .frame(width: self.tileSize, height: self.tileSize)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(kind.title)
+                Text(self.item.files.count > 1 ? self.item.filesTitle ?? kind.title : kind.title)
                     .font(.title2.bold())
 
                 Text(self.item.date.formatted(date: .complete, time: .shortened))
@@ -393,10 +393,14 @@ struct ClippingDetailView: View
         let rows = self.details
 
         VStack(alignment: .leading, spacing: 12) {
-            Text(self.measurements)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
+            // A document's card says how large it is.
+            if self.item.files.count != 1 || self.item.preferredRepresentation?.type != .document
+            {
+                Text(self.measurements)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
 
             if !rows.isEmpty
             {

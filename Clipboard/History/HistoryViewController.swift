@@ -314,6 +314,9 @@ class HistoryViewController: UIViewController
             }
         }
 
+        // The note and filters scroll with the clippings, so the message goes below them.
+        self.collectionView.layoutIfNeeded()
+        configuration.directionalLayoutMargins.top += self.collectionView.contentSize.height
         self.contentUnavailableConfiguration = configuration
     }
 }
@@ -900,6 +903,7 @@ private extension HistoryViewController
             guard note?.title != self.note?.title || note?.detail != self.note?.detail else { return }
             self.note = note
             self.refreshFilterBar()
+            self.setNeedsUpdateContentUnavailableConfiguration()
         }
     }
 
@@ -1744,7 +1748,10 @@ private extension HistoryViewController
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
         case "detail-document": showDetail { $0.preferredRepresentation?.type == .document }
         case "detail-images": showDetail { $0.files.count > 1 }
-        case "expired": self.select(collection: .expired)
+        case "expired":
+            items.suffix(3).forEach { $0.setValue(Date(), forKey: #keyPath(PasteboardItem.expiredDate)) }
+            try? self.fetchedResultsController.managedObjectContext.save()
+            self.select(collection: .expired)
         case "settings": self.showSettings(self.navigationItem.rightBarButtonItems![0])
         case "shortcut": self.showShortcutSetup()
         case "onboarding": self.presentOnboarding()

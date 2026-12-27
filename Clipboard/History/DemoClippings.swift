@@ -52,22 +52,20 @@ private extension DemoClippings
         var isFavorite = false
         var isPinned = false
         var isTrashed = false
-        var isExpired = false
         var listName: String?
 
-        init(object: NSItemProviderWriting, minutesAgo: Double, isFavorite: Bool = false, isPinned: Bool = false, isTrashed: Bool = false, isExpired: Bool = false, listName: String? = nil)
+        init(object: NSItemProviderWriting, minutesAgo: Double, isFavorite: Bool = false, isPinned: Bool = false, isTrashed: Bool = false, listName: String? = nil)
         {
-            self.init(objects: [object], minutesAgo: minutesAgo, isFavorite: isFavorite, isPinned: isPinned, isTrashed: isTrashed, isExpired: isExpired, listName: listName)
+            self.init(objects: [object], minutesAgo: minutesAgo, isFavorite: isFavorite, isPinned: isPinned, isTrashed: isTrashed, listName: listName)
         }
 
-        init(objects: [NSItemProviderWriting], minutesAgo: Double, isFavorite: Bool = false, isPinned: Bool = false, isTrashed: Bool = false, isExpired: Bool = false, listName: String? = nil)
+        init(objects: [NSItemProviderWriting], minutesAgo: Double, isFavorite: Bool = false, isPinned: Bool = false, isTrashed: Bool = false, listName: String? = nil)
         {
             self.objects = objects
             self.minutesAgo = minutesAgo
             self.isFavorite = isFavorite
             self.isPinned = isPinned
             self.isTrashed = isTrashed
-            self.isExpired = isExpired
             self.listName = listName
         }
     }
@@ -122,8 +120,7 @@ private extension DemoClippings
             Sample(object: "Hi Sam, thanks for sending this over. I'll read it tonight and get back to you tomorrow." as NSString, minutesAgo: 2_200),
             Sample(object: "Idea: let the widget show the last three clippings" as NSString, minutesAgo: 2_400),
             Sample(object: "802-555-0142" as NSString, minutesAgo: 2_600),
-            Sample(object: "Old draft text" as NSString, minutesAgo: 3_000, isTrashed: true),
-            Sample(object: "Paint color for the hallway: Pale Oak" as NSString, minutesAgo: 9_000, isExpired: true)
+            Sample(object: "Old draft text" as NSString, minutesAgo: 3_000, isTrashed: true)
         ]
 
         var lists = [String: ClippingList]()
@@ -146,7 +143,6 @@ private extension DemoClippings
                 item.isFavorite = sample.isFavorite
                 item.isPinned = sample.isPinned
                 item.trashedDate = sample.isTrashed ? Date() : nil
-                if sample.isExpired { item.setValue(Date(), forKey: #keyPath(PasteboardItem.expiredDate)) }
 
                 if let listName = sample.listName
                 {
