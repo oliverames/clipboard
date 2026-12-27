@@ -8,6 +8,7 @@ Also run `scripts/sign-shortcut.sh`, which needs a Mac signed in to iCloud. With
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (24) | 2026-12-27 | 3e6bf6b | The shortcut saves a copied link without opening it, and ships in the app with its trigger. A note tells people with an older shortcut that images need the new one. Links stored in iOS's own format keep their address. Crash reporting is off. |
 | 1.2 (23) | 2026-12-27 | 409ac7e | Stops the history sliding sideways on a closed iPhone Duo. A banner is the default way to save, and its notification goes within about 10 seconds and when the phone locks. Save by Itself is marked experimental. Crash reporting is off. |
 | 1.2 (22) | 2026-12-26 | 9f6814d | Fixes the crash while reading copied web pages. Previews of them no longer show page fonts, colors or pictures. Crash reporting is off. |
 | 1.2 (21) | 2026-12-26 | 99b5e9b | Fixes the crash while merging changes from the widget and extensions. Undo covers changes made in the app only. Crash reporting is off. |
@@ -23,6 +24,14 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 24 delivery
+
+Archived December 27 from clean main `3e6bf6b`, after the tests passed on that commit. The app and its four extensions report 1.2 (24), share the App Group, and pass strict signature checks. The exported app holds the signed shortcut. Apple's validation and upload succeeded (delivery `41f9cc65-ed87-4757-bf76-cccfa17aecf9`). IPA SHA-256: `3b8ba76ba7ac8a50011f39a899fc88ea616c4bb5ac06805a4ae3a68ba02eb9a1`.
+
+App Store Connect confirms the build is `VALID`, for internal testing only, and `IN_BETA_TESTING` for the group's two testers, with its testing notes saved. It shipped without a phone test, and the notes say so. The phone checks for the shortcut are in [#14](https://github.com/oliverames/clipboard/issues/14), and the rest are in [#20](https://github.com/oliverames/clipboard/issues/20).
+
+In the simulator, 29 kinds of copy were saved in the right form through the shortcut's own trigger, and a local web server saw no requests. After the last change to saving, 15 of them ran again: 19 runs without an error. The stress test for builds 22 and 23 wasn't repeated.
 
 ## Build 23 delivery
 
