@@ -69,6 +69,7 @@ private struct ChangeReversal
     init(of context: NSManagedObjectContext)
     {
         // Objects can be gone by the time these are used, so relationships are kept as object IDs.
+        // Only unordered ones are: the view context never inserts or deletes whole clippings, which have the other kinds.
         func oldValues(of object: NSManagedObject, keys: [String]) -> [String: Any]
         {
             object.committedValues(forKeys: keys).mapValues { ($0 as? Set<NSManagedObject>)?.map(\.objectID) ?? $0 }
