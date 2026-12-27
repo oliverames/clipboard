@@ -33,4 +33,22 @@ struct PendingCopiesTests
         _ = pending.settle(readAt: self.start + 1)
         #expect(pending.expire(copy) == false)
     }
+
+    @Test func openingTheAppReadsOnlyWhatTheShortcutDidNotSave()
+    {
+        let suiteName = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        #expect(!defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: false))
+
+        defaults.markShortcutRead(startedAt: self.start + 2, isRich: false)
+        #expect(defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: false))
+        #expect(!defaults.hasShortcutSavedCopy(heardAt: nil, offersRichFormats: false), "The app wasn't running for the copy")
+        #expect(!defaults.hasShortcutSavedCopy(heardAt: self.start + 1.8, offersRichFormats: false), "A newer copy")
+        #expect(!defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: true), "Only the address was saved")
+
+        defaults.markShortcutRead(startedAt: self.start + 3, isRich: true)
+        #expect(defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: true))
+    }
 }

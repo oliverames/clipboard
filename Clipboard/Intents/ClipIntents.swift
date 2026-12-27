@@ -250,6 +250,7 @@ private enum ShortcutSaving
         }
 
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
+        UserDefaults.shared.markShortcutRead(startedAt: startDate, isRich: snapshot.keys.contains(where: UTType.isRichFormat))
         UserDefaults.shared.lastAutomaticSaveDate = max(UserDefaults.shared.lastAutomaticSaveDate ?? .distantPast, startDate)
         await MainActor.run {
             CopyNotifier.shared.settle(readAt: startDate)

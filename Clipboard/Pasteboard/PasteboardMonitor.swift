@@ -8,6 +8,7 @@
 
 import UIKit
 import AVFoundation
+import UniformTypeIdentifiers
 import UserNotifications
 import WidgetKit
 
@@ -47,6 +48,9 @@ class PasteboardMonitor
 
     /// The last copy the app started reading itself, so a change and an activation never both save it.
     private var claimedChangeCount = 0
+
+    /// When the app last heard of a copy, including while iOS hid its change count.
+    private var lastChangeDate: Date?
     /// Whether a copy arrived while the app was on screen but not active.
     private var isWaitingForActivation = false
 
@@ -189,6 +193,14 @@ extension PasteboardMonitor
             return
         }
 
+        // With Save by Itself the shortcut has usually saved it, and reading it again would show iOS's paste message for nothing.
+        // Listing the formats doesn't count as pasting.
+        guard !UserDefaults.shared.hasShortcutSavedCopy(heardAt: self.lastChangeDate, offersRichFormats: pasteboard.types(forItemSet: nil)?.joined().contains(where: UTType.isRichFormat) ?? true) else {
+            CaptureLedger.shared.record(.duplicate, changeCount: changeCount, note: "saved by the shortcut")
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            return
+        }
+
         // iOS's own paste alert makes the app inactive and active again, so each copy gets one try or it would ask forever.
         guard self.claim(changeCount: changeCount) else { return }
 
@@ -253,6 +265,8 @@ private extension PasteboardMonitor
     func handlePasteboardChange()
     {
         let date = Date()
+
+        self.lastChangeDate = date
 
         // In the background iOS reports a change count of 0.
         let changeCount = UIPasteboard.general.changeCount

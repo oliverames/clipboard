@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UniformTypeIdentifiers
 
 /// Copies that were announced with a notification and haven't been saved yet, oldest first.
 ///
@@ -61,5 +62,38 @@ public extension UserDefaults
     func markBackgroundRead(startedAt date: Date)
     {
         self.lastBackgroundReadDate = max(date, self.lastBackgroundReadDate ?? .distantPast)
+    }
+
+    /// Records that a shortcut read the pasteboard and its copy is in the history.
+    func markShortcutRead(startedAt date: Date, isRich: Bool)
+    {
+        guard date >= self.lastShortcutReadDate ?? .distantPast else { return }
+        self.lastShortcutReadDate = date
+        self.lastShortcutReadWasRich = isRich
+    }
+
+    /// Whether a shortcut has saved the newest copy, so the app needn't paste it again. When in doubt it says no.
+    ///
+    /// - Parameters:
+    ///   - heardDate: When the app heard of the newest copy, or nil if it hasn't heard of one since it started.
+    ///   - offersRichFormats: Whether the pasteboard has an image or formatted text. Part of a web page can reach a
+    ///     shortcut as its address alone, so the app still has to read the rest.
+    func hasShortcutSavedCopy(heardAt heardDate: Date?, offersRichFormats: Bool) -> Bool
+    {
+        guard let heardDate, let readDate = self.lastShortcutReadDate else { return false }
+
+        // Shortcuts gets the copy a moment before its action starts. A copy made in between isn't the one it saved.
+        guard readDate.timeIntervalSince(heardDate) >= 1 else { return false }
+        return self.lastShortcutReadWasRich || !offersRichFormats
+    }
+}
+
+public extension UTType
+{
+    /// Whether a pasteboard type holds an image or formatted text.
+    static func isRichFormat(_ identifier: String) -> Bool
+    {
+        guard let type = UTType(identifier) else { return false }
+        return [.image, .rtf, .html, .rtfd, .flatRTFD].contains { type.conforms(to: $0) }
     }
 }
