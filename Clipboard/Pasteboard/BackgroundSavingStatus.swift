@@ -87,6 +87,9 @@ enum BackgroundSavingStatus: Equatable
         return false
     }
 
+    /// Whether something isn't as the person would want it, so it's worth saying outside Settings.
+    var needsAttention: Bool { !self.isOn && self != .off }
+
     /// What in iOS's settings can make the notifications stay or show on the Lock Screen. The app can't change these.
     static func notificationAdvice() async -> String?
     {

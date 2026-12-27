@@ -48,10 +48,10 @@ enum HistoryLayout: String, CaseIterable
                 let traits = environment.traitCollection
                 let width = environment.container.effectiveContentSize.width
 
-                // Cards stay at least 160 points wide, wider as text grows, and drop to one column at accessibility sizes.
+                // Cards stay at least 160 points wide, wider as text grows, so a narrow column gets one wide card per row.
                 let minimumWidth = UIFontMetrics(forTextStyle: .body).scaledValue(for: 160, compatibleWith: traits)
-                let columns = traits.preferredContentSizeCategory.isAccessibilityCategory ? 1 : max(2, Int((width - 16) / (minimumWidth + 12)))
-                let cardHeight = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 168, compatibleWith: traits)
+                let columns = traits.preferredContentSizeCategory.isAccessibilityCategory ? 1 : max(1, Int((width - 32 + 12) / (minimumWidth + 12)))
+                let cardHeight = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: columns == 1 ? 124 : 168, compatibleWith: traits)
 
                 let itemSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0 / CGFloat(columns)), heightDimension: .fractionalHeight(1))
                 let item = NSCollectionLayoutItem(layoutSize: itemSize)

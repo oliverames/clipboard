@@ -37,12 +37,15 @@ private struct OnboardingStep: Identifiable
     var detail: LocalizedStringKey
     var opensSettings: Bool
     var allowsNotifications = false
+    var offersSkippingSecrets = false
     var isOptional = false
 }
 
 struct OnboardingView: View
 {
     var onFinish: () -> Void
+
+    @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
 
     @ScaledMetric(relativeTo: .largeTitle)
     private var heroSize = 88.0
@@ -63,11 +66,15 @@ struct OnboardingView: View
                        title: "Save copies from other apps",
                        detail: "Allow notifications. iOS hides copies from a closed app, so a banner appears for each one. Swipe down on it to save the copy. It never says what you copied, and it goes away by itself. In Clipboard's settings you can choose an experimental shortcut that saves copies for you, or choose not to save. Without this, opening Clipboard saves the latest copy.",
                        opensSettings: false, allowsNotifications: true, isOptional: true),
-        OnboardingStep(id: 4, symbolName: "square.grid.2x2.fill", tint: .orange,
+        OnboardingStep(id: 4, symbolName: "key.fill", tint: .purple,
+                       title: "Skip passwords and codes",
+                       detail: "Clipboard can leave out text that looks like a password, a key or a sign-in code. It's a guess: it catches most random passwords and codes, but not ones made of plain words. You can change this in Clipboard's settings.",
+                       opensSettings: false, offersSkippingSecrets: true, isOptional: true),
+        OnboardingStep(id: 5, symbolName: "square.grid.2x2.fill", tint: .orange,
                        title: "Add the Clipboard widget",
                        detail: "Tap Save on the widget right after you copy, and Clipboard opens and saves it. Touch and hold your Home Screen, tap Edit, then Add Widget, and choose Clipboard.",
                        opensSettings: false, isOptional: true),
-        OnboardingStep(id: 5, symbolName: "square.2.layers.3d.fill", tint: .indigo,
+        OnboardingStep(id: 6, symbolName: "square.2.layers.3d.fill", tint: .indigo,
                        title: "Let Shortcuts read clippings",
                        detail: "In Clipboard's settings, turn on Allow Shortcuts Access. A locked iPhone never returns clipboard history.",
                        opensSettings: false, isOptional: true)
@@ -165,6 +172,14 @@ struct OnboardingView: View
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
                     .padding(.top, 2)
+                }
+
+                if step.offersSkippingSecrets
+                {
+                    Toggle("Skip Passwords and Codes", isOn: self.$skipsLikelySecrets)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.top, 2)
+                        .onChange(of: self.skipsLikelySecrets) { _, value in UserDefaults.shared.skipsLikelySecrets = value }
                 }
 
                 if step.allowsNotifications

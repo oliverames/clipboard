@@ -25,7 +25,11 @@ public enum PasteboardError: LocalizedError
     case noItem
     case duplicateItem
     case privateItem
+    case blankItem
     case timedOut
+
+    /// Whether the copy was left out on purpose, so there's nothing to try again.
+    public var isSkippedCopy: Bool { self == .duplicateItem || self == .privateItem || self == .blankItem }
     
     public var errorDescription: String? {
         switch self
@@ -35,6 +39,7 @@ public enum PasteboardError: LocalizedError
         case .noItem: return NSLocalizedString("No clipboard item.", comment: "")
         case .duplicateItem: return NSLocalizedString("Duplicate item.", comment: "")
         case .privateItem: return NSLocalizedString("Clipboard skipped a private item.", comment: "")
+        case .blankItem: return NSLocalizedString("There was only empty text on the clipboard.", comment: "")
         case .timedOut: return NSLocalizedString("Reading the clipboard took too long.", comment: "")
         }
     }
@@ -50,7 +55,7 @@ private class PersistentContainer: RSTPersistentContainer
             let sharedDirectoryURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
         else { return super.defaultDirectoryURL() }
 
-        let databaseDirectoryURL = sharedDirectoryURL.appendingPathComponent("Database")
+        let databaseDirectoryURL = (TestStore.isActive ? TestStore.testDirectoryURL ?? sharedDirectoryURL : sharedDirectoryURL).appendingPathComponent("Database")
         try? FileManager.default.createDirectory(at: databaseDirectoryURL, withIntermediateDirectories: true, attributes: nil)
         
         print("Database URL:", databaseDirectoryURL)
@@ -315,7 +320,11 @@ public class DatabaseManager
         }
     }
 
-    public func purge()
+    /// Moves clippings past the history limit to Older Clippings, and deletes the ones kept there long enough.
+    ///
+    /// - Parameter returnsOlderClippings: Whether the history fills up again from Older Clippings, for when the limit changes.
+    ///   Otherwise deleting a clipping would bring back one that had left.
+    public func purge(returnsOlderClippings: Bool = false)
     {
         // In-memory contexts don't support history tracking.
         guard let description = self.persistentContainer.persistentStoreDescriptions.first, description.type != NSInMemoryStoreType else { return }
@@ -333,7 +342,17 @@ public class DatabaseManager
 
             do
             {
-                let expiredObjectIDs = try self.expiredObjectIDs(in: context)
+                let expiredObjectIDs = try self.expiredObjectIDs(in: context, returnsOlderClippings: returnsOlderClippings)
+
+                if context.hasChanges
+                {
+                    // The widget and the app can do this at the same time, and come to the same answer.
+                    context.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
+                    context.transactionAuthor = Bundle.main.bundleIdentifier
+                    try context.save()
+                    DispatchQueue.main.async { self.refresh() }
+                }
+
                 guard !expiredObjectIDs.isEmpty else { return }
 
                 let batchDeleteRequest = NSBatchDeleteRequest(objectIDs: expiredObjectIDs)
@@ -357,8 +376,24 @@ public class DatabaseManager
         }
     }
 
-    /// The clippings to delete: those marked for it, and those past the history limit.
-    func expiredObjectIDs(in context: NSManagedObjectContext) throws -> [NSManagedObjectID]
+    /// The clipping with an object URI, unless it's gone. Call this on the main thread.
+    public func clipping(at uri: URL) -> PasteboardItem?
+    {
+        guard uri.scheme == "x-coredata", let objectID = self.persistentContainer.persistentStoreCoordinator.managedObjectID(forURIRepresentation: uri) else { return nil }
+        return try? self.persistentContainer.viewContext.existingObject(with: objectID) as? PasteboardItem
+    }
+
+    /// How long a clipping past the history limit can still be put back.
+    public static let recoveryPeriod: TimeInterval = 30 * 24 * 60 * 60
+
+    /// How much space those clippings' images and documents can take together. The ones that expired first go first.
+    static let recoverySize = 200 * .bytesPerMegabyte
+
+    static let recoveryCount = 1_000
+
+    /// The clippings to delete: those marked for it, and those that went past the history limit a while ago.
+    /// Records in the context when each one went past the limit.
+    func expiredObjectIDs(in context: NSManagedObjectContext, returnsOlderClippings: Bool = false, now: Date = Date(), recoverySize: Int = DatabaseManager.recoverySize) throws -> [NSManagedObjectID]
     {
         func objectIDs(for fetchRequest: NSFetchRequest<PasteboardItem>) throws -> [NSManagedObjectID]
         {
@@ -370,8 +405,57 @@ public class DatabaseManager
         // List what exists before deciding what to keep. The widget saves right after it loads the
         // store, and a clipping saved while this runs must not count as one to delete.
         let existingObjectIDs = try objectIDs(for: PasteboardItem.fetchRequest())
-        let keptObjectIDs = try Set(objectIDs(for: PasteboardItem.recentFetchRequest()) + objectIDs(for: PasteboardItem.protectedFetchRequest()))
-        return existingObjectIDs.filter { !keptObjectIDs.contains($0) }
+        var keptObjectIDs = try Set(objectIDs(for: PasteboardItem.recentFetchRequest()))
+        if !returnsOlderClippings
+        {
+            let olderFetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+            olderFetchRequest.predicate = NSPredicate(format: "expiredDate != nil")
+            keptObjectIDs.subtract(try objectIDs(for: olderFetchRequest))
+        }
+        keptObjectIDs.formUnion(try objectIDs(for: PasteboardItem.protectedFetchRequest()))
+
+        func items(_ format: String, _ arguments: Any...) throws -> [PasteboardItem]
+        {
+            let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+            fetchRequest.predicate = NSPredicate(format: format, argumentArray: arguments)
+            return try context.fetch(fetchRequest)
+        }
+
+        // A higher limit, a pin or a star brings a clipping back into the history.
+        for item in try items("expiredDate != nil AND SELF IN %@", keptObjectIDs) { item.expiredDate = nil }
+
+        var deletedObjectIDs = [NSManagedObjectID]()
+        var recoverableItems = [PasteboardItem]()
+
+        for item in try items("SELF IN %@", existingObjectIDs.filter { !keptObjectIDs.contains($0) })
+        {
+            if item.expiredDate == nil
+            {
+                item.expiredDate = now
+                item.expiredSize = autoreleasepool { Int64(item.files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) }) }
+            }
+
+            if item.isMarkedForDeletion || now.timeIntervalSince(item.expiredDate ?? now) > Self.recoveryPeriod
+            {
+                deletedObjectIDs.append(item.objectID)
+            }
+            else
+            {
+                recoverableItems.append(item)
+            }
+        }
+
+        var size = 0
+        recoverableItems.sort { ($0.expiredDate ?? now, $0.date) > ($1.expiredDate ?? now, $1.date) }
+        for (index, item) in recoverableItems.enumerated()
+        {
+            size += Int(item.expiredSize)
+
+            // Text takes no space worth counting, so deleting it wouldn't make any.
+            if (item.expiredSize > 0 && size > recoverySize) || index >= Self.recoveryCount { deletedObjectIDs.append(item.objectID) }
+        }
+
+        return deletedObjectIDs
     }
 
     /// Marks clippings for `purge()` to delete, and makes sure the copy still on the pasteboard doesn't bring one back.
@@ -388,6 +472,39 @@ public class DatabaseManager
         }
 
         items.forEach { $0.isMarkedForDeletion = true }
+    }
+
+    /// Works out the kind of clippings saved before kinds were stored, or by an older version of the code detector.
+    /// It takes a while, so it runs in the background and the clippings appear in their filters when it's done.
+    public func classifyClippings()
+    {
+        self.persistentContainer.performBackgroundTask { (context) in
+            let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+            fetchRequest.predicate = NSPredicate(format: "kindName == nil OR NOT (kindName BEGINSWITH %@)", ClippingKind.storedPrefix)
+            fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+
+            do
+            {
+                let items = try context.fetch(fetchRequest)
+                guard !items.isEmpty else { return }
+
+                for item in items
+                {
+                    // Reading formatted text makes temporary objects as large as the text.
+                    autoreleasepool { item.kindName = ClippingKind(item).storedName }
+                }
+
+                // A clipping the person changed meanwhile keeps that change.
+                context.mergePolicy = NSMergePolicy.mergeByPropertyStoreTrump
+                context.transactionAuthor = Bundle.main.bundleIdentifier
+                try context.save()
+                self.refresh()
+            }
+            catch
+            {
+                print("Failed to classify clippings.", error)
+            }
+        }
     }
 
     /// Builds before December 2026 saved where each clipping was copied. Nothing reads that now, so it's cleared.
@@ -416,14 +533,15 @@ public extension DatabaseManager
             
             print("Did update pasteboard!")
             
-            guard let itemProvider = UIPasteboard.general.itemProviders.first else { throw PasteboardError.noItem }
-            guard !itemProvider.registeredTypeIdentifiers.contains(UTI.clipping) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
+            let itemProviders = UIPasteboard.general.itemProviders
+            guard !itemProviders.isEmpty else { throw PasteboardError.noItem }
+            guard !itemProviders.contains(where: { $0.registeredTypeIdentifiers.contains(UTI.clipping) }) else { throw PasteboardError.duplicateItem } // Ignore copies that we made from the app.
             
-            guard !PrivateCopy.isMarkedPrivate(types: UIPasteboard.general.itemProviders.flatMap(\.registeredTypeIdentifiers)) else { throw PasteboardError.privateItem }
+            guard !PrivateCopy.isMarkedPrivate(types: itemProviders.flatMap(\.registeredTypeIdentifiers)) else { throw PasteboardError.privateItem }
 
             let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
             self.savePasteboard(in: context, isNewCopy: isNewCopy, representationProvider: { (completionHandler) in
-                PasteboardItemRepresentation.representations(for: itemProvider, in: context, completionHandler: completionHandler)
+                PasteboardItemRepresentation.representations(for: itemProviders, in: context, completionHandler: completionHandler)
             }, completionHandler: completionHandler)
         }
         catch
@@ -449,7 +567,7 @@ public extension DatabaseManager
             return
         }
 
-        guard let itemSnapshot = snapshot.first else {
+        guard !snapshot.isEmpty else {
             completionHandler(.failure(PasteboardError.noItem))
             return
         }
@@ -458,7 +576,7 @@ public extension DatabaseManager
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         self.savePasteboard(in: context, isFromShortcut: isFromShortcut, representationProvider: { (completionHandler) in
-            PasteboardItemRepresentation.representations(for: itemSnapshot, in: context, completionHandler: completionHandler)
+            PasteboardItemRepresentation.representations(for: snapshot, in: context, completionHandler: completionHandler)
         }, completionHandler: completionHandler)
     }
 }
@@ -475,6 +593,7 @@ extension DatabaseManager
             do
             {
                 guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
+                guard !pasteboardItem.isBlank else { throw PasteboardError.blankItem }
                 
                 let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
                 if isNewCopy
@@ -493,10 +612,7 @@ extension DatabaseManager
                 var isAddedToPreviousItem = false
                 if let previousItem = try context.fetch(fetchRequest).first
                 {
-                    let representations = pasteboardItem.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
-                    let previousRepresentations = previousItem.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
-
-                    guard representations != previousRepresentations else {
+                    guard !pasteboardItem.isIdentical(to: previousItem) else {
                         throw PasteboardError.duplicateItem
                     }
 
@@ -505,10 +621,10 @@ extension DatabaseManager
                     {
                         if pasteboardItem.hasSameContent(as: previousItem)
                         {
-                            // A shortcut may have saved the words alone, so keep the formatting that comes after them.
+                            // A shortcut may have saved the words alone, or one photo of several, so keep the rest when it comes.
                             guard previousItem.date == UserDefaults.shared.lastShortcutClippingDate,
                                   !previousItem.isMarkedForDeletion, previousItem.trashedDate == nil,
-                                  previousItem.addFormatting(from: pasteboardItem) else { throw PasteboardError.duplicateItem }
+                                  previousItem.addContent(from: pasteboardItem) else { throw PasteboardError.duplicateItem }
 
                             context.delete(pasteboardItem)
                             isAddedToPreviousItem = true
@@ -523,6 +639,8 @@ extension DatabaseManager
                     throw PasteboardError.privateItem
                 }
                 
+                if !isAddedToPreviousItem { pasteboardItem.kindName = ClippingKind(pasteboardItem).storedName }
+
                 context.transactionAuthor = Bundle.main.bundleIdentifier
                 try context.save()
                 UserDefaults.shared.deletedCopyDigests = []

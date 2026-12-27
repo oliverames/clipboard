@@ -33,7 +33,7 @@ public struct ClippingCell: View
         let kind = ClippingKind(self.pasteboardItem)
         let link = self.pasteboardItem.linkURL
         let preview = link.flatMap { self.linkPreviews.preview(for: $0) }
-        let title = preview?.title ?? link?.absoluteString ?? self.pasteboardItem.contentText ?? kind.title
+        let title = preview?.title ?? link?.absoluteString ?? self.pasteboardItem.contentText ?? self.pasteboardItem.filesTitle ?? kind.title
 
         // At accessibility sizes the tile would squeeze the text into a sliver, so the text gets the full width.
         let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))

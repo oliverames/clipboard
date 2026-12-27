@@ -27,9 +27,29 @@ public extension UIPasteboard
 
     func copy(_ pasteboardItem: PasteboardItem)
     {
-        var representations = pasteboardItem.representations.reduce(into: [:]) { $0[$1.uti] = $1.pasteboardValue }
-        representations[UTI.clipping] = [:]
-        
-        self.setItems([representations], options: [:])
+        let items = Dictionary(grouping: pasteboardItem.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
+
+        guard pasteboardItem.representations.contains(where: { $0.type == .document }) else
+        {
+            return self.setItems(items.map { (representations) in
+                var item = representations.reduce(into: [:]) { $0[$1.uti] = $1.pasteboardValue }
+                item[UTI.clipping] = [:]
+                return item
+            }, options: [:])
+        }
+
+        // Only an item provider can carry a file name.
+        self.itemProviders = items.map { (representations) in
+            let itemProvider = NSItemProvider()
+            itemProvider.suggestedName = representations.lazy.compactMap(\.name).first
+
+            for representation in representations
+            {
+                guard let data = representation.dataValue else { continue }
+                itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); return nil }
+            }
+            itemProvider.registerDataRepresentation(forTypeIdentifier: UTI.clipping, visibility: .all) { $0(Data(), nil); return nil }
+            return itemProvider
+        }
     }
 }

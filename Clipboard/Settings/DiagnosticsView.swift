@@ -2,13 +2,14 @@
 //  DiagnosticsView.swift
 //  Clipboard
 //
-//  A read-out of the capture ledger: the miss rate and the event counts behind it,
-//  a switch to turn recording on or off, and the most recent events. It shows no
-//  clipboard contents — only change counts, event kinds and times — because the
-//  ledger never records contents (see CaptureLedger).
+//  How many copies were saved or missed, and the logs behind those numbers. None of it includes what was copied.
 //
 
+import CoreLocation
 import SwiftUI
+import UniformTypeIdentifiers
+import UserNotifications
+
 import ClipboardKit
 
 struct DiagnosticsView: View
@@ -17,71 +18,85 @@ struct DiagnosticsView: View
 
     @State private var stats = CaptureStats()
     @State private var recent: [CaptureLedgerEntry] = []
+    @State private var startDate = UserDefaults.shared.statisticsStartDate
+    @State private var hasCopiedLogs = false
+    @State private var isConfirmingClear = false
 
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .medium
-        return formatter
-    }()
+    private static let recentLimit = 150
 
     var body: some View
     {
         Form {
             Section {
-                LabeledContent("Miss rate", value: self.missRateText)
-                LabeledContent("Capture rate", value: self.captureRateText)
-            } header: {
-                Text("Capture")
+                Toggle("Verbose Logging", isOn: self.$isEnabled)
             } footer: {
-                Text("The miss rate is the share of clipboard changes the app saw that never produced a saved clipping. It needs the capture ledger turned on, and is most meaningful on a device.")
-            }
-
-            Section("Change counts") {
-                LabeledContent("Seen", value: "\(self.stats.changeCountsSeen)")
-                LabeledContent("Saved", value: "\(self.stats.changeCountsSaved)")
-            }
-
-            Section("Events") {
-                LabeledContent("Changes heard", value: "\(self.stats.changesHeard)")
-                LabeledContent("Reloads requested", value: "\(self.stats.reloadsRequested)")
-                LabeledContent("Widget runs", value: "\(self.stats.widgetRuns)")
-                LabeledContent("Saves", value: "\(self.stats.saves)")
-                LabeledContent("Duplicates", value: "\(self.stats.duplicates)")
-                LabeledContent("Store waits", value: "\(self.stats.storeWaits)")
-                LabeledContent("Store unavailable", value: "\(self.stats.storeUnavailables)")
-                LabeledContent("Misses", value: "\(self.stats.misses)")
+                Text("Records each step of saving a copy, which the statistics are counted from. It never records what you copied.")
             }
 
             Section {
-                Toggle("Record capture diagnostics", isOn: self.$isEnabled)
-            } footer: {
-                Text("Keeps a small, content-free log in the shared container. On by default in development builds.")
-            }
+                LabeledContent("Miss Rate", value: self.missRateText)
+                LabeledContent("Copies", value: self.stats.copies.formatted())
+                LabeledContent("Saved", value: self.stats.copiesSaved.formatted())
+                LabeledContent("Skipped on Purpose", value: self.stats.copiesSkipped.formatted())
+                LabeledContent("Missed", value: self.stats.copiesMissed.formatted())
 
-            Section {
-                Button("Refresh", action: self.reload)
-                Button("Clear log", role: .destructive) {
-                    CaptureLedger.shared.clear()
-                    self.reload()
+                if self.stats.copiesPending > 0
+                {
+                    LabeledContent("Being Saved", value: self.stats.copiesPending.formatted())
                 }
+
+                Button("Reset Statistics", action: self.resetStatistics)
+            } header: {
+                Text("Statistics")
+            } footer: {
+                Text(self.statisticsNote)
+            }
+
+            Section {
+                Button(self.hasCopiedLogs ? "Copied" : "Copy All Logs", systemImage: self.hasCopiedLogs ? "checkmark" : "doc.on.doc", action: self.copyLogs)
+                ShareLink(item: DiagnosticsReport(), preview: SharePreview("Clipboard Logs")) { Label("Share Logs", systemImage: "square.and.arrow.up") }
+                Button("Clear Logs", systemImage: "trash", role: .destructive) { self.isConfirmingClear = true }
+                    .confirmationDialog("Clear all logs?", isPresented: self.$isConfirmingClear, titleVisibility: .visible) {
+                        Button("Clear Logs", role: .destructive, action: self.clearLogs)
+                    } message: {
+                        Text("This also resets the statistics. Your clippings stay.")
+                    }
+            } header: {
+                Text("Logs")
+            } footer: {
+                Text("The logs include the app and iOS versions, your saving settings and recent events.")
+            }
+
+            Section("Steps") {
+                LabeledContent("Changes Heard", value: self.stats.changesHeard.formatted())
+                LabeledContent("Notifications Sent", value: self.stats.notifications.formatted())
+                LabeledContent("Shortcut Runs", value: self.stats.shortcutRuns.formatted())
+                LabeledContent("Reads When Opened", value: self.stats.foregroundReads.formatted())
+                LabeledContent("Widget Requests", value: self.stats.reloadsRequested.formatted())
+                LabeledContent("Widget Runs", value: self.stats.widgetRuns.formatted())
+                LabeledContent("Reads iOS Refused", value: self.stats.readsRefused.formatted())
+                LabeledContent("Failed Saves", value: self.stats.storeUnavailables.formatted())
             }
 
             if !self.recent.isEmpty
             {
-                Section("Recent events") {
+                Section("Recent Events") {
                     ForEach(Array(self.recent.enumerated()), id: \.offset) { _, entry in
-                        HStack {
-                            Text(entry.event.rawValue)
-                            Spacer()
-                            if let changeCount = entry.changeCount
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(entry.event.rawValue)
+                                Spacer()
+                                Text(entry.date, format: .dateTime.hour().minute().second())
+                                    .foregroundStyle(.secondary)
+                                    .font(.caption)
+                            }
+
+                            if let details = entry.details
                             {
-                                Text("#\(changeCount)")
+                                Text(details)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            Text(Self.timeFormatter.string(from: entry.date))
-                                .foregroundStyle(.secondary)
-                                .font(.caption)
                         }
                         .font(.callout)
                     }
@@ -89,7 +104,8 @@ struct DiagnosticsView: View
             }
         }
         .navigationTitle("Diagnostics")
-        .onAppear(perform: self.reload)
+        .refreshable { await self.reload() }
+        .task { await self.reload() }
     }
 
     private var missRateText: String
@@ -98,21 +114,106 @@ struct DiagnosticsView: View
         return missRate.formatted(.percent.precision(.fractionLength(0)))
     }
 
-    private var captureRateText: String
+    private var statisticsNote: String
     {
-        guard let captureRate = self.stats.captureRate else { return "—" }
-        return captureRate.formatted(.percent.precision(.fractionLength(0)))
+        let note = NSLocalizedString("The miss rate is the share of copies that should have been saved and weren't.", comment: "")
+        guard let startDate = self.startDate ?? self.stats.firstEventDate else { return note }
+        return note + " " + String(format: NSLocalizedString("Counted since %@.", comment: ""), startDate.formatted(date: .abbreviated, time: .shortened))
     }
 
-    private func reload()
+    private func resetStatistics()
     {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let stats = CaptureLedger.shared.loadStats()
-            let recent = CaptureLedger.shared.recentEntries(limit: 150)
-            DispatchQueue.main.async {
-                self.stats = stats
-                self.recent = recent
-            }
+        UserDefaults.shared.statisticsStartDate = Date()
+        UserDefaults.shared.missedCopyCount = 0
+        self.startDate = UserDefaults.shared.statisticsStartDate
+        Haptics.selection()
+        Task { await self.reload() }
+    }
+
+    private func clearLogs()
+    {
+        CaptureLedger.shared.clear()
+        Diagnostics.shared.clear()
+        self.resetStatistics()
+    }
+
+    private func copyLogs()
+    {
+        Task {
+            let report = await DiagnosticsReport.make()
+
+            // The marker keeps the logs out of the history.
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: report, UTI.clipping: [:]]])
+            Haptics.success()
+
+            self.hasCopiedLogs = true
+            try? await Task.sleep(for: .seconds(2))
+            self.hasCopiedLogs = false
         }
+    }
+
+    private func reload() async
+    {
+        let startDate = self.startDate
+        (self.stats, self.recent) = await Task.detached {
+            (CaptureLedger.shared.loadStats(since: startDate), CaptureLedger.shared.recentEntries(limit: Self.recentLimit))
+        }.value
+    }
+}
+
+private extension CaptureLedgerEntry
+{
+    var details: String?
+    {
+        let parts = [
+            self.source == .app ? nil : self.source.rawValue,
+            self.changeCount.flatMap { $0 == 0 ? nil : "#\($0)" },
+            self.attempt.map { "attempt \($0)" },
+            self.note
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Everything that helps find out why a copy wasn't saved, as text. It's only put together when it's shared.
+struct DiagnosticsReport: Transferable
+{
+    static var transferRepresentation: some TransferRepresentation
+    {
+        DataRepresentation(exportedContentType: .plainText) { _ in Data(await Self.make().utf8) }
+            .suggestedFileName("Clipboard Logs.txt")
+    }
+
+    static func make() async -> String
+    {
+        let defaults = UserDefaults.shared
+        let info = Bundle.main.infoDictionary
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let status = await BackgroundSavingStatus.current()
+        let system = await "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
+
+        return await Task.detached {
+            let entries = CaptureLedger.shared.loadEntries()
+            let stats = CaptureLedger.shared.loadStats(since: defaults.statisticsStartDate)
+            let date = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
+            var lines = [
+                "Clipboard \(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?")), \(system)",
+                "Created: \(Date().formatted(date))",
+                "Test store: \(TestStore.isActive ? "on" : "off")",
+                "Status: \(status.title)",
+                "Saving method: \(defaults.backgroundSavingMethod)",
+                "Location: \(CLLocationManager().authorizationStatus.rawValue), notifications: \(settings.authorizationStatus.rawValue), alert style: \(settings.alertStyle.rawValue), Lock Screen: \(settings.lockScreenSetting.rawValue)",
+                "Skips passwords: \(defaults.skipsLikelySecrets), history limit: \(defaults.historyLimit.rawValue), verbose logging: \(defaults.captureDiagnosticsEnabled)",
+                "Last automatic save: \(defaults.lastAutomaticSaveDate?.formatted(date) ?? "never"), last missed copy: \(defaults.lastMissedCopyDate?.formatted(date) ?? "never")",
+                "Copies: \(stats.copies), saved: \(stats.copiesSaved), skipped: \(stats.copiesSkipped), missed: \(stats.copiesMissed), pending: \(stats.copiesPending)",
+                "Counted since: \((defaults.statisticsStartDate ?? stats.firstEventDate)?.formatted(date) ?? "nothing recorded")",
+                "",
+                "== Events =="
+            ]
+            lines += entries.map { "\($0.date.formatted(date)) \($0.source.rawValue) \($0.event.rawValue) \($0.details ?? "")" }
+            lines += ["", "== App log ==", Diagnostics.shared.contents()]
+            return lines.joined(separator: "\n")
+        }.value
     }
 }

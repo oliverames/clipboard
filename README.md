@@ -25,7 +25,7 @@
 
 ---
 
-Clipboard keeps a searchable history of what you copy: text, rich text, images, links, and code. Open it and it saves your latest copy, or set up its Shortcuts automation to save copies you make in other apps. The history lives on your iPhone. On an open iPhone Duo it sits beside the clipping you're reading, with a sidebar for collections and categories.
+Clipboard keeps a searchable history of what you copy: text, rich text, images, links, code, and documents. Open it and it saves your latest copy, or set up its Shortcuts automation to save copies you make in other apps. The history lives on your iPhone. On an open iPhone Duo it sits beside the clipping you're reading, with a sidebar for collections and categories.
 
 ## Why this exists
 
@@ -36,28 +36,29 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 ## Features
 
 ### Capture
-- Saves text, rich text, images, links, and code. See [How capture works](#how-capture-works) for when it can.
+- Saves text, rich text, images, links, code, and documents such as PDFs. Several images or documents copied together stay one clipping. Empty text isn't saved. See [How capture works](#how-capture-works) for when it can.
 - Detects code snippets so you can filter for them.
 - Shows link previews with the page's photo and its sharpest icon, or the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
 
 ### Browse
 - **List or grid.** Read the history as a list, or as a grid of cards that preview text, links, and images.
-- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, and its kind, size, word count, category, and lists.
+- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, and its size, category, and lists. Documents and sets of images open in Quick Look.
 - **Context menus and swipes.** Touch and hold a clipping to copy, transform, share, favorite, pin, or file it. Swipe to copy, pin, favorite, or trash.
 
 ### Organize
 - **Favorites and pins.** Mark clippings as favorites to find them in one place. Pinned clippings stay at the top of the history.
 - **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
 - **Lists.** Group related clippings into named lists.
-- **Filters.** Chips above the history show only text, rich text, images, links, or code.
+- **Filters.** Chips above the history show only text, rich text, images, links, code, or documents.
 - **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents.
 - **Trash.** Deleted clippings move to Trash. Restore them, or empty Trash when you're done.
+- **Older clippings.** The history keeps up to 500 clippings. Ones past your limit stay in Older Clippings for up to 30 days, or until they take more than 200 MB, and you can restore them.
 
 ### Use
 - **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, and Remove Duplicate Lines.
 - **Keyboard.** A keyboard extension lists recent clippings. Pick one to copy it back to the clipboard, then paste it into any app.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping. The second action is off until you turn on Allow Shortcuts Access, and it requires an unlocked device.
-- **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting skips text that looks like a password or a code.
+- **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.
 - **Settings.** Choose how many clippings to keep, choose how copies from other apps are saved, turn link previews on or off, and reopen the setup guide.
 
 ## How capture works
@@ -66,7 +67,7 @@ iOS hides the clipboard from an app in the background, so what Clipboard can sav
 
 - **Clipboard is open.** It saves each copy as you make it. Opening it also saves whatever is on the clipboard at that moment, but only that one copy.
 - **Closed, with Show a Banner chosen.** This is the default. Clipboard posts a notification for each copy, and it appears as a banner. Swipe down on it to save the copy, or tap it to open Clipboard. Shortcuts that use Add Clipping save nothing.
-- **Closed, with Save by Itself chosen.** This is experimental. An automation in Shortcuts starts when the notification arrives, and passes the clipboard to Clipboard. The shortcut comes with the app, and it saves links without opening them. A shortcut you made before build 24 saves links and text but no images, so replace it. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart. The notification stayed out of sight in a short test: 7 of 7 copies were saved, and no banner showed.
+- **Closed, with Save by Itself chosen.** This is experimental. An automation in Shortcuts starts when the notification arrives, and passes the clipboard to Clipboard. The shortcut comes with the app, and it saves links without opening them. A shortcut you made before build 24 saves links and text but no images, so replace it. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart, so leave about 5 seconds between copies. If a copy isn't saved, Clipboard starts the shortcut again up to three times in the next 45 seconds. The notification stayed out of sight in a short test: 7 of 7 copies were saved, and no banner showed.
 - **Closed, with Don't Save chosen.** Nothing is saved until you open Clipboard.
 
 Both need notifications to stay on. The notification never says what you copied and makes no sound. It's removed once the copy is saved, about 10 seconds after it arrives, or when your iPhone locks, and none is posted while it's locked. iOS doesn't let an app keep its notifications off the Lock Screen altogether, so Clipboard's settings point to the switch that does. If a copy may have been missed, only the app says so.
@@ -88,7 +89,7 @@ Install Clipboard on your iPhone (see [Building from source](#building-from-sour
 
 ### Adding the widget
 
-The widget is optional. It shows how many clippings you have, and its Save button opens Clipboard, which saves what you last copied. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
+The widget is optional. The small size shows how many clippings you have. The medium size lists the latest ones: tap one, and Clipboard opens and copies it. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
 
 ## Privacy
 
@@ -136,15 +137,15 @@ Debug builds report only when launched with `-ClipboardCrashReports YES` or `-Cl
 | `ClipboardKeyboard` | Keyboard extension that lists recent clippings |
 | `ClipboardCapture` | Extension the app starts for a copy it can't read itself. iOS refuses its read on a phone; it's kept in case that changes |
 | `ClipboardNotification` | Notification extension that saves the current copy when its notification is pulled down |
-| `ClipboardReader` | Widget that shows the size of the history and opens the app to save the current copy |
+| `ClipboardReader` | Widget that lists the latest clippings, and opens the app to copy one or save the current copy |
 | `ClipboardKit` | Shared framework: the Core Data model, code detection, fuzzy search, transforms, link previews, and SwiftUI keyboard views |
 | `Dependencies/Roxas` | Utility framework, included as a Git submodule from [oliverames/Roxas](https://github.com/oliverames/Roxas/tree/clipboard-ios16), a fork of Riley Testut's Roxas with the iOS deployment target raised to 16.0 for current Xcode |
 
-The Core Data model has three entities. `PasteboardItem` holds each clipping, with its favorite, pin, and trash state. `PasteboardItemRepresentation` holds each format a clipping was copied in. `ClippingList` groups clippings into named lists.
+The Core Data model has three entities. `PasteboardItem` holds each clipping, with its kind and its favorite, pin, trash, and expiry state. `PasteboardItemRepresentation` holds each format of each item a clipping was copied in. `ClippingList` groups clippings into named lists.
 
 ## Status
 
-Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. In a short test the notification stayed out of sight. Saving while the phone is locked, and a full day of use, still have to be tested. A record of capture attempts, without contents, is in Settings, then Diagnostics.
+Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. In a short test the notification stayed out of sight. Saving while the phone is locked, and a full day of use, still have to be tested. Settings, then Diagnostics, counts how many copies were saved, skipped and missed, and can copy, share or clear the logs. They never hold what you copied.
 
 **Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
 

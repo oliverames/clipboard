@@ -23,7 +23,7 @@ struct ClipboardProvider: TimelineProvider
 
     func placeholder(in context: Context) -> ClipboardEntry
     {
-        ClipboardEntry(date: Date(), count: 24, lastSaved: Date())
+        ClipboardEntry(date: Date(), count: 24, clippings: WidgetClipping.samples)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ClipboardEntry) -> Void)
@@ -45,7 +45,7 @@ struct ClipboardProvider: TimelineProvider
                 // Show when a pause ends by itself.
                 if let pauseEndDate = entry.pauseEndDate, pauseEndDate < .distantFuture
                 {
-                    entries.append(ClipboardEntry(date: pauseEndDate, count: entry.count, lastSaved: entry.lastSaved))
+                    entries.append(ClipboardEntry(date: pauseEndDate, count: entry.count, clippings: entry.clippings))
                 }
 
                 completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(Self.refreshInterval))))
@@ -58,8 +58,29 @@ struct ClipboardEntry: TimelineEntry
 {
     let date: Date
     let count: Int
-    var lastSaved: Date? = nil
+    var clippings = [WidgetClipping]()
     var pauseEndDate: Date? = nil
+}
+
+/// One of the newest clippings, as the medium widget lists it.
+struct WidgetClipping: Identifiable
+{
+    var id: URL
+    var title: String
+    var kind: ClippingKind
+
+    /// Opens the app, which copies the clipping. A widget can't write to the pasteboard itself.
+    var copyURL: URL {
+        var components = URLComponents(string: "clipboard://copy")!
+        components.queryItems = [URLQueryItem(name: "id", value: self.id.absoluteString)]
+        return components.url!
+    }
+
+    static let samples = [
+        WidgetClipping(id: URL(string: "sample:1")!, title: "128 Church Street, Burlington", kind: .text),
+        WidgetClipping(id: URL(string: "sample:2")!, title: "developer.apple.com/design", kind: .link),
+        WidgetClipping(id: URL(string: "sample:3")!, title: "Order #48213 ships Tuesday", kind: .text)
+    ]
 }
 
 struct ClipboardWidgetView: View
@@ -116,27 +137,77 @@ struct ClipboardWidgetView: View
 
     private var mediumBody: some View
     {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                self.count
-                Spacer(minLength: 4)
-                self.badge
-            }
-
-            Spacer(minLength: 4)
-
-            HStack(alignment: .center, spacing: 12) {
-                self.status
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                HStack(spacing: 8) {
-                    self.trashButton
-                    self.pauseButton
-                    self.saveButton
+        HStack(spacing: 12) {
+            Group {
+                if self.entry.clippings.isEmpty
+                {
+                    VStack(alignment: .leading, spacing: 0) {
+                        self.badge
+                        Spacer(minLength: 4)
+                        self.count
+                    }
+                }
+                else
+                {
+                    // Larger text leaves room for fewer.
+                    ViewThatFits(in: .vertical) {
+                        self.latestClippings(limit: 3)
+                        self.latestClippings(limit: 2)
+                        self.latestClippings(limit: 1)
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            VStack(spacing: 6) {
+                self.saveButton
+                self.pauseButton
+                self.trashButton
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func latestClippings(limit: Int) -> some View
+    {
+        VStack(alignment: .leading, spacing: 0) {
+            if let pauseText = self.pauseText
+            {
+                Text(pauseText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(self.accent)
+                    .lineLimit(1)
+                    .padding(.bottom, 2)
+            }
+
+            ForEach(self.entry.clippings.prefix(self.pauseText == nil ? limit : min(limit, 2))) { clipping in
+                Link(destination: clipping.copyURL) {
+                    HStack(spacing: 8) {
+                        Image(systemName: clipping.kind.symbolName)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(self.renderingMode == .fullColor ? clipping.kind.color : .primary)
+                            .frame(width: 20)
+                            .accessibilityHidden(true)
+
+                        Text(clipping.title)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            // Hides what was copied while the phone is locked.
+                            .privacySensitive()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .accessibilityHint(Text("Copies this clipping."))
+            }
+        }
+    }
+
+    private var pauseText: String?
+    {
+        guard let pauseEndDate = self.entry.pauseEndDate else { return nil }
+        guard pauseEndDate < .distantFuture else { return NSLocalizedString("Saving Is Paused", comment: "") }
+        return String(format: NSLocalizedString("Paused Until %@", comment: ""), pauseEndDate.formatted(date: .omitted, time: .shortened))
     }
 
     private var badge: some View
@@ -165,43 +236,6 @@ struct ClipboardWidgetView: View
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private var status: some View
-    {
-        if let pauseEndDate = self.entry.pauseEndDate
-        {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Paused")
-                    .fontWeight(.semibold)
-
-                if pauseEndDate < .distantFuture
-                {
-                    Text("Until \(pauseEndDate, format: .dateTime.hour().minute())")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .font(.footnote)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .accessibilityElement(children: .combine)
-        }
-        else if let lastSaved = self.entry.lastSaved
-        {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Last saved")
-                    .foregroundStyle(.secondary)
-
-                // A fixed time stays correct between timeline reloads; a relative age would tick every second.
-                Text(lastSaved, format: Calendar.current.isDateInToday(lastSaved) ? .dateTime.hour().minute() : .dateTime.month().day())
-                    .fontWeight(.semibold)
-            }
-            .font(.footnote)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .accessibilityElement(children: .combine)
-        }
-    }
-
     /// Tapping the small widget anywhere but its pause button opens the app, so this only shows what that does.
     private var compactSaveButton: some View
     {
@@ -228,11 +262,14 @@ struct ClipboardWidgetView: View
 
     private func circleLabel(_ title: LocalizedStringKey, systemImage: String) -> some View
     {
-        Label(title, systemImage: systemImage)
+        // Three of these fit beside the medium widget's clippings.
+        let size: CGFloat = (self.family == .systemMedium) ? 38 : 44
+
+        return Label(title, systemImage: systemImage)
             .labelStyle(.iconOnly)
-            .font(.body.weight(.semibold))
+            .font(self.family == .systemMedium ? .subheadline.weight(.semibold) : .body.weight(.semibold))
             .foregroundStyle(self.accent)
-            .frame(width: 44, height: 44)
+            .frame(width: size, height: size)
             .background(self.accent.opacity(0.16), in: .circle)
     }
 
@@ -263,7 +300,7 @@ struct ClipboardWidget: Widget
             ClipboardWidgetView(entry: entry)
         }
         .configurationDisplayName("Clipboard")
-        .description("Shows how many clippings you have, and pauses saving. Tap Save to open Clipboard, which saves what you last copied.")
+        .description("The medium size lists your latest clippings. Tap one to copy it, or tap Save to save what you last copied. Both open Clipboard.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -271,7 +308,7 @@ struct ClipboardWidget: Widget
 /// Reads what the widget shows from the shared store.
 enum ClipboardStore
 {
-    /// The size of the history and its newest clipping's date.
+    /// The size of the history and its newest clippings.
     static func makeEntry(completionHandler: @escaping (ClipboardEntry) -> Void)
     {
         UserDefaults.shared.registerAppDefaults()
@@ -281,10 +318,15 @@ enum ClipboardStore
 
             DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
                 let items = (try? context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit) ?? []
-                let lastSaved = items.map(\.date).max()
+                let clippings = items.sorted { $0.date > $1.date }.prefix(3).map { (item) in
+                    let kind = ClippingKind(item)
+                    let text = item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle ?? kind.title
+                    let title = text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind)
+                }
 
                 DispatchQueue.main.async {
-                    completionHandler(ClipboardEntry(date: Date(), count: items.count, lastSaved: lastSaved, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
+                    completionHandler(ClipboardEntry(date: Date(), count: items.count, clippings: clippings, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
                 }
             }
         }

@@ -39,6 +39,9 @@ struct LibrarySidebar: View
     @FetchRequest(fetchRequest: PasteboardItem.trashFetchRequest())
     private var trash: FetchedResults<PasteboardItem>
 
+    @FetchRequest(fetchRequest: PasteboardItem.expiredFetchRequest())
+    private var expired: FetchedResults<PasteboardItem>
+
     @FetchRequest(sortDescriptors: [SortDescriptor(\ClippingList.name, comparator: .localizedStandard)])
     private var lists: FetchedResults<ClippingList>
 
@@ -53,6 +56,7 @@ struct LibrarySidebar: View
             Section {
                 self.row(.collection(.history), title: NSLocalizedString("All Clippings", comment: ""), symbolName: "tray.full", count: history.count)
                 self.row(.collection(.favorites), title: NSLocalizedString("Favorites", comment: ""), symbolName: "star", count: self.favorites.count)
+                self.row(.collection(.expired), title: NSLocalizedString("Older Clippings", comment: ""), symbolName: "clock.arrow.circlepath", count: self.expired.count)
                 self.row(.collection(.trash), title: NSLocalizedString("Trash", comment: ""), symbolName: "trash", count: self.trash.count)
             }
 

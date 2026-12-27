@@ -15,10 +15,54 @@ public enum ClippingKind: Equatable
     case richText
     case image
     case link
+    case document
     case code(CodeLanguage)
 
-    public init(_ item: PasteboardItem)
+    /// Goes up when kinds are worked out differently, so that stored ones are worked out again.
+    static let storedPrefix = "1:"
+
+    var storedName: String {
+        let name: String
+        switch self
+        {
+        case .text: name = "text"
+        case .richText: name = "richText"
+        case .image: name = "image"
+        case .link: name = "link"
+        case .document: name = "document"
+        case .code(let language): name = "code." + language.rawValue
+        }
+        return Self.storedPrefix + name
+    }
+
+    /// The kind saved with a clipping, or nil if it hasn't been worked out yet.
+    public init?(stored storedName: String?)
     {
+        guard let storedName, storedName.hasPrefix(Self.storedPrefix) else { return nil }
+
+        switch storedName.dropFirst(Self.storedPrefix.count)
+        {
+        case "text": self = .text
+        case "richText": self = .richText
+        case "image": self = .image
+        case "link": self = .link
+        case "document": self = .document
+        case let name where name.hasPrefix("code."):
+            guard let language = CodeLanguage(rawValue: String(name.dropFirst("code.".count))) else { return nil }
+            self = .code(language)
+        default: return nil
+        }
+    }
+
+    /// - Parameter detectsCode: Finding code takes a while, so pass false where a guess will do until the kind is stored.
+    public init(_ item: PasteboardItem, detectsCode: Bool = true)
+    {
+        if let kind = ClippingKind(stored: item.kindName)
+        {
+            self = kind
+            return
+        }
+
         if item.linkURL != nil
         {
             self = .link
@@ -28,10 +72,11 @@ public enum ClippingKind: Equatable
         switch item.preferredRepresentation?.type
         {
         case .image?: self = .image
+        case .document?: self = .document
         case .url?: self = .link
         case .attributedText?, .text?:
             // Detection only needs the start of a clipping, and long clippings shouldn't stall scrolling.
-            if let text = item.contentText, let language = CodeDetector.detect(String(text.prefix(4_000)))
+            if detectsCode, let text = item.contentText, let language = CodeDetector.detect(String(text.prefix(4_000)))
             {
                 self = .code(language)
             }
@@ -51,6 +96,7 @@ public enum ClippingKind: Equatable
         case .richText: return NSLocalizedString("Rich Text", comment: "")
         case .image: return NSLocalizedString("Image", comment: "")
         case .link: return NSLocalizedString("Link", comment: "")
+        case .document: return NSLocalizedString("Document", comment: "")
         case .code(let language): return language.displayName
         }
     }
@@ -62,6 +108,7 @@ public enum ClippingKind: Equatable
         case .richText: return "textformat"
         case .image: return "photo"
         case .link: return "link"
+        case .document: return "doc"
         case .code: return "chevron.left.forwardslash.chevron.right"
         }
     }
@@ -74,6 +121,7 @@ public enum ClippingKind: Equatable
         case .richText: return .systemOrange
         case .image: return .systemPink
         case .link: return .systemBlue
+        case .document: return .systemTeal
         case .code: return .systemIndigo
         }
     }

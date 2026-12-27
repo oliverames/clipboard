@@ -12,13 +12,13 @@ import WidgetKit
 #Preview("Small", as: .systemSmall) {
     ClipboardWidget()
 } timeline: {
-    ClipboardEntry(date: .now, count: 24, lastSaved: .now)
-    ClipboardEntry(date: .now, count: 1, lastSaved: .now.addingTimeInterval(-3 * 86_400))
+    ClipboardEntry(date: .now, count: 24, clippings: WidgetClipping.samples)
+    ClipboardEntry(date: .now, count: 1, clippings: Array(WidgetClipping.samples.prefix(1)))
 }
 
 #Preview("Medium", as: .systemMedium) {
     ClipboardWidget()
 } timeline: {
-    ClipboardEntry(date: .now.addingTimeInterval(-300), count: 24, lastSaved: .now)
-    ClipboardEntry(date: .now, count: 1, lastSaved: .now.addingTimeInterval(-3 * 86_400))
+    ClipboardEntry(date: .now.addingTimeInterval(-300), count: 24, clippings: WidgetClipping.samples)
+    ClipboardEntry(date: .now, count: 1, clippings: Array(WidgetClipping.samples.prefix(1)))
 }

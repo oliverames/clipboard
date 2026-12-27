@@ -39,7 +39,14 @@ final class CopyNotifier
     /// arrives and takes 1 to 3.
     private static let notificationLifetime: TimeInterval = 10
 
+    /// When to start the automation again for a copy it hasn't saved, such as one made just before the iPhone locked.
+    /// The copy can still be read until the next one replaces it.
+    private static let retryDelays: [TimeInterval] = [6, 20, 45]
+
     private let center = UNUserNotificationCenter.current()
+    /// Some of these calls wait for iOS to answer, which must not hold up the app's launch. They stay in order.
+    private let centerQueue = DispatchQueue(label: "com.oliverames.clipboard.CopyNotifier", qos: .userInitiated)
+
     private let lockMonitor = LockMonitor()
     private var pendingCopies = PendingCopies()
 
@@ -92,6 +99,21 @@ final class CopyNotifier
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
         }
 
+        self.notify(for: copy)
+
+        // The notification for the automation is a quiet one, so sending it again shows nothing new.
+        for delay in Self.retryDelays
+        {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard self.pendingCopies.copies.last == copy, UserDefaults.shared.backgroundSavingMethod == .automatic, !UserDefaults.shared.isSavingPaused else { return }
+                Diagnostics.shared.log("Trying the automation again after \(Int(delay)) seconds.")
+                self.notify(for: copy)
+            }
+        }
+    }
+
+    private func notify(for copy: PendingCopies.Copy)
+    {
         guard !self.lockMonitor.isLocked else { return Diagnostics.shared.log("Posted nothing, because the iPhone is locked.") }
         self.notifiedCopy = copy
         UserDefaults.shared.notifiedCopyIdentifier = copy.identifier
@@ -106,13 +128,15 @@ final class CopyNotifier
         content.interruptionLevel = showsBanner ? .active : .passive
 
         let request = UNNotificationRequest(identifier: Self.notificationIdentifier, content: content, trigger: nil)
-        self.center.add(request) { (error) in
-            Diagnostics.shared.log("Posted a copy notification; error=\(error.map { String(describing: $0) } ?? "none")")
-            CaptureLedger.shared.record(.notificationPosted, note: error.map { String(describing: $0) })
+        self.centerQueue.async {
+            self.center.add(request) { (error) in
+                Diagnostics.shared.log("Posted a copy notification; error=\(error.map { String(describing: $0) } ?? "none")")
+                CaptureLedger.shared.record(.notificationPosted, note: error.map { String(describing: $0) })
 
-            // It may have locked while the notification was on its way.
-            DispatchQueue.main.async {
-                if self.lockMonitor.isLocked { self.removeNotification() }
+                // It may have locked while the notification was on its way.
+                DispatchQueue.main.async {
+                    if self.lockMonitor.isLocked { self.removeNotification() }
+                }
             }
         }
 
@@ -133,11 +157,21 @@ final class CopyNotifier
         if let notifiedCopy, notifiedCopy.date <= date { self.removeNotification() }
     }
 
+    /// Gives up on the copies still waiting, because one made during a pause replaced them. Trying the automation again
+    /// would save that one.
+    func discardPendingCopies()
+    {
+        self.recordMissedCopies(self.pendingCopies.settle(readAt: Date()).settled.count)
+        self.removeNotification()
+    }
+
     private func removeNotification()
     {
         self.notifiedCopy = nil
-        self.center.removePendingNotificationRequests(withIdentifiers: [Self.notificationIdentifier])
-        self.center.removeDeliveredNotifications(withIdentifiers: [Self.notificationIdentifier])
+        self.centerQueue.async {
+            self.center.removePendingNotificationRequests(withIdentifiers: [Self.notificationIdentifier])
+            self.center.removeDeliveredNotifications(withIdentifiers: [Self.notificationIdentifier])
+        }
     }
 
     private func recordMissedCopies(_ count: Int)

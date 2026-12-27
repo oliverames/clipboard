@@ -65,6 +65,10 @@ struct SaveClipboardIntent: AppIntent
         {
             return .result(dialog: "That clipboard item is already in Clipboard.")
         }
+        catch PasteboardError.blankItem
+        {
+            return .result(dialog: "There was only empty text on the clipboard, so nothing was saved.")
+        }
 
         return .result(dialog: "Saved the clipboard to Clipboard.")
     }
@@ -248,13 +252,9 @@ private enum ShortcutSaving
                 }
             }
         }
-        catch PasteboardError.duplicateItem
+        catch let error as PasteboardError where error.isSkippedCopy
         {
-            // Two notifications close together both read the newer copy.
-        }
-        catch PasteboardError.privateItem
-        {
-            // Skipped on purpose.
+            // Left out on purpose. For a duplicate, two notifications close together both read the newer copy.
         }
 
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)

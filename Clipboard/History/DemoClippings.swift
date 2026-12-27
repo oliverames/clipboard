@@ -15,6 +15,7 @@
 
 import UIKit
 import CoreData
+import UniformTypeIdentifiers
 
 import ClipboardKit
 
@@ -46,12 +47,43 @@ private extension DemoClippings
 {
     struct Sample
     {
-        var object: NSItemProviderWriting
+        var objects: [NSItemProviderWriting]
         var minutesAgo: Double
         var isFavorite = false
         var isPinned = false
         var isTrashed = false
         var listName: String?
+
+        init(object: NSItemProviderWriting, minutesAgo: Double, isFavorite: Bool = false, isPinned: Bool = false, isTrashed: Bool = false, listName: String? = nil)
+        {
+            self.init(objects: [object], minutesAgo: minutesAgo, isFavorite: isFavorite, isPinned: isPinned, isTrashed: isTrashed, listName: listName)
+        }
+
+        init(objects: [NSItemProviderWriting], minutesAgo: Double, isFavorite: Bool = false, isPinned: Bool = false, isTrashed: Bool = false, listName: String? = nil)
+        {
+            self.objects = objects
+            self.minutesAgo = minutesAgo
+            self.isFavorite = isFavorite
+            self.isPinned = isPinned
+            self.isTrashed = isTrashed
+            self.listName = listName
+        }
+    }
+
+    /// A one-page PDF with a name.
+    final class Document: NSObject, NSItemProviderWriting
+    {
+        static let writableTypeIdentifiersForItemProvider = [UTType.pdf.identifier]
+
+        func loadData(withTypeIdentifier typeIdentifier: String, forItemProviderCompletionHandler completionHandler: @escaping @Sendable (Data?, Error?) -> Void) -> Progress?
+        {
+            let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+            completionHandler(UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+                context.beginPage()
+                ("Trip Itinerary" as NSString).draw(at: CGPoint(x: 72, y: 72), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 32)])
+            }, nil)
+            return nil
+        }
     }
 
     static func seed(in context: NSManagedObjectContext)
@@ -72,6 +104,8 @@ private extension DemoClippings
             Sample(object: "The quick brown fox jumps over the lazy dog." as NSString, minutesAgo: 1),
             Sample(object: NSURL(string: "https://developer.apple.com/design/human-interface-guidelines/")!, minutesAgo: 4, isFavorite: true),
             Sample(object: self.makeImage(), minutesAgo: 9),
+            Sample(object: Document(), minutesAgo: 11),
+            Sample(objects: [self.makeImage(), self.makeImage([.systemTeal, .systemIndigo]), self.makeImage([.systemGreen, .systemYellow])], minutesAgo: 13),
             Sample(object: code as NSString, minutesAgo: 16, isPinned: true, listName: "Snippets"),
             Sample(object: "Order #48213 ships Tuesday" as NSString, minutesAgo: 34, isPinned: true),
             Sample(object: richText, minutesAgo: 52, isFavorite: true, listName: "Work"),
@@ -96,8 +130,12 @@ private extension DemoClippings
         {
             group.enter()
 
-            let provider = NSItemProvider(object: sample.object)
-            PasteboardItemRepresentation.representations(for: provider, in: context) { representations in
+            let providers = sample.objects.map { (object) in
+                let provider = NSItemProvider(object: object)
+                if object is Document { provider.suggestedName = "Trip Itinerary" }
+                return provider
+            }
+            PasteboardItemRepresentation.representations(for: providers, in: context) { representations in
                 defer { group.leave() }
                 guard let item = PasteboardItem(representations: representations, context: context) else { return }
 
@@ -120,6 +158,7 @@ private extension DemoClippings
                 do
                 {
                     try context.save()
+                    DatabaseManager.shared.classifyClippings()
                 }
                 catch
                 {
@@ -129,11 +168,11 @@ private extension DemoClippings
         }
     }
 
-    static func makeImage() -> UIImage
+    static func makeImage(_ gradientColors: [UIColor] = [.systemOrange, .systemPink]) -> UIImage
     {
         let size = CGSize(width: 600, height: 400)
         return UIGraphicsImageRenderer(size: size).image { context in
-            let colors = [UIColor.systemOrange.cgColor, UIColor.systemPink.cgColor] as CFArray
+            let colors = gradientColors.map(\.cgColor) as CFArray
             let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
             context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
 

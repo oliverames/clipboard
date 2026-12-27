@@ -15,6 +15,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
 {
     var window: UIWindow?
 
+    /// The clipping tapped in the widget, until it's copied.
+    private var requestedClippingURL: URL?
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions)
     {
         // Use this method to optionally configure and attach the UIWindow `window` to the provided UIWindowScene `scene`.
@@ -54,6 +57,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
             guard case .success = result else { return }
             DispatchQueue.main.async { SmartCategorizer.shared.run() }
         }
+
+        guard self.requestedClippingURL == nil else { return self.copyRequestedClipping() }
 
         // Don't ask to paste before setup has explained why.
         guard UserDefaults.shared.hasCompletedOnboarding else { return }
@@ -126,6 +131,16 @@ private extension SceneDelegate
             }
         #endif
 
+        case "copy":
+            // The widget's clippings open this. An extension can't write to the pasteboard while the phone shows another app.
+            let components = URLComponents(url: context.url, resolvingAgainstBaseURL: false)
+            guard let itemURL = components?.queryItems?.first(where: { $0.name == "id" })?.value.flatMap(URL.init(string:)) else { return }
+
+            self.requestedClippingURL = itemURL
+
+            // iOS hides the pasteboard until the scene is active, and `sceneDidBecomeActive` continues from there.
+            if self.window?.windowScene?.activationState == .foregroundActive { self.copyRequestedClipping() }
+
         case "settings":
             let openURL = URL(string: UIApplication.openSettingsURLString)!
             UIApplication.shared.open(openURL, options: [:], completionHandler: nil)
@@ -134,5 +149,23 @@ private extension SceneDelegate
             break
         }
     }
-}
 
+    /// Copies the clipping tapped in the widget, once the copy it replaces is saved.
+    func copyRequestedClipping()
+    {
+        guard let itemURL = self.requestedClippingURL else { return }
+        self.requestedClippingURL = nil
+
+        DatabaseManager.shared.prepare { (result) in
+            guard case .success = result else { return }
+
+            DispatchQueue.main.async {
+                ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUponBecomingActive {
+                    guard let item = DatabaseManager.shared.clipping(at: itemURL) else { return }
+                    UIPasteboard.general.copy(item)
+                    self.window?.rootViewController?.confirm()
+                }
+            }
+        }
+    }
+}
