@@ -148,6 +148,9 @@ class HistoryViewController: UIViewController
         self.collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.collectionView.delegate = self
         self.collectionView.keyboardDismissMode = .onDrag
+
+        // The last clipping can scroll clear of the message that offers Undo.
+        self.collectionView.contentInset.bottom = 72
         self.view.addSubview(self.collectionView)
         self.updateBackgroundColor()
 

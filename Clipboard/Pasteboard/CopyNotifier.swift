@@ -44,6 +44,9 @@ final class CopyNotifier
     private static let retryDelays: [TimeInterval] = [6, 20, 45]
 
     private let center = UNUserNotificationCenter.current()
+    /// Some of these calls wait for iOS to answer, which must not hold up the app's launch. They stay in order.
+    private let centerQueue = DispatchQueue(label: "com.oliverames.clipboard.CopyNotifier", qos: .userInitiated)
+
     private let lockMonitor = LockMonitor()
     private var pendingCopies = PendingCopies()
 
@@ -125,13 +128,15 @@ final class CopyNotifier
         content.interruptionLevel = showsBanner ? .active : .passive
 
         let request = UNNotificationRequest(identifier: Self.notificationIdentifier, content: content, trigger: nil)
-        self.center.add(request) { (error) in
-            Diagnostics.shared.log("Posted a copy notification; error=\(error.map { String(describing: $0) } ?? "none")")
-            CaptureLedger.shared.record(.notificationPosted, note: error.map { String(describing: $0) })
+        self.centerQueue.async {
+            self.center.add(request) { (error) in
+                Diagnostics.shared.log("Posted a copy notification; error=\(error.map { String(describing: $0) } ?? "none")")
+                CaptureLedger.shared.record(.notificationPosted, note: error.map { String(describing: $0) })
 
-            // It may have locked while the notification was on its way.
-            DispatchQueue.main.async {
-                if self.lockMonitor.isLocked { self.removeNotification() }
+                // It may have locked while the notification was on its way.
+                DispatchQueue.main.async {
+                    if self.lockMonitor.isLocked { self.removeNotification() }
+                }
             }
         }
 
@@ -155,8 +160,10 @@ final class CopyNotifier
     private func removeNotification()
     {
         self.notifiedCopy = nil
-        self.center.removePendingNotificationRequests(withIdentifiers: [Self.notificationIdentifier])
-        self.center.removeDeliveredNotifications(withIdentifiers: [Self.notificationIdentifier])
+        self.centerQueue.async {
+            self.center.removePendingNotificationRequests(withIdentifiers: [Self.notificationIdentifier])
+            self.center.removeDeliveredNotifications(withIdentifiers: [Self.notificationIdentifier])
+        }
     }
 
     private func recordMissedCopies(_ count: Int)
