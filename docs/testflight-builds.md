@@ -6,6 +6,7 @@ Before archiving, run `python3 scripts/configure-diagnostics.py` so the build ca
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (22) | 2026-12-26 | 9f6814d | Fixes the crash while reading copied web pages. Previews of them no longer show page fonts, colors or pictures. Crash reporting is off. |
 | 1.2 (21) | 2026-12-26 | 99b5e9b | Fixes the crash while merging changes from the widget and extensions. Undo covers changes made in the app only. Crash reporting is off. |
 | 1.2 (20) | 2026-12-26 | f76283b | Saves copies in the background through a hidden notification and a Shortcuts automation, or a swipe on a banner; columns and smart categories; link pictures, Undo and a pause; locations no longer recorded; fixes for purged pins, returning clippings and an empty history on a cold launch. Crash reporting is off. |
 | 1.2 (19) | 2026-10-26 | 4f18c2d | Sentry crash and error reporting with privacy filtering and a Share Crash Reports setting; removed saved-clipping coordinate log output. |
@@ -19,6 +20,14 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 22 delivery
+
+Archived December 26 from clean main `9f6814d`, after the tests passed on that commit. Build 21's code fails the new test. The app and its four extensions report 1.2 (22), share the App Group, and pass strict signature checks. Apple's validation and upload succeeded (delivery `c241e728-95eb-46d0-9079-f23975c611d0`). IPA SHA-256: `c664d75a9291da5338813e6d78e69da364906c7e0a7cc8fb048253645c552c34`.
+
+App Store Connect confirms the build is `VALID`, for internal testing only, with its testing notes saved. It shipped without a phone test because build 21 kept crashing, and the notes say so. The phone test is in [#20](https://github.com/oliverames/clipboard/issues/20).
+
+Both builds went through a stress test in the simulator first: 300 made-up clippings, more arriving every half second, and scrolling, Copy As, trash, undo, permanent deletion, text sizes, folding, and leaving and returning. Build 21 crashed in both scrolling runs and in 6 of 24 launches. Build 22 didn't crash in five full rounds or 48 launches, and memory stayed under 200 MB. Its first launch froze for up to 2.6 seconds while sorting the clippings, which build 21 also does ([#29](https://github.com/oliverames/clipboard/issues/29)).
 
 ## Build 21 delivery
 
