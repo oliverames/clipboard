@@ -72,23 +72,23 @@ final class HistoryStorageTests: XCTestCase
     /// Core Data's undo manager crashed here: a clipping trashed, deleted for good, and only then heard about.
     @MainActor func testHistoryOfADeletedClippingMerges() async throws
     {
-        let (manager, list) = try await self.makeManagerOnDisk(clippings: 3)
+        let (manager, widget, list) = try await self.makeManagerOnDisk(clippings: 3)
         let context = manager.persistentContainer.viewContext
         let undoManager = UndoManager()
         manager.undoManager = undoManager
         defer { withExtendedLifetime(undoManager) {} }
 
         // The widget saves a clipping that the list hasn't heard about.
-        try await self.change(in: manager) { (items) in
+        try await self.change(in: widget) { (items) in
             self.addClipping("From the widget", date: Date(), to: items[0].managedObjectContext!)
         }
 
         // The person trashes the newest one they see, and the widget trashes its own.
         try XCTUnwrap(list.fetchedObjects?.first).trashedDate = Date()
         try manager.saveViewContext()
-        try await self.change(in: manager) { $0[0].trashedDate = Date() }
+        try await self.change(in: widget) { $0[0].trashedDate = Date() }
 
-        try await self.change(in: manager) { (items) in
+        try await self.change(in: widget) { (items) in
             items.filter { $0.trashedDate != nil }.forEach { $0.isMarkedForDeletion = true }
         }
         manager.purge()
@@ -100,7 +100,7 @@ final class HistoryStorageTests: XCTestCase
         try await self.wait { list.fetchedObjects?.count == 2 }
 
         // Later changes still arrive.
-        try await self.change(in: manager) { $0[0].trashedDate = Date() }
+        try await self.change(in: widget) { $0[0].trashedDate = Date() }
         manager.refresh()
         try await self.wait { list.fetchedObjects?.count == 1 }
         XCTAssertNil(context.undoManager)
@@ -108,7 +108,7 @@ final class HistoryStorageTests: XCTestCase
 
     @MainActor func testUndoAndRedoSurviveAMerge() async throws
     {
-        let (manager, list) = try await self.makeManagerOnDisk(clippings: 3)
+        let (manager, widget, list) = try await self.makeManagerOnDisk(clippings: 3)
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
         manager.undoManager = undoManager
@@ -130,7 +130,7 @@ final class HistoryStorageTests: XCTestCase
         try edit { manager.persistentContainer.viewContext.delete(clippingList) }
         try edit { item.trashedDate = Date() }
 
-        try await self.change(in: manager) { $0.last?.trashedDate = Date() }
+        try await self.change(in: widget) { $0.last?.trashedDate = Date() }
         manager.refresh()
         try await self.wait { list.fetchedObjects?.count == 1 }
 
@@ -144,8 +144,8 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(manager.persistentContainer.viewContext.hasChanges)
     }
 
-    /// A manager with a real store, which merges history as the app does, and the list of clippings that aren't in the trash.
-    @MainActor private func makeManagerOnDisk(clippings: Int) async throws -> (DatabaseManager, NSFetchedResultsController<PasteboardItem>)
+    /// A manager with a real store, a second container on the same store that stands in for the widget, and the list of clippings that aren't in the trash.
+    @MainActor private func makeManagerOnDisk(clippings: Int) async throws -> (DatabaseManager, NSPersistentContainer, NSFetchedResultsController<PasteboardItem>)
     {
         // The token of another test's store means nothing to this one.
         UserDefaults.shared.removeObject(forKey: "previousHistoryToken")
@@ -153,7 +153,8 @@ final class HistoryStorageTests: XCTestCase
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let manager = DatabaseManager(storeURL: directory.appendingPathComponent("Model.sqlite"))
+        let storeURL = directory.appendingPathComponent("Model.sqlite")
+        let manager = DatabaseManager(storeURL: storeURL)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             manager.prepare { continuation.resume(with: $0) }
         }
@@ -169,7 +170,16 @@ final class HistoryStorageTests: XCTestCase
         list.delegate = self
         try list.performFetch()
         XCTAssertEqual(list.fetchedObjects?.count, clippings)
-        return (manager, list)
+
+        // Changes made through the manager's own container reach the list without the history.
+        let widget = NSPersistentContainer(name: "Model", managedObjectModel: manager.persistentContainer.managedObjectModel)
+        let description = NSPersistentStoreDescription(url: storeURL)
+        description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        widget.persistentStoreDescriptions = [description]
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            widget.loadPersistentStores { continuation.resume(with: $1.map { .failure($0) } ?? .success(())) }
+        }
+        return (manager, widget, list)
     }
 
     /// `PasteboardItem.make` always saves to the shared manager's store, so it can't be used with another one.
@@ -184,10 +194,10 @@ final class HistoryStorageTests: XCTestCase
         item.setValue(representation, forKey: "preferredRepresentation")
     }
 
-    /// Changes clippings, newest first, in a context of their own.
-    private func change(in manager: DatabaseManager, _ change: @escaping ([PasteboardItem]) -> Void) async throws
+    /// Changes clippings, newest first, as the widget does.
+    private func change(in widget: NSPersistentContainer, _ change: @escaping ([PasteboardItem]) -> Void) async throws
     {
-        let context = manager.persistentContainer.newBackgroundContext()
+        let context = widget.newBackgroundContext()
         try await context.perform {
             let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
             fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO")
@@ -197,14 +207,14 @@ final class HistoryStorageTests: XCTestCase
         }
     }
 
-    @MainActor private func wait(until isDone: () throws -> Bool) async throws
+    @MainActor private func wait(line: UInt = #line, until isDone: () throws -> Bool) async throws
     {
         for _ in 0 ..< 500
         {
             if try isDone() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTFail("Timed out.")
+        XCTFail("Timed out.", line: line)
     }
 
     @MainActor private func items() throws -> [PasteboardItem]

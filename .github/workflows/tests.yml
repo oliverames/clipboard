@@ -42,7 +42,7 @@ jobs:
             jq -r '.testFailures[] | "\(.testIdentifierString)\n    \(.failureText)\n"'
 
           # A crash's reason is only in its crash report.
-          for report in ~/Library/Logs/DiagnosticReports/*.ips; do
+          for report in ~/Library/Logs/DiagnosticReports/{xctest,Clipboard}*.ips; do
             [ -e "$report" ] || continue
             echo "$(basename "$report")"
             tail -n +2 "$report" | jq -r '
