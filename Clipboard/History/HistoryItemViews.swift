@@ -199,6 +199,43 @@ private struct HistoryMetadata: View
 }
 
 /// The filter chips above the history: one per content type, then one per smart category in use.
+/// Says above the history that an older shortcut needs replacing.
+struct OldShortcutNote: View
+{
+    var onSetUp: () -> Void
+    var onDismiss: () -> Void
+
+    var body: some View {
+        // The list's header dims its text, so the colors are named.
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Images Need the New Shortcut")
+                .font(.headline)
+                .foregroundStyle(Color(.label))
+                .padding(.trailing, 32)
+            Text("Your shortcut still saves links and text, but no longer images or formatting. Adding the new one takes five taps.")
+                .font(.subheadline)
+                .foregroundStyle(Color(.secondaryLabel))
+            Button("Set Up", action: self.onSetUp)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .overlay(alignment: .topTrailing) {
+            Button("Dismiss", systemImage: "xmark", action: self.onDismiss)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(Color(.secondaryLabel))
+                .font(.system(size: 18))
+                .frame(width: 52, height: 52)
+                .contentShape(.rect)
+        }
+        .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+}
+
 struct FilterBar: View
 {
     var selection: ContentFilter

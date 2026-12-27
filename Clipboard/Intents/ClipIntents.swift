@@ -140,6 +140,8 @@ struct IsImageOrFormattedTextIntent: AppIntent
 
     func perform() async throws -> some IntentResult & ReturnsValue<Bool>
     {
+        UserDefaults.shared.hidesOldShortcutNote = true
+
         switch self.content
         {
         case .link, .text: return .result(value: false)

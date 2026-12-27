@@ -39,6 +39,29 @@ class SettingsViewController: ReservedRegionHostingController<AnyView>
     }
 }
 
+/// The shortcut's setup page on its own, for the note above the history.
+class ShortcutSetupViewController: ReservedRegionHostingController<AnyView>
+{
+    init()
+    {
+        super.init(rootView: AnyView(EmptyView()))
+
+        self.rootView = AnyView(NavigationStack {
+            AutomationSetupView()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", systemImage: "checkmark", role: .confirm) { [weak self] in self?.dismiss(animated: true) }
+                    }
+                }
+        })
+    }
+
+    @MainActor required dynamic init?(coder aDecoder: NSCoder)
+    {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
 struct SettingsView: View
 {
     var onShowSetupGuide: () -> Void
@@ -157,7 +180,21 @@ struct SettingsView: View
 
                     if self.savingMethod == .automatic
                     {
-                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Shortcut", systemImage: "square.2.layers.3d") }
+                        NavigationLink { AutomationSetupView() } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Set Up the Shortcut")
+                                    if UserDefaults.shared.needsOldShortcutNote
+                                    {
+                                        Text("Images need the new shortcut")
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "square.2.layers.3d")
+                            }
+                        }
                     }
 
                     if self.savingMethod != .off

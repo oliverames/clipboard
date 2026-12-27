@@ -127,6 +127,18 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Whether the note about replacing an older shortcut is done with, because the new one has run or the note was closed.
+    @objc dynamic var hidesOldShortcutNote: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// Whether to say that the person's shortcut no longer saves images. Until build 24 one action took everything.
+    /// The new shortcut checks each copy before it saves, so one that has saved without ever checking is an older one.
+    var needsOldShortcutNote: Bool {
+        self.backgroundSavingMethod == .automatic && self.lastShortcutClippingDate != nil && !self.hidesOldShortcutNote
+    }
+
     /// What the newest clipping held, if it was deleted for good. The copy can still be on the pasteboard then, and reading
     /// it again mustn't bring it back. These are hashes, and the next clipping saved clears them.
     @objc dynamic var deletedCopyDigests: [String] {
