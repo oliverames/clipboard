@@ -28,7 +28,9 @@
   back into itself during layout, and that is fixed, but the crash didn't happen again on the old build either, so
   the cause isn't proven.
 - With Settings open, two spells in the background didn't end the app. The cause of the crash stays open in #13.
-- Next: TestFlight build 20, then the phone checks in #20 and #22. Other follow-ups are #14 to #19 and #21.
+- TestFlight build 20 went out from f76283b. Next: the phone checks in #20. Other follow-ups are #13 to #19, #21, #23 and #24.
+- App Store Connect rejects `FALSEPREDICATE` as an activation rule, though it builds and runs. ClipboardCapture now uses a
+  dictionary that supports nothing, and it still stays out of the share sheet.
 - The history and Settings say whether background saving is on, paused, off or not set up.
 - Added a pause, a widget button that trashes the latest clipping, and skipping of private copies.
 - Link previews find sharper icons and show page photos. Trashing a clipping offers Undo and selects the next one.

@@ -6,9 +6,18 @@ Before archiving, run `python3 scripts/configure-diagnostics.py` so the build ca
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (20) | 2026-12-26 | f76283b | Saves copies in the background through a hidden notification and a Shortcuts automation, or a swipe on a banner; columns and smart categories; link pictures, Undo and a pause; locations no longer recorded; fixes for purged pins, returning clippings and an empty history on a cold launch. Crash reporting is off. |
 | 1.2 (19) | 2026-10-26 | 4f18c2d | Sentry crash and error reporting with privacy filtering and a Share Crash Reports setting; removed saved-clipping coordinate log output. |
 | 1.2 (18) | 2026-10-25 | 9f32254 | Liquid Glass icon; redesigned history list and grid, detail, Copy As, Settings, onboarding, map, keyboard, and widget; fix for the crash when opening a clipping; capture ledger and Settings > Diagnostics (off by default in release builds); change-count de-duplication and reload coalescing; place names stored on the clipping (Core Data Model 2, lightweight migration). |
 | 1.2 (17) | 2026-10-25 | 9b80ff9 | Background capture through the Clipboard widget; cached link previews; clipboard contents no longer logged. |
+
+Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 20 delivery
+
+Archived December 26 from clean main `f76283b`, after the tests passed on that commit. The app and its four extensions report 1.2 (20), share the App Group, and pass strict signature checks. Xcode made store profiles for ClipboardNotification and ClipboardCapture by itself. Apple's validation and upload succeeded (delivery `2ce4e025-ed2e-4bee-9f14-791a47997859`). IPA SHA-256: `9c0a1b7abc6a5572a585bb5498a10aa346884964bf4e23e8072326a4a71819bc`.
+
+App Store Connect confirms the build is `VALID`, for internal testing only, and `IN_BETA_TESTING` for the group's one tester, with its testing notes saved. The Sentry key was missing from 1Password, so the build can't send crash reports ([#24](https://github.com/oliverames/clipboard/issues/24)), and no symbol files were uploaded to Sentry.
 
 ## Build 19 delivery
 
