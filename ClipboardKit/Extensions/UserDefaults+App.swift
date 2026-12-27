@@ -121,6 +121,12 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// When a shortcut last heard that a copy needs the action that takes files.
+    @objc dynamic var shortcutFileRequestDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     /// What the newest clipping held, if it was deleted for good. The copy can still be on the pasteboard then, and reading
     /// it again mustn't bring it back. These are hashes, and the next clipping saved clears them.
     @objc dynamic var deletedCopyDigests: [String] {

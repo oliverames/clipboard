@@ -69,6 +69,21 @@ final class HistoryStorageTests: XCTestCase
         try await self.save("Deleted")
     }
 
+    /// Shortcuts passes on a link as a URL, and the app reads both of its formats.
+    @MainActor func testALinkFromAShortcutIsSavedOnceAsALink() async throws
+    {
+        let url = try XCTUnwrap(URL(string: "https://example.com/a%20b?c=d"))
+        try await self.save(PasteboardItemRepresentation.snapshot(of: url), isFromShortcut: true)
+
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(item.preferredRepresentation?.type, .url)
+        XCTAssertEqual(item.linkURL, url)
+        XCTAssertEqual(item.contentText, url.absoluteString)
+
+        await self.assertSkipped(url.absoluteString)
+        XCTAssertEqual(try self.items().count, 1)
+    }
+
     /// UIPasteboard's own format for a link also reads as UTF-16 text, which was saved as the address.
     @MainActor func testALinkStoredAsAPropertyListKeepsItsAddress() async throws
     {

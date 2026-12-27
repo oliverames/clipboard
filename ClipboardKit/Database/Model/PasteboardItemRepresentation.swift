@@ -151,6 +151,13 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
     }
 
+    /// A copied link and its address as text, the two formats most apps give one.
+    public static func snapshot(of url: URL) -> [String: Data]
+    {
+        let address = Data(url.absoluteString.utf8)
+        return [kUTTypeURL as String: address, kUTTypeUTF8PlainText as String: address]
+    }
+
     private static func url(from data: Data) -> URL?
     {
         // UIPasteboard stores a link as a property list of its address and base. Its bytes also read as UTF-16 text, so this goes first.

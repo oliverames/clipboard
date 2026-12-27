@@ -25,6 +25,7 @@ enum ClipIntentError: LocalizedError
     case latestClippingIsNotText
     case shortcutsAccessDisabled
     case backgroundSavingOff
+    case fileNotRequested
 
     var errorDescription: String? {
         switch self
@@ -33,6 +34,7 @@ enum ClipIntentError: LocalizedError
         case .latestClippingIsNotText: return NSLocalizedString("The latest clipping in Clipboard isn't text.", comment: "")
         case .shortcutsAccessDisabled: return NSLocalizedString("Shortcuts access is off. Turn on Allow Shortcuts Access in Clipboard's settings.", comment: "")
         case .backgroundSavingOff: return NSLocalizedString("Clipboard isn't set to save copies from a shortcut. Choose Save by Itself in Clipboard's settings.", comment: "")
+        case .fileNotRequested: return NSLocalizedString("This shortcut is set up wrong. If you copied a link, Shortcuts has already opened it, which can use up a one-time link. Nothing was saved. Delete this shortcut, then add the one in Clipboard's settings.", comment: "")
         }
     }
 }
@@ -66,51 +68,162 @@ struct SaveClipboardIntent: AppIntent
     }
 }
 
+/// What Shortcuts can pass on without opening a link. It downloads the page behind a link for any action that takes files.
+@UnionValue
+enum CopiedText
+{
+    case link(URL)
+    case text(String)
+    case formatted(AttributedString)
+}
+
 /// Saves what another action passes in. Unlike the app, the Shortcuts app can read the clipboard in the background,
 /// so an automation can get the clipboard and hand it over here.
 struct AddClippingIntent: AppIntent
 {
     static let title: LocalizedStringResource = "Add Clipping"
-    static let description = IntentDescription("Saves text, a link or an image to Clipboard without opening it. Use it after Get Clipboard.")
+    static let description = IntentDescription("Saves text or a link to Clipboard without opening it. Use it after Get Clipboard. Images need Add Image or Formatted Text.")
 
     static var supportedModes: IntentModes { .background }
 
     // It only adds to the history and returns nothing from it.
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
-    @Parameter(title: "Content", supportedContentTypes: [.text, .url, .image], inputConnectionBehavior: .connectToPreviousIntentResult)
-    var content: IntentFile
+    // Never a file, and optional because an image arrives as nothing. A required one would stop to ask for text.
+    @Parameter(title: "Content", inputConnectionBehavior: .connectToPreviousIntentResult)
+    var content: CopiedText?
 
     static var parameterSummary: some ParameterSummary { Summary("Add \(\.$content) to Clipboard") }
 
+    // It returns nothing, because Shortcuts can ask before it lets a shortcut end with a value.
     func perform() async throws -> some IntentResult
     {
-        // The copy may be the reason for the pause. With banners chosen, their notifications still start the automation,
-        // so it does nothing rather than report an error for each copy.
-        guard UserDefaults.shared.allowsSaving(by: .shortcut) else {
-            guard UserDefaults.shared.isSavingPaused || UserDefaults.shared.backgroundSavingMethod == .banner else { throw ClipIntentError.backgroundSavingOff }
+        guard try ShortcutSaving.isAllowed() else { return .result() }
+
+        let startDate = Date()
+        switch self.content
+        {
+        case .link(let url):
+            ShortcutSaving.record("link")
+            try await ShortcutSaving.save(PasteboardItemRepresentation.snapshot(of: url), startedAt: startDate)
+
+        case .text(let text):
+            ShortcutSaving.record("text")
+            try await ShortcutSaving.save([UTType.utf8PlainText.identifier: Data(text.utf8)], startedAt: startDate)
+
+        case .formatted(let text):
+            ShortcutSaving.record("formatted text, words only")
+            try await ShortcutSaving.save([UTType.utf8PlainText.identifier: Data(String(text.characters).utf8)], startedAt: startDate)
+
+        case nil:
+            // Nothing is marked as read, so the app counts the copy as missed.
+            ShortcutSaving.record("image or other, not saved")
+        }
+
+        return .result()
+    }
+}
+
+/// Tells a shortcut which of the two saving actions a copy needs, without opening a link.
+struct IsImageOrFormattedTextIntent: AppIntent
+{
+    static let title: LocalizedStringResource = "Is Image or Formatted Text"
+    static let description = IntentDescription("Checks whether a copy is an image or formatted text, rather than plain text or a link. It never opens a link.")
+
+    static var supportedModes: IntentModes { .background }
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+
+    @Parameter(title: "Content", inputConnectionBehavior: .connectToPreviousIntentResult)
+    var content: CopiedText?
+
+    static var parameterSummary: some ParameterSummary { Summary("Is \(\.$content) an image or formatted text") }
+
+    func perform() async throws -> some IntentResult & ReturnsValue<Bool>
+    {
+        switch self.content
+        {
+        case .link, .text: return .result(value: false)
+        case .formatted, nil: break
+        }
+
+        UserDefaults.shared.shortcutFileRequestDate = Date()
+        return .result(value: true)
+    }
+}
+
+/// Saves the copies Add Clipping can't. Shortcuts opens a link to make a file of it, so this may only follow a yes from the check above.
+struct AddImageOrFormattedTextIntent: AppIntent
+{
+    static let title: LocalizedStringResource = "Add Image or Formatted Text"
+    static let description = IntentDescription("Saves an image or formatted text to Clipboard. Use it only inside an If action that checks Is Image or Formatted Text. Anywhere else, Shortcuts opens the links you copy.")
+
+    static var supportedModes: IntentModes { .background }
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+
+    // Optional because a copy replaced while Shortcuts reads it arrives as nothing. A required one would stop to ask for
+    // a file, and no later copy is saved until someone answers.
+    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image], inputConnectionBehavior: .connectToPreviousIntentResult)
+    var content: IntentFile?
+
+    static var parameterSummary: some ParameterSummary { Summary("Add image or formatted text \(\.$content) to Clipboard") }
+
+    func perform() async throws -> some IntentResult
+    {
+        guard try ShortcutSaving.isAllowed() else { return .result() }
+
+        // Without a yes, the content could be a page Shortcuts just downloaded. The first time, Shortcuts asks before
+        // it passes the content on, so leave time to answer. The yes stays valid until then, because a person can have
+        // two copies of the shortcut, and both run for each copy.
+        guard let requestDate = UserDefaults.shared.shortcutFileRequestDate, abs(requestDate.timeIntervalSinceNow) < 120 else { throw ClipIntentError.fileNotRequested }
+
+        guard let content = self.content else
+        {
+            // As in Add Clipping, the app counts the copy as missed.
+            ShortcutSaving.record("nothing, not saved")
             return .result()
         }
 
-        let startDate = Date()
-        let types = self.content.availableContentTypes
+        let data = content.data
+        let type = content.type ?? .data
 
-        // Never the content itself, only its formats.
-        CaptureLedger.shared.record(.shortcutRan, changeCount: UIPasteboard.general.changeCount, note: types.map(\.identifier).joined(separator: " "))
+        if type.conforms(to: .rtf)
+        {
+            ShortcutSaving.record("formatted text")
+            let text = try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
+            try await ShortcutSaving.save([type.identifier: data, UTType.utf8PlainText.identifier: Data(text.utf8)], startedAt: requestDate)
+        }
+        else if type.conforms(to: .image)
+        {
+            ShortcutSaving.record("image")
+            try await ShortcutSaving.save([type.identifier: data], startedAt: requestDate)
+        }
 
+        return .result()
+    }
+}
+
+/// What the saving actions share.
+private enum ShortcutSaving
+{
+    static func isAllowed() throws -> Bool
+    {
+        if UserDefaults.shared.allowsSaving(by: .shortcut) { return true }
+
+        // The copy may be the reason for the pause. With banners chosen, their notifications still start the automation,
+        // so it does nothing rather than report an error for each copy.
+        guard UserDefaults.shared.isSavingPaused || UserDefaults.shared.backgroundSavingMethod == .banner else { throw ClipIntentError.backgroundSavingOff }
+        return false
+    }
+
+    /// Notes what kind of copy arrived, never the copy itself.
+    static func record(_ kind: String)
+    {
+        CaptureLedger.shared.record(.shortcutRan, changeCount: UIPasteboard.general.changeCount, note: kind)
+    }
+
+    static func save(_ snapshot: [String: Data], startedAt startDate: Date) async throws
+    {
         try await DatabaseManager.shared.prepareStore()
-
-        // The marks of a private copy have to stay in, so the copy is skipped below.
-        var snapshot = types.map(\.identifier).filter(PrivateCopy.markers.contains).reduce(into: [String: Data]()) { $0[$1] = Data() }
-        for type in types where [.text, .url, .image].contains(where: type.conforms(to:))
-        {
-            snapshot[type.identifier] = try? await self.content.data(contentType: type)
-        }
-
-        if snapshot.isEmpty
-        {
-            snapshot[(self.content.type ?? .utf8PlainText).identifier] = self.content.data
-        }
 
         do
         {
@@ -136,8 +249,6 @@ struct AddClippingIntent: AppIntent
             CopyNotifier.shared.settle(readAt: startDate)
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
         }
-
-        return .result()
     }
 }
 

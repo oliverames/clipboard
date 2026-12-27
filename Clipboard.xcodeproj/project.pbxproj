@@ -851,6 +851,7 @@
 				BFC1F39522AF0D0E003AC21A /* Sources */,
 				BFC1F39622AF0D0E003AC21A /* Frameworks */,
 				BFC1F39722AF0D0E003AC21A /* Resources */,
+				BF2700000000000000000024 /* Bundle Shortcut */,
 				BF1D5C6D22B029190062F474 /* Embed Frameworks */,
 				BF1D5C9C22B042870062F474 /* Embed App Extensions */,
 			);
@@ -1019,6 +1020,24 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		BF2700000000000000000024 /* Bundle Shortcut */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle Shortcut";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"$SRCROOT/scripts/bundle-shortcut.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		96977484644A3D9920B78D3B /* Sources */ = {

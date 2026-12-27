@@ -33,3 +33,6 @@ design-reference/
 
 # Sentry DSN for local and release builds (scripts/configure-diagnostics.py)
 Config/Diagnostics.local.xcconfig
+
+# The shortcut Apple signed for a build (scripts/sign-shortcut.sh)
+Shortcut/Signed/
