@@ -115,7 +115,7 @@ public class DatabaseManager
 
     public static let shared = DatabaseManager()
     
-    public let persistentContainer: RSTPersistentContainer = PersistentContainer(name: "Model", bundle: Bundle(for: DatabaseManager.self))
+    public let persistentContainer: RSTPersistentContainer
     
     public private(set) var isStarted = false
     
@@ -151,11 +151,13 @@ public class DatabaseManager
     
     private init()
     {
+        self.persistentContainer = PersistentContainer(name: "Model", bundle: Bundle(for: DatabaseManager.self))
     }
 
-    /// A manager with its own store on disk, for tests.
+    /// A manager with its own store on disk, for tests. The model is shared, as Core Data can't tell which of two a class belongs to.
     init(storeURL: URL)
     {
+        self.persistentContainer = PersistentContainer(name: "Model", managedObjectModel: DatabaseManager.shared.persistentContainer.managedObjectModel)
         self.persistentContainer.persistentStoreDescriptions = [NSPersistentStoreDescription(url: storeURL)]
     }
 

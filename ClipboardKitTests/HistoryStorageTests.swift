@@ -74,11 +74,13 @@ final class HistoryStorageTests: XCTestCase
     {
         let (manager, list) = try await self.makeManagerOnDisk(clippings: 3)
         let context = manager.persistentContainer.viewContext
-        manager.undoManager = UndoManager()
+        let undoManager = UndoManager()
+        manager.undoManager = undoManager
+        defer { withExtendedLifetime(undoManager) {} }
 
         // The widget saves a clipping that the list hasn't heard about.
         try await self.change(in: manager) { (items) in
-            _ = PasteboardItem.make(item: "From the widget" as NSString, date: Date(), context: items[0].managedObjectContext!)
+            self.addClipping("From the widget", date: Date(), to: items[0].managedObjectContext!)
         }
 
         // The person trashes the newest one they see, and the widget trashes its own.
@@ -145,6 +147,9 @@ final class HistoryStorageTests: XCTestCase
     /// A manager with a real store, which merges history as the app does, and the list of clippings that aren't in the trash.
     @MainActor private func makeManagerOnDisk(clippings: Int) async throws -> (DatabaseManager, NSFetchedResultsController<PasteboardItem>)
     {
+        // The token of another test's store means nothing to this one.
+        UserDefaults.shared.removeObject(forKey: "previousHistoryToken")
+
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -156,7 +161,7 @@ final class HistoryStorageTests: XCTestCase
         let context = manager.persistentContainer.viewContext
         for index in 0 ..< clippings
         {
-            _ = PasteboardItem.make(item: "Clipping \(index)" as NSString, date: Date(timeIntervalSince1970: Double(index)), context: context)
+            self.addClipping("Clipping \(index)", date: Date(timeIntervalSince1970: Double(index)), to: context)
         }
         try context.save()
 
@@ -165,6 +170,18 @@ final class HistoryStorageTests: XCTestCase
         try list.performFetch()
         XCTAssertEqual(list.fetchedObjects?.count, clippings)
         return (manager, list)
+    }
+
+    /// `PasteboardItem.make` always saves to the shared manager's store, so it can't be used with another one.
+    private func addClipping(_ text: String, date: Date, to context: NSManagedObjectContext)
+    {
+        let representation = NSEntityDescription.insertNewObject(forEntityName: "PasteboardItemRepresentation", into: context)
+        representation.setValue(text, forKey: "string")
+
+        let item = NSEntityDescription.insertNewObject(forEntityName: "PasteboardItem", into: context)
+        item.setValue(date, forKey: "date")
+        item.setValue(NSOrderedSet(object: representation), forKey: "representations")
+        item.setValue(representation, forKey: "preferredRepresentation")
     }
 
     /// Changes clippings, newest first, in a context of their own.

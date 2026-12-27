@@ -40,3 +40,13 @@ jobs:
         run: |
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" |
             jq -r '.testFailures[] | "\(.testIdentifierString)\n    \(.failureText)\n"'
+
+          # A crash's reason is only in its crash report.
+          for report in ~/Library/Logs/DiagnosticReports/*.ips; do
+            [ -e "$report" ] || continue
+            echo "$(basename "$report")"
+            tail -n +2 "$report" | jq -r '
+              (.exception | "    \(.type) \(.signal)"),
+              ((.lastExceptionBacktrace // .threads[.faultingThread].frames)[:25][] | "    \(.symbol // .imageOffset)"),
+              (.asi // {} | to_entries[] | "    \(.key): \(.value | join(" "))")'
+          done
