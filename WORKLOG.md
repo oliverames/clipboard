@@ -5,7 +5,11 @@
 - The miss rate counted capture events, not copies, so retries and copies skipped on purpose changed it. Each copy now
   has one outcome, and iOS giving a background copy no number no longer matters.
 - Skipping a copy made during a pause relied on a flag that could outlive the pause. It now follows from the pause's dates
-  and the last time the app looked at the clipboard. If the app was closed the whole time it can't tell, so it asks.
+  and the last time the app looked at the clipboard or heard a copy. A suspended app hears nothing, so unless it heard one
+  after the pause it asks.
+- A widget can't write to the clipboard, so tapping a clipping opens the app, which saves the current copy before replacing it.
+- Removing old notifications at launch waited for iOS on the main thread, and in the simulator that kept the store from
+  loading. `CopyNotifier` now does it on its own queue.
 - The secret detector was measured with 3,400 made-up secrets and 107 ordinary texts. Caught went from 58% to 69%, and
   ordinary text skipped by mistake from 18 to 1. Passphrases of plain words, all-lowercase words with digits, and hex keys
   still get through, because ordinary text looks the same. It stays off unless turned on, and setup now offers it.

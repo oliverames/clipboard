@@ -87,8 +87,8 @@ pull_ledger() { # pull_ledger <label>
 cat <<EOF
 Before you start:
   1. Install the Debug build on the phone from Xcode (this script won't install it).
-  2. Open Clipboard, finish onboarding: Allow Paste, Location = Always. Turn on Settings > Save Copies from
-     Other Apps and set up its automation to measure background capture.
+  2. Open Clipboard, finish onboarding: Allow Paste, Location = Always. In Clipboard's
+     settings choose Save by Itself and set up the shortcut to measure background capture.
 
 The test uses its own clippings and settings. Your own come back when it ends.
 EOF
