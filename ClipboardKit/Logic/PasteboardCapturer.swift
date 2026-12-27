@@ -119,7 +119,8 @@ private extension PasteboardCapturer
                         // Another copy can arrive while this one is being saved. It has no run of its own if
                         // its request was folded into this one, so save it now.
                         case .success where UIPasteboard.general.changeCount != changeCount: self.captureCurrentCopy(capture)
-                        case .success, .failure(PasteboardError.duplicateItem), .failure(PasteboardError.privateItem): self.finish(capture)
+                        case .success: self.finish(capture)
+                        case .failure(let error as PasteboardError) where error.isSkippedCopy: self.finish(capture)
                         case .failure(let error): self.finish(capture, error: error)
                         }
                     }

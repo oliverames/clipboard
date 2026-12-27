@@ -8,6 +8,7 @@
 
 import UIKit
 import SwiftUI
+import QuickLook
 
 import ClipboardKit
 
@@ -65,7 +66,8 @@ class ClippingDetailViewController: UIViewController
 
 private extension ClippingDetailViewController
 {
-    var isTrashed: Bool { self.pasteboardItem.trashedDate != nil }
+    /// Whether the clipping is in the Trash or past the history limit.
+    var isTrashed: Bool { self.pasteboardItem.trashedDate != nil || self.pasteboardItem.expiredDate != nil }
 
     func updateBarItems()
     {
@@ -91,7 +93,8 @@ private extension ClippingDetailViewController
             self.navigationItem.rightBarButtonItems = [favoriteButton, pinButton]
         }
 
-        let copyButton = UIBarButtonItem(title: NSLocalizedString("Copy", comment: ""), image: UIImage(systemName: "doc.on.doc"), primaryAction: UIAction(title: NSLocalizedString("Copy", comment: "")) { [weak self] _ in
+        // No symbol, so it says Copy. It's what most people open a clipping to do.
+        let copyButton = UIBarButtonItem(primaryAction: UIAction(title: NSLocalizedString("Copy", comment: "")) { [weak self] _ in
             self?.copyItem()
         })
         copyButton.style = .prominent
@@ -185,7 +188,7 @@ private extension ClippingDetailViewController
 
     func restoreItem()
     {
-        self.pasteboardItem.trashedDate = nil
+        self.pasteboardItem.restore()
         self.save()
         Haptics.success()
         self.navigationController?.popViewController(animated: true)
@@ -193,7 +196,7 @@ private extension ClippingDetailViewController
 
     @objc func shareItem(_ sender: UIBarButtonItem)
     {
-        let activityViewController = UIActivityViewController(activityItems: [self.pasteboardItem], applicationActivities: nil)
+        let activityViewController = UIActivityViewController(activityItems: self.pasteboardItem.activityItems, applicationActivities: nil)
         activityViewController.popoverPresentationController?.sourceItem = sender
         self.present(activityViewController, animated: true)
     }
@@ -230,7 +233,9 @@ struct ClippingDetailView: View
                 self.metadata(kind: kind)
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.top, 16)
+            // Leaves room to scroll the end clear of the message that offers Undo.
+            .padding(.bottom, 80)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
@@ -264,6 +269,24 @@ struct ClippingDetailView: View
 
     @ViewBuilder
     private func content(kind: ClippingKind) -> some View {
+        let files = self.item.files
+
+        if self.item.filesTitle != nil
+        {
+            ClippingFiles(item: self.item, files: files)
+        }
+        else
+        {
+            self.mainContent(kind: kind)
+
+            // Images and documents copied along with text.
+            let otherFiles = files.filter { $0.itemIndex > 0 }
+            if !otherFiles.isEmpty { ClippingFiles(item: self.item, files: otherFiles) }
+        }
+    }
+
+    @ViewBuilder
+    private func mainContent(kind: ClippingKind) -> some View {
         if let image = self.item.preferredRepresentation?.imageValue
         {
             // A small image keeps its own size, since stretching blurs it. A tall one leaves room for the details below.
@@ -367,56 +390,62 @@ struct ClippingDetailView: View
 
     @ViewBuilder
     private func metadata(kind: ClippingKind) -> some View {
-        let rows = self.details(kind: kind)
+        let rows = self.details
 
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { (index, row) in
-                MetadataRow(title: row.title, value: row.value)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(self.measurements)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
 
-                if index < rows.count - 1
-                {
-                    Divider().padding(.leading, 16)
+            if !rows.isEmpty
+            {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { (index, row) in
+                        MetadataRow(title: row.title, value: row.value)
+
+                        if index < rows.count - 1
+                        {
+                            Divider().padding(.leading, 16)
+                        }
+                    }
                 }
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func details(kind: ClippingKind) -> [(title: String, value: String)]
+    /// How large the clipping is, on one quiet line. The header already says what kind it is and when it was copied.
+    private var measurements: String
     {
-        let representation = self.item.preferredRepresentation
+        func size(_ byteCount: Int) -> String { byteCount.formatted(.byteCount(style: .file)) }
 
+        if let text = self.item.contentText
+        {
+            let words = text.split(whereSeparator: \.isWhitespace).count
+            return [
+                String(format: NSLocalizedString(text.count == 1 ? "%@ character" : "%@ characters", comment: ""), text.count.formatted()),
+                String(format: NSLocalizedString(words == 1 ? "%@ word" : "%@ words", comment: ""), words.formatted()),
+                size(text.utf8.count)
+            ].joined(separator: " · ")
+        }
+
+        let files = self.item.files
+        let image = files.count == 1 ? files.first?.imageValue : nil
+        return [
+            image.map { "\(Int($0.size.width * $0.scale)) × \(Int($0.size.height * $0.scale))" },
+            size(files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) })
+        ].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// How the clipping is filed.
+    private var details: [(title: String, value: String)]
+    {
         var details = [(title: String, value: String)]()
-        details.append((NSLocalizedString("Kind", comment: ""), kind.title))
 
         if let category = self.item.category
         {
             details.append((NSLocalizedString("Category", comment: ""), category.title))
-        }
-
-        if representation?.type != .image, let text = self.item.contentText
-        {
-            let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-            details.append((NSLocalizedString("Characters", comment: ""), text.count.formatted()))
-            details.append((NSLocalizedString("Words", comment: ""), words.formatted()))
-            details.append((NSLocalizedString("Size", comment: ""), ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count), countStyle: .file)))
-        }
-
-        if let image = representation?.imageValue
-        {
-            details.append((NSLocalizedString("Dimensions", comment: ""), "\(Int(image.size.width * image.scale)) × \(Int(image.size.height * image.scale))"))
-
-            if let data = representation?.dataValue
-            {
-                details.append((NSLocalizedString("Size", comment: ""), ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)))
-            }
-        }
-
-        details.append((NSLocalizedString("Copied", comment: ""), self.item.date.formatted(date: .abbreviated, time: .shortened)))
-
-        if let host = self.item.linkURL?.host()
-        {
-            details.append((NSLocalizedString("Source", comment: ""), host))
         }
 
         if !self.item.lists.isEmpty
@@ -425,12 +454,99 @@ struct ClippingDetailView: View
             details.append((NSLocalizedString("Lists", comment: ""), names.formatted(.list(type: .and))))
         }
 
+        if let expiredDate = self.item.expiredDate, self.item.trashedDate == nil
+        {
+            details.append((NSLocalizedString("Kept Until", comment: ""), expiredDate.addingTimeInterval(DatabaseManager.recoveryPeriod).formatted(date: .abbreviated, time: .omitted)))
+        }
+
         return details
     }
 }
 
-/// A label and value. They sit side by side while the value fits on one line there, and otherwise the value
-/// moves under its label, so a number or date never breaks across lines. Large text always stacks them.
+/// A clipping's documents, or its images when there are several. A tap opens one in Quick Look.
+private struct ClippingFiles: View
+{
+    var item: PasteboardItem
+    var files: [PasteboardItemRepresentation]
+
+    @State private var previewURLs = [URL]()
+    @State private var previewURL: URL?
+
+    @ScaledMetric(relativeTo: .body)
+    private var minimumWidth = 140.0
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: self.minimumWidth), spacing: 12)], spacing: 12) {
+            ForEach(self.files, id: \.objectID) { file in
+                Button { self.preview(file) } label: {
+                    if file.type == .document { self.document(file) } else { FileImage(file: file) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(file.documentName ?? file.type.localizedName))
+                .accessibilityHint(Text("Opens a preview."))
+            }
+        }
+        .quickLookPreview(self.$previewURL, in: self.previewURLs)
+    }
+
+    private func document(_ file: PasteboardItemRepresentation) -> some View
+    {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: "doc.fill")
+                .font(.largeTitle)
+                .foregroundStyle(ClippingKind.document.color)
+
+            Text(file.documentName ?? "")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(3)
+
+            Text([file.typeName, file.dataValue?.count.formatted(.byteCount(style: .file))].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(.rect)
+    }
+
+    private func preview(_ file: PasteboardItemRepresentation)
+    {
+        let urls = self.item.writeFiles()
+        let index = self.item.files.firstIndex(of: file) ?? 0
+        guard urls.indices.contains(index) else { return }
+
+        self.previewURLs = urls
+        self.previewURL = urls[index]
+    }
+}
+
+private struct FileImage: View
+{
+    var file: PasteboardItemRepresentation
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color(uiColor: .tertiarySystemFill)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image = self.image
+                {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(.rect)
+            .task(id: self.file.objectID) {
+                guard let data = self.file.dataValue else { return }
+                self.image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 800, height: 800))
+            }
+    }
+}
+
 private struct MetadataRow: View
 {
     var title: String

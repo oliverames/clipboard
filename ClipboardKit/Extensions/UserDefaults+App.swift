@@ -16,6 +16,8 @@ import Roxas
     case _25 = 25
     case _50 = 50
     case _100 = 100
+    case _250 = 250
+    case _500 = 500
 }
 
 public extension UserDefaults
@@ -170,9 +172,15 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
-    /// Whether the current copy was made during a pause, so it isn't saved once the pause ends.
-    @objc dynamic var hasSkippedCopy: Bool {
-        get { self.bool(forKey: #function) }
+    /// When the app last looked at the pasteboard while it was open. A copy it finds later was made after this.
+    @objc dynamic var pasteboardCheckDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// When the statistics in Diagnostics were last reset. They leave out anything before then.
+    @objc dynamic var statisticsStartDate: Date? {
+        get { self.object(forKey: #function) as? Date }
         set { self.set(newValue, forKey: #function) }
     }
 
@@ -211,7 +219,28 @@ public extension UserDefaults
 
     func resumeSaving()
     {
-        self.savingPauseEndDate = nil
+        // The end date stays, because the app may still have to tell which copies were made during the pause.
+        self.savingPauseEndDate = min(Date(), self.savingPauseEndDate ?? Date())
+    }
+
+    enum PausedCopyAnswer
+    {
+        case save
+        case skip
+        /// The copy was made while the app wasn't running, and it could be from the pause or from after it.
+        case unknown
+    }
+
+    /// Whether to save the current copy, given the last pause. iOS doesn't say when a copy was made.
+    ///
+    /// - Parameter wasHeardDuringPause: Whether saving was paused when the app heard the copy, or nil if it hasn't heard one since it started.
+    func pausedCopyAnswer(wasHeardDuringPause: Bool?) -> PausedCopyAnswer
+    {
+        guard !self.isSavingPaused else { return .skip }
+        if let wasHeardDuringPause { return wasHeardDuringPause ? .skip : .save }
+
+        guard let pauseEndDate = self.savingPauseEndDate, pauseEndDate > self.pasteboardCheckDate ?? .distantPast else { return .save }
+        return .unknown
     }
 
     func registerAppDefaults()

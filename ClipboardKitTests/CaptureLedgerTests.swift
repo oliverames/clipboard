@@ -26,63 +26,62 @@ final class CaptureLedgerTests: XCTestCase
 
     // MARK: Aggregation
 
-    func testStatsCountsEventsAndComputesMissRate()
+    private let start = Date(timeIntervalSinceReferenceDate: 0)
+
+    private func entry(_ event: CaptureEvent, at seconds: TimeInterval, changeCount: Int? = 0) -> CaptureLedgerEntry
     {
-        // changeCount 10: heard, reloaded, saved -> captured.
-        // changeCount 11: heard, reloaded, missed -> a miss.
-        // changeCount 12: heard, saved by the widget -> captured.
-        let entries: [CaptureLedgerEntry] = [
-            CaptureLedgerEntry(source: .app, event: .changeHeard, changeCount: 10),
-            CaptureLedgerEntry(source: .app, event: .reloadRequested, changeCount: 10, attempt: 1),
-            CaptureLedgerEntry(source: .widget, event: .widgetRan, changeCount: 10),
-            CaptureLedgerEntry(source: .widget, event: .saved, changeCount: 10),
-
-            CaptureLedgerEntry(source: .app, event: .changeHeard, changeCount: 11),
-            CaptureLedgerEntry(source: .app, event: .reloadRequested, changeCount: 11, attempt: 1),
-            CaptureLedgerEntry(source: .app, event: .missed, changeCount: 11, attempt: 9),
-
-            CaptureLedgerEntry(source: .app, event: .changeHeard, changeCount: 12),
-            CaptureLedgerEntry(source: .widget, event: .saved, changeCount: 12),
-        ]
-
-        let stats = CaptureLedger.stats(from: entries)
-
-        XCTAssertEqual(stats.changesHeard, 3)
-        XCTAssertEqual(stats.reloadsRequested, 2)
-        XCTAssertEqual(stats.widgetRuns, 1)
-        XCTAssertEqual(stats.saves, 2)
-        XCTAssertEqual(stats.misses, 1)
-
-        XCTAssertEqual(stats.changeCountsSeen, 3)   // 10, 11, 12
-        XCTAssertEqual(stats.changeCountsSaved, 2)  // 10, 12
-
-        XCTAssertNotNil(stats.missRate)
-        XCTAssertEqual(stats.missRate!, 1.0 / 3.0, accuracy: 0.0001)
-        XCTAssertEqual(stats.captureRate!, 2.0 / 3.0, accuracy: 0.0001)
+        CaptureLedgerEntry(date: self.start + seconds, source: .app, event: event, changeCount: changeCount)
     }
 
-    func testMissRateIsNilWhenNothingSeen()
+    /// Copies made while the app is in the background all report a change count of 0.
+    func testBackgroundCopiesAreCountedOneByOne()
     {
-        let stats = CaptureLedger.stats(from: [])
-        XCTAssertNil(stats.missRate)
-        XCTAssertNil(stats.captureRate)
-        XCTAssertEqual(stats.changeCountsSeen, 0)
+        let stats = CaptureLedger.stats(from: [
+            self.entry(.changeHeard, at: 0), self.entry(.changeHeard, at: 0.1), self.entry(.saved, at: 2),
+            self.entry(.changeHeard, at: 10), self.entry(.saved, at: 12),
+            // Two quick copies and one read, which gets the newer one.
+            self.entry(.changeHeard, at: 20), self.entry(.changeHeard, at: 21), self.entry(.saved, at: 23)
+        ])
+
+        XCTAssertEqual(stats.copies, 4)
+        XCTAssertEqual(stats.copiesSaved, 3)
+        XCTAssertEqual(stats.copiesMissed, 1)
+        XCTAssertEqual(stats.missRate, 0.25)
     }
 
-    func testDuplicateDoesNotCountAsASeparateSeenChangeCount()
+    func testCopiesLeftOutOnPurposeAreNotMisses()
     {
-        // The same change count saved and later re-run as a duplicate stays one capture.
-        let entries: [CaptureLedgerEntry] = [
-            CaptureLedgerEntry(event: .changeHeard, changeCount: 5),
-            CaptureLedgerEntry(event: .saved, changeCount: 5),
-            CaptureLedgerEntry(event: .widgetRan, changeCount: 5),
-            CaptureLedgerEntry(event: .duplicate, changeCount: 5),
-        ]
-        let stats = CaptureLedger.stats(from: entries)
-        XCTAssertEqual(stats.changeCountsSeen, 1)
-        XCTAssertEqual(stats.changeCountsSaved, 1)
-        XCTAssertEqual(stats.duplicates, 1)
+        let stats = CaptureLedger.stats(from: [
+            self.entry(.changeHeard, at: 0, changeCount: 4), self.entry(.skipped, at: 0, changeCount: 4),
+            self.entry(.changeHeard, at: 10, changeCount: 5), self.entry(.duplicate, at: 10, changeCount: 5)
+        ])
+
+        XCTAssertEqual(stats.copiesSkipped, 1)
+        XCTAssertEqual(stats.copiesSaved, 1)
         XCTAssertEqual(stats.missRate, 0)
+    }
+
+    func testOpeningTheAppFindsCopies()
+    {
+        let stats = CaptureLedger.stats(from: [
+            // The shortcut saved it, and the app sees that when it opens.
+            self.entry(.changeHeard, at: 0), self.entry(.saved, at: 2), self.entry(.duplicate, at: 100, changeCount: 8),
+            // Nothing saved this one until the app opened.
+            self.entry(.changeHeard, at: 200), self.entry(.saved, at: 900, changeCount: 9),
+            // The app wasn't running for this one.
+            self.entry(.saved, at: 2_000, changeCount: 12)
+        ])
+
+        XCTAssertEqual(stats.copies, 3)
+        XCTAssertEqual(stats.copiesSaved, 3)
+    }
+
+    func testANewCopyIsNotMissedYet()
+    {
+        let entries = [self.entry(.changeHeard, at: 0)]
+        XCTAssertEqual(CaptureLedger.stats(from: entries, now: self.start + 5).copiesPending, 1)
+        XCTAssertNil(CaptureLedger.stats(from: entries, now: self.start + 5).missRate)
+        XCTAssertEqual(CaptureLedger.stats(from: entries, now: self.start + 90).copiesMissed, 1)
     }
 
     // MARK: File round-trip
@@ -100,6 +99,14 @@ final class CaptureLedgerTests: XCTestCase
         XCTAssertEqual(entries.map { $0.event }, [.changeHeard, .reloadRequested, .saved])
         XCTAssertEqual(entries.first?.changeCount, 100)
         XCTAssertEqual(entries[1].attempt, 1)
+    }
+
+    /// Build 25 and earlier wrote dates without milliseconds.
+    func testOlderDatesStillLoad() throws
+    {
+        let line = #"{"date":"2026-12-26T10:00:00Z","source":"app","event":"saved","changeCount":3}"# + "\n"
+        try Data(line.utf8).write(to: self.directory.appendingPathComponent("capture-ledger.jsonl"))
+        XCTAssertEqual(CaptureLedger(directory: self.directory).loadEntries().map(\.changeCount), [3])
     }
 
     func testDisabledLedgerWritesNothing()

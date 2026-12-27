@@ -21,7 +21,12 @@ enum HistoryCollection: Hashable
     case history
     case favorites
     case trash
+    /// Clippings that went past the history limit and can still be put back.
+    case expired
     case list(NSManagedObjectID)
+
+    /// Whether these clippings are on their way out, so they can only be put back or deleted.
+    var isForRecovery: Bool { self == .trash || self == .expired }
 }
 
 /// The content types the history screen can filter to.
@@ -33,6 +38,7 @@ enum ContentFilter: CaseIterable
     case image
     case link
     case code
+    case document
 
     var title: String {
         switch self
@@ -43,6 +49,7 @@ enum ContentFilter: CaseIterable
         case .image: return NSLocalizedString("Images", comment: "")
         case .link: return NSLocalizedString("Links", comment: "")
         case .code: return NSLocalizedString("Code", comment: "")
+        case .document: return NSLocalizedString("Documents", comment: "")
         }
     }
 
@@ -55,6 +62,7 @@ enum ContentFilter: CaseIterable
         case .image: return "photo"
         case .link: return "link"
         case .code: return "chevron.left.forwardslash.chevron.right"
+        case .document: return "doc"
         }
     }
 
@@ -68,6 +76,7 @@ enum ContentFilter: CaseIterable
         case (.image, .image): return true
         case (.link, .link): return true
         case (.code, .code): return true
+        case (.document, .document): return true
         default: return false
         }
     }
@@ -108,15 +117,12 @@ class HistoryViewController: UIViewController
     private var searchText: String?
     private var matches = [NSManagedObjectID: FuzzyMatch]()
 
-    /// Code detection is the costly part of classifying a clipping, and a clipping's content never changes.
-    private var kinds = [NSManagedObjectID: ClippingKind]()
-
     private let thumbnailCache = NSCache<NSManagedObjectID, UIImage>()
     private var pendingThumbnails = Set<NSManagedObjectID>()
 
     private var defaultTitle: String?
     private var isEmpty = false
-    private var showsOldShortcutNote = UserDefaults.shared.needsOldShortcutNote
+    private var note: HistoryNote?
 
     private let _undoManager = UndoManager()
 
@@ -151,6 +157,8 @@ class HistoryViewController: UIViewController
         searchController.searchBar.placeholder = NSLocalizedString("Search Clippings", comment: "")
         self.navigationItem.searchController = searchController
         self.navigationItem.hidesSearchBarWhenScrolling = false
+        // At the bottom, the field would cover the last clippings.
+        self.navigationItem.preferredSearchBarPlacement = .stacked
         self.definesPresentationContext = true
 
         self.dataSource = self.makeDataSource()
@@ -166,9 +174,12 @@ class HistoryViewController: UIViewController
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.settingsDidChange(_:)), name: .settingsDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.backgroundSavingDidChange(_:)), name: .backgroundSavingDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.backgroundSavingDidChange(_:)), name: .didSkipPossiblyPausedCopy, object: nil)
 
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
             DispatchQueue.main.async {
+                // Clippings go past the new limit, or come back within it.
+                DatabaseManager.shared.purge()
                 self?.applySnapshot(animated: true)
             }
         }
@@ -291,6 +302,11 @@ class HistoryViewController: UIViewController
                 configuration.text = NSLocalizedString("Trash Is Empty", comment: "")
                 configuration.secondaryText = NSLocalizedString("Clippings you delete stay here until you empty the Trash.", comment: "")
 
+            case .expired:
+                configuration.image = UIImage(systemName: "clock.arrow.circlepath")
+                configuration.text = NSLocalizedString("No Older Clippings", comment: "")
+                configuration.secondaryText = NSLocalizedString("Clippings past your history limit stay here for up to 30 days.", comment: "")
+
             case .list:
                 configuration.image = UIImage(systemName: "list.bullet.rectangle")
                 configuration.text = NSLocalizedString("Empty List", comment: "")
@@ -399,13 +415,7 @@ private extension HistoryViewController
 
             header.contentConfiguration = UIHostingConfiguration {
                 VStack(spacing: 0) {
-                    if self.showsOldShortcutNote
-                    {
-                        OldShortcutNote(onSetUp: { [weak self] in self?.showShortcutSetup() }, onDismiss: {
-                            UserDefaults.shared.hidesOldShortcutNote = true
-                            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
-                        })
-                    }
+                    if let note = self.note { HistoryNoteView(note: note) }
 
                     FilterBar(selection: self.contentFilter,
                               categories: self.availableCategories,
@@ -484,6 +494,9 @@ private extension HistoryViewController
         case .trash:
             return PasteboardItem.trashFetchRequest()
 
+        case .expired:
+            return PasteboardItem.expiredFetchRequest()
+
         case .list(let objectID):
             let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
             let list = try? DatabaseManager.shared.persistentContainer.viewContext.existingObject(with: objectID) as? ClippingList
@@ -527,20 +540,14 @@ private extension HistoryViewController
 
     func kind(for item: PasteboardItem) -> ClippingKind
     {
-        if let kind = self.kinds[item.objectID]
-        {
-            return kind
-        }
-
-        let kind = ClippingKind(item)
-        self.kinds[item.objectID] = kind
-        return kind
+        // Older clippings get their kind stored in the background, and looking for code in all of them here would freeze the app.
+        return ClippingKind(item, detectsCode: false)
     }
 
     /// The text a row shows before any link preview arrives, which is also what search matches.
     func displayText(for item: PasteboardItem) -> String?
     {
-        return item.linkURL?.absoluteString ?? item.contentText
+        return item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle
     }
 
     func applySnapshot(animated: Bool)
@@ -684,7 +691,7 @@ private extension HistoryViewController
         }
         else
         {
-            title = item.contentText ?? kind.title
+            title = item.contentText ?? item.filesTitle ?? kind.title
 
             // Collapse runs of whitespace so a multi-line clipping fills its preview instead of showing blank lines.
             if kind != .image, !kind.isCode
@@ -692,7 +699,13 @@ private extension HistoryViewController
                 title = title.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
             }
 
-            if kind == .image
+            if kind == .document
+            {
+                let files = item.files
+                subtitle = files.count == 1 ? files[0].typeName : files.compactMap(\.documentName).formatted(.list(type: .and))
+            }
+
+            if kind == .image, item.files.count == 1
             {
                 subtitle = item.preferredRepresentation?.imageValue.map { "\(Int($0.size.width * $0.scale)) × \(Int($0.size.height * $0.scale))" }
             }
@@ -715,7 +728,8 @@ private extension HistoryViewController
                                   subtitle: subtitle,
                                   thumbnail: kind == .image ? self.thumbnail(for: item) : nil,
                                   linkPreview: linkPreview,
-                                  isLinkAddress: isLinkAddress)
+                                  isLinkAddress: isLinkAddress,
+                                  fileCount: item.files.count)
     }
 
     /// Marks the characters a search matched, the way Spotlight and Mail mark search hits.
@@ -846,7 +860,7 @@ private extension HistoryViewController
 
     func share(_ item: PasteboardItem, from sourceView: UIView?)
     {
-        let activityViewController = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        let activityViewController = UIActivityViewController(activityItems: item.activityItems, applicationActivities: nil)
         activityViewController.popoverPresentationController?.sourceView = sourceView ?? self.view
         activityViewController.popoverPresentationController?.sourceRect = sourceView?.bounds ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
         self.present(activityViewController, animated: true, completion: nil)
@@ -873,19 +887,73 @@ private extension HistoryViewController
 
 private extension HistoryViewController
 {
-    /// Says under the title whether copies from other apps are being saved.
+    /// Says under the title, and in a note above the history, when copies from other apps aren't being saved.
     func updateBackgroundSavingStatus()
     {
-        if self.showsOldShortcutNote != UserDefaults.shared.needsOldShortcutNote
-        {
-            self.showsOldShortcutNote.toggle()
-            self.refreshFilterBar()
-        }
-
         Task { [weak self] in
             let status = await BackgroundSavingStatus.current()
-            self?.navigationItem.subtitle = status.shortTitle
+            guard let self else { return }
+
+            self.navigationItem.subtitle = status.needsAttention ? status.shortTitle : nil
+
+            let note = self.makeNote(for: status)
+            guard note?.title != self.note?.title || note?.detail != self.note?.detail else { return }
+            self.note = note
+            self.refreshFilterBar()
         }
+    }
+
+    /// The most pressing thing to say, if any.
+    func makeNote(for status: BackgroundSavingStatus) -> HistoryNote?
+    {
+        let defaults = UserDefaults.shared
+
+        func update() { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
+
+        guard defaults.hasCompletedOnboarding else { return nil }
+
+        if ApplicationMonitor.shared.pasteboardMonitor.hasPossiblyPausedCopy
+        {
+            return HistoryNote(title: NSLocalizedString("Save the Current Copy?", comment: ""),
+                               detail: NSLocalizedString("You may have copied it while saving was paused, so Clipboard left it out.", comment: ""),
+                               actionTitle: NSLocalizedString("Save Copy", comment: ""),
+                               action: { ApplicationMonitor.shared.pasteboardMonitor.savePossiblyPausedCopy(); update() },
+                               onDismiss: { ApplicationMonitor.shared.pasteboardMonitor.hasPossiblyPausedCopy = false; update() })
+        }
+
+        switch status
+        {
+        case .needsLocation:
+            return HistoryNote(title: status.title,
+                               detail: NSLocalizedString("iOS stops Clipboard when it's closed, so it can't notice what you copy. Choose Always for Location in its settings.", comment: ""),
+                               symbolName: status.symbolName,
+                               actionTitle: NSLocalizedString("Open Settings", comment: ""),
+                               action: { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) })
+
+        case .needsNotifications, .needsBanners:
+            return HistoryNote(title: status.title,
+                               detail: status.notificationProblem ?? "",
+                               symbolName: status.symbolName,
+                               actionTitle: NSLocalizedString("Turn On Notifications", comment: ""),
+                               action: { Task { await CopyNotifier.shared.turnOnNotifications(); update() } })
+
+        case .paused, .off, .missedLastCopy, .on: break
+        }
+
+        if status != .off, let gap = SavingGap.current
+        {
+            return HistoryNote(title: NSLocalizedString("Saving Had Stopped", comment: ""),
+                               detail: gap.message,
+                               symbolName: "exclamationmark.triangle.fill",
+                               onDismiss: { SavingGap.current = nil; update() })
+        }
+
+        guard defaults.needsOldShortcutNote else { return nil }
+        return HistoryNote(title: NSLocalizedString("Images Need the New Shortcut", comment: ""),
+                           detail: NSLocalizedString("Your shortcut saves links and text, but not images or formatting. Adding the new one takes five taps.", comment: ""),
+                           actionTitle: NSLocalizedString("Set Up", comment: ""),
+                           action: { [weak self] in self?.showShortcutSetup() },
+                           onDismiss: { defaults.hidesOldShortcutNote = true; update() })
     }
 
     func updateNavigationItems()
@@ -925,8 +993,8 @@ private extension HistoryViewController
         case .history, .favorites:
             break
 
-        case .trash:
-            let emptyButton = UIBarButtonItem(title: NSLocalizedString("Empty Trash", comment: ""), image: UIImage(systemName: "trash.slash"), target: self, action: #selector(HistoryViewController.emptyTrashTapped(_:)), menu: nil)
+        case .trash, .expired:
+            let emptyButton = UIBarButtonItem(title: self.collection == .trash ? NSLocalizedString("Empty Trash", comment: "") : NSLocalizedString("Delete All", comment: ""), image: UIImage(systemName: "trash.slash"), target: self, action: #selector(HistoryViewController.emptyTrashTapped(_:)), menu: nil)
             emptyButton.tintColor = .systemRed
             emptyButton.isEnabled = !(self.fetchedResultsController.fetchedObjects ?? []).isEmpty
             leftItems.append(emptyButton)
@@ -952,10 +1020,10 @@ private extension HistoryViewController
     /// Stops saving for a while, such as before copying a password. Orange while saving is paused.
     func makePauseButton() -> UIBarButtonItem
     {
-        func action(_ title: String, _ symbolName: String, _ endDate: @escaping () -> Date?) -> UIAction
+        func action(_ title: String, _ symbolName: String, _ change: @escaping () -> Void) -> UIAction
         {
             return UIAction(title: title, image: UIImage(systemName: symbolName)) { [weak self] _ in
-                UserDefaults.shared.savingPauseEndDate = endDate()
+                change()
                 WidgetCenter.shared.reloadAllTimelines()
                 Haptics.selection()
                 self?.updateNavigationItems()
@@ -970,7 +1038,7 @@ private extension HistoryViewController
         {
             button.tintColor = .systemOrange
             button.visibilityPriority = .high
-            button.menu = UIMenu(title: button.title ?? "", children: [action(NSLocalizedString("Resume Saving", comment: ""), "play.circle", { nil })])
+            button.menu = UIMenu(title: button.title ?? "", children: [action(NSLocalizedString("Resume Saving", comment: ""), "play.circle", { UserDefaults.shared.resumeSaving() })])
 
             // Show when the pause ends by itself.
             if let endDate = UserDefaults.shared.savingPauseEndDate, endDate < .distantFuture
@@ -985,8 +1053,8 @@ private extension HistoryViewController
         {
             button.visibilityPriority = .low
             button.menu = UIMenu(title: button.title ?? "", children: [
-                action(NSLocalizedString("For 10 Minutes", comment: ""), "timer", { Date().addingTimeInterval(UserDefaults.shortPause) }),
-                action(NSLocalizedString("Until I Resume", comment: ""), "pause", { .distantFuture })
+                action(NSLocalizedString("For 10 Minutes", comment: ""), "timer", { UserDefaults.shared.pauseSaving(until: Date().addingTimeInterval(UserDefaults.shortPause)) }),
+                action(NSLocalizedString("Until I Resume", comment: ""), "pause", { UserDefaults.shared.pauseSaving(until: .distantFuture) })
             ])
         }
 
@@ -1000,6 +1068,7 @@ private extension HistoryViewController
         case .history: return "tray.full"
         case .favorites: return "star"
         case .trash: return "trash"
+        case .expired: return "clock.arrow.circlepath"
         case .list: return "list.bullet.rectangle"
         }
     }
@@ -1035,6 +1104,10 @@ private extension HistoryViewController
             completion([UIMenu(title: NSLocalizedString("Lists", comment: ""), options: .displayInline, children: listActions)])
         }
 
+        let expiredAction = UIAction(title: NSLocalizedString("Older Clippings", comment: ""), image: UIImage(systemName: self.symbolName(for: .expired)), state: self.collection == .expired ? .on : .off) { [weak self] _ in
+            self?.select(collection: .expired)
+        }
+
         let trashAction = UIAction(title: NSLocalizedString("Trash", comment: ""), image: UIImage(systemName: "trash"), state: self.collection == .trash ? .on : .off) { [weak self] _ in
             self?.select(collection: .trash)
         }
@@ -1042,7 +1115,7 @@ private extension HistoryViewController
         return UIMenu(title: NSLocalizedString("Collections", comment: ""), children: [
             UIMenu(options: .displayInline, children: collectionActions),
             listsMenu,
-            UIMenu(options: .displayInline, children: [trashAction])
+            UIMenu(options: .displayInline, children: [expiredAction, trashAction])
         ])
     }
 
@@ -1071,6 +1144,7 @@ private extension HistoryViewController
         case .history: return self.defaultTitle
         case .favorites: return NSLocalizedString("Favorites", comment: "")
         case .trash: return NSLocalizedString("Trash", comment: "")
+        case .expired: return NSLocalizedString("Older Clippings", comment: "")
         case .list: return self.currentList()?.name
         }
     }
@@ -1233,7 +1307,7 @@ private extension HistoryViewController
 
     func restore(_ item: PasteboardItem)
     {
-        item.trashedDate = nil
+        item.restore()
         self.saveChanges()
         self.confirm(NSLocalizedString("Restored", comment: ""), systemImage: "arrow.uturn.backward.circle.fill")
     }
@@ -1320,7 +1394,7 @@ private extension HistoryViewController
 
     func makeMenuElements(for item: PasteboardItem, sourceView: UIView?) -> [UIMenuElement]
     {
-        if self.collection == .trash
+        if self.collection.isForRecovery
         {
             return [
                 UIAction(title: NSLocalizedString("Restore", comment: ""), image: UIImage(systemName: "arrow.uturn.backward")) { [weak self] _ in
@@ -1388,7 +1462,7 @@ private extension HistoryViewController
 
     func accessibilityActions(for item: PasteboardItem) -> [UIAccessibilityCustomAction]
     {
-        if self.collection == .trash
+        if self.collection.isForRecovery
         {
             return [
                 UIAccessibilityCustomAction(name: NSLocalizedString("Restore", comment: ""), image: UIImage(systemName: "arrow.uturn.backward")) { [weak self] _ in
@@ -1424,7 +1498,7 @@ private extension HistoryViewController
 
     func leadingSwipeActions(for indexPath: IndexPath) -> UISwipeActionsConfiguration?
     {
-        guard self.collection != .trash, let item = self.item(at: indexPath) else { return nil }
+        guard !self.collection.isForRecovery, let item = self.item(at: indexPath) else { return nil }
 
         let copyAction = UIContextualAction(style: .normal, title: NSLocalizedString("Copy", comment: "")) { [weak self] _, _, completion in
             self?.copy(item)
@@ -1442,7 +1516,7 @@ private extension HistoryViewController
     {
         guard let item = self.item(at: indexPath) else { return nil }
 
-        if self.collection == .trash
+        if self.collection.isForRecovery
         {
             let restoreAction = UIContextualAction(style: .normal, title: NSLocalizedString("Restore", comment: "")) { [weak self] _, _, completion in
                 self?.restore(item)
@@ -1488,11 +1562,12 @@ private extension HistoryViewController
         let items = self.fetchedResultsController.fetchedObjects ?? []
         guard !items.isEmpty else { return }
 
-        let alertController = UIAlertController(title: NSLocalizedString("Empty Trash?", comment: ""),
+        let isTrash = self.collection == .trash
+        let alertController = UIAlertController(title: isTrash ? NSLocalizedString("Empty Trash?", comment: "") : NSLocalizedString("Delete All Older Clippings?", comment: ""),
                                                 message: String.localizedStringWithFormat(NSLocalizedString(items.count == 1 ? "%d clipping will be deleted permanently. You can't undo this." : "%d clippings will be deleted permanently. You can't undo this.", comment: ""), items.count),
                                                 preferredStyle: .actionSheet)
         alertController.addAction(.cancel)
-        alertController.addAction(UIAlertAction(title: NSLocalizedString("Empty Trash", comment: ""), style: .destructive) { [weak self] _ in
+        alertController.addAction(UIAlertAction(title: isTrash ? NSLocalizedString("Empty Trash", comment: "") : NSLocalizedString("Delete All", comment: ""), style: .destructive) { [weak self] _ in
             self?.deletePermanently(items)
         })
         alertController.popoverPresentationController?.sourceItem = sender
@@ -1574,7 +1649,7 @@ extension HistoryViewController: NSFetchedResultsControllerDelegate
         self.applySnapshot(animated: true)
         SmartCategorizer.shared.run()
 
-        if self.collection == .trash
+        if self.collection.isForRecovery
         {
             self.updateNavigationItems()
         }
@@ -1617,8 +1692,8 @@ private extension HistoryViewController
 private extension HistoryViewController
 {
     /// Opens the screen named by the -ClipboardDemoScreen launch argument, for simulator screenshots.
-    /// Values: grid, grid-favorites, favorites, trash, list, filter-code, search, detail-text, detail-image,
-    /// detail-link, detail-code, settings, category, keyboard.
+    /// Values: grid, grid-favorites, favorites, trash, expired, list, filter-code, search, detail-text, detail-image,
+    /// detail-images, detail-document, detail-link, detail-code, settings, shortcut, onboarding, diagnostics, category, keyboard.
     func showDemoScreenIfRequested()
     {
         guard let screen = UserDefaults.standard.string(forKey: "ClipboardDemoScreen"), !self.hasShownDemoScreen else { return }
@@ -1667,7 +1742,15 @@ private extension HistoryViewController
         case "detail-image": showDetail { $0.preferredRepresentation?.type == .image }
         case "detail-link": showDetail { $0.linkURL != nil }
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
+        case "detail-document": showDetail { $0.preferredRepresentation?.type == .document }
+        case "detail-images": showDetail { $0.files.count > 1 }
+        case "expired": self.select(collection: .expired)
         case "settings": self.showSettings(self.navigationItem.rightBarButtonItems![0])
+        case "shortcut": self.showShortcutSetup()
+        case "onboarding": self.presentOnboarding()
+        case "diagnostics":
+            let hostingController = ReservedRegionHostingController(rootView: NavigationStack { DiagnosticsView() })
+            self.present(hostingController, animated: false)
         case "category":
             guard let category = self.availableCategories.first else { return }
             if self.isColumn { (self.splitViewController as? LibrarySplitViewController)?.select(.category(category)) }

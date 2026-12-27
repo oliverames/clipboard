@@ -39,11 +39,120 @@ final class HistoryStorageTests: XCTestCase
         }
         try self.context.save()
 
-        let expired = try self.manager.expiredObjectIDs(in: self.context).map { self.context.object(with: $0) as? PasteboardItem }
-        XCTAssertEqual(Set(expired.compactMap { $0?.date.timeIntervalSince1970 }), [12, 13])
+        XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit.count, 22)
 
-        let shown = try self.context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit
-        XCTAssertEqual(shown.count, 22)
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context), [])
+        try self.context.save()
+        XCTAssertEqual(try self.expiredItems().map(\.date.timeIntervalSince1970), [13, 12])
+        XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).count, 22)
+    }
+
+    @MainActor func testClippingsPastTheLimitCanComeBackForAWhile() throws
+    {
+        for index in 0 ..< 13
+        {
+            _ = PasteboardItem.make(item: "Clipping \(index)" as NSString, date: Date(timeIntervalSince1970: Double(index)), context: self.context)
+        }
+
+        let now = Date()
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: now), [])
+        try self.context.save()
+        XCTAssertEqual(try self.expiredItems().map(\.contentText), ["Clipping 2", "Clipping 1", "Clipping 0"])
+
+        // Put one back, star one and leave one.
+        let items = try self.expiredItems()
+        items[0].returnToHistory()
+        items[1].isFavorite = true
+        try self.context.save()
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: now), [])
+        try self.context.save()
+        XCTAssertEqual(try self.expiredItems().map(\.contentText), ["Clipping 3", "Clipping 0"])
+
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: now + DatabaseManager.recoveryPeriod + 1).count, 2)
+
+        // A higher limit brings them all back.
+        UserDefaults.shared.historyLimit = ._25
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: now), [])
+        try self.context.save()
+        XCTAssertEqual(try self.expiredItems(), [])
+    }
+
+    @MainActor func testExpiredImagesStayWithinTheirSpace() async throws
+    {
+        for index in 0 ..< 3
+        {
+            try await self.save(["public.png": Data(repeating: UInt8(index), count: 100)])
+        }
+        for index in 0 ..< 10 { try await self.save("Newer \(index)") }
+
+        let deleted = try self.manager.expiredObjectIDs(in: self.context, recoverySize: 250).map { self.context.object(with: $0) as? PasteboardItem }
+        XCTAssertEqual(deleted.map { $0?.files.first?.dataValue?.first }, [0])
+    }
+
+    @MainActor func testEmptyTextIsNotSaved() async throws
+    {
+        for text in ["", "  \n\t", "\u{200B}\u{FEFF}\u{A0}"] { await self.assertFails(["public.utf8-plain-text": Data(text.utf8)], with: .blankItem) }
+        await self.assertFails(["public.html": Data("<p> <br></p>".utf8), "public.utf8-plain-text": Data("\n".utf8)], with: .blankItem)
+        XCTAssertEqual(try self.items().count, 0)
+    }
+
+    @MainActor func testSeveralImagesAreOneClippingInOrder() async throws
+    {
+        let images = (1 ... 3).map { Data(repeating: UInt8($0), count: 10) }
+        try await self.save(items: images.map { ["public.png": $0] })
+
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(try self.items().count, 1)
+        XCTAssertEqual(item.files.map(\.dataValue), images)
+        XCTAssertEqual(ClippingKind(item), .image)
+
+        // The same images again are the same clipping, and fewer of them aren't.
+        await self.assertFails(images.map { ["public.png": $0] }, with: .duplicateItem)
+        try await self.save(items: images.prefix(2).map { ["public.png": $0] })
+        XCTAssertEqual(try self.items().count, 2)
+    }
+
+    /// A shortcut passes on one image. The app then reads the whole copy.
+    @MainActor func testTheAppCompletesWhatAShortcutSaved() async throws
+    {
+        let images = (1 ... 2).map { Data(repeating: UInt8($0), count: 10) }
+        try await self.save(["public.png": images[0]], isFromShortcut: true)
+        try await self.save(items: images.map { ["public.png": $0] }, isNewCopy: false)
+
+        XCTAssertEqual(try self.items().map { $0.files.map(\.dataValue) }, [images])
+    }
+
+    @MainActor func testADocumentIsSavedWithItsName() async throws
+    {
+        let data = Data("%PDF-1.7".utf8)
+        try await self.save(["com.adobe.pdf": data, "public.file-url": Data("file:///private/Report.pdf".utf8), UTI.suggestedName: Data("Report".utf8)])
+
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(item.representations.map(\.type), [.document])
+        XCTAssertEqual(item.files.first?.documentName, "Report.pdf")
+        XCTAssertEqual(item.files.first?.dataValue, data)
+        XCTAssertEqual(ClippingKind(item), .document)
+    }
+
+    /// Apps add a PDF of what's copied to many copies, and Safari adds a web archive.
+    @MainActor func testTextWithOtherFormatsIsStillText() async throws
+    {
+        try await self.save(["public.utf8-plain-text": Data("Hello".utf8), "com.adobe.pdf": Data("%PDF".utf8), "com.apple.webarchive": Data([1])])
+        XCTAssertEqual(try self.items().first?.representations.map(\.type), [.text])
+    }
+
+    @MainActor func testKindsAreStored() async throws
+    {
+        try await self.save(#"{"name": "Clipboard", "tags": ["ios"]}"#)
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(ClippingKind(stored: item.kindName), .code(.json))
+        XCTAssertNil(ClippingKind(stored: nil))
+        XCTAssertNil(ClippingKind(stored: "0:text"))
+    }
+
+    @MainActor private func expiredItems() throws -> [PasteboardItem]
+    {
+        try self.context.fetch(PasteboardItem.expiredFetchRequest())
     }
 
     @MainActor func testAnOldCopyDoesNotBringBackATrashedClipping() async throws
@@ -112,7 +221,7 @@ final class HistoryStorageTests: XCTestCase
     @MainActor func testNothingElseRunsWhileHTMLIsRead() async throws
     {
         let representation: PasteboardItemRepresentation = try await withCheckedThrowingContinuation { (continuation) in
-            PasteboardItemRepresentation.representations(for: ["public.html": Data("<p>Hello <b>there</b></p>".utf8)], in: self.context) { (representations) in
+            PasteboardItemRepresentation.representations(for: [["public.html": Data("<p>Hello <b>there</b></p>".utf8)]], in: self.context) { (representations) in
                 continuation.resume(with: Result { try XCTUnwrap(representations.first) })
             }
         }
@@ -286,11 +395,34 @@ final class HistoryStorageTests: XCTestCase
 
     private func save(_ snapshot: [String: Data], isNewCopy: Bool = true, isFromShortcut: Bool = false) async throws
     {
+        try await self.save(items: [snapshot], isNewCopy: isNewCopy, isFromShortcut: isFromShortcut)
+    }
+
+    private func save(items: [[String: Data]], isNewCopy: Bool = true, isFromShortcut: Bool = false) async throws
+    {
         let context = self.manager.persistentContainer.newBackgroundContext()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             self.manager.savePasteboard(in: context, isNewCopy: isNewCopy, isFromShortcut: isFromShortcut, representationProvider: {
-                PasteboardItemRepresentation.representations(for: snapshot, in: context, completionHandler: $0)
+                PasteboardItemRepresentation.representations(for: items, in: context, completionHandler: $0)
             }, completionHandler: { continuation.resume(with: $0) })
+        }
+    }
+
+    private func assertFails(_ snapshot: [String: Data], with expected: PasteboardError) async
+    {
+        await self.assertFails([snapshot], with: expected)
+    }
+
+    private func assertFails(_ items: [[String: Data]], with expected: PasteboardError) async
+    {
+        do
+        {
+            try await self.save(items: items)
+            XCTFail("The copy was saved.")
+        }
+        catch
+        {
+            XCTAssertEqual(error as? PasteboardError, expected)
         }
     }
 

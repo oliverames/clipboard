@@ -39,6 +39,10 @@ final class CopyNotifier
     /// arrives and takes 1 to 3.
     private static let notificationLifetime: TimeInterval = 10
 
+    /// When to start the automation again for a copy it hasn't saved, such as one made just before the iPhone locked.
+    /// The copy can still be read until the next one replaces it.
+    private static let retryDelays: [TimeInterval] = [6, 20, 45]
+
     private let center = UNUserNotificationCenter.current()
     private let lockMonitor = LockMonitor()
     private var pendingCopies = PendingCopies()
@@ -92,6 +96,21 @@ final class CopyNotifier
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
         }
 
+        self.notify(for: copy)
+
+        // The notification for the automation is a quiet one, so sending it again shows nothing new.
+        for delay in Self.retryDelays
+        {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard self.pendingCopies.copies.last == copy, UserDefaults.shared.backgroundSavingMethod == .automatic, !UserDefaults.shared.isSavingPaused else { return }
+                Diagnostics.shared.log("Trying the automation again after \(Int(delay)) seconds.")
+                self.notify(for: copy)
+            }
+        }
+    }
+
+    private func notify(for copy: PendingCopies.Copy)
+    {
         guard !self.lockMonitor.isLocked else { return Diagnostics.shared.log("Posted nothing, because the iPhone is locked.") }
         self.notifiedCopy = copy
         UserDefaults.shared.notifiedCopyIdentifier = copy.identifier

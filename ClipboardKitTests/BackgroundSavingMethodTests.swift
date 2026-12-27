@@ -30,6 +30,26 @@ struct BackgroundSavingMethodTests
         }
     }
 
+    /// The app often hears a copy but can't tell which one, so the pause's own dates decide.
+    @Test func aCopyIsOnlySkippedForThePauseItWasMadeIn()
+    {
+        self.withDefaults { defaults in
+            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: nil) == .save, "There was never a pause")
+
+            defaults.pasteboardCheckDate = Date()
+            defaults.pauseSaving(until: .distantFuture)
+            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: false) == .skip)
+
+            defaults.resumeSaving()
+            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: true) == .skip)
+            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: false) == .save, "A newer copy replaced the skipped one")
+            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: nil) == .unknown, "The app was closed when it was made")
+
+            defaults.pasteboardCheckDate = Date()
+            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: nil) == .save, "The app has looked since the pause")
+        }
+    }
+
     /// The keys are written out because earlier builds stored them. Renaming one would lose the choice.
     @Test(arguments: [
         (["usesCopyNotifications": true], BackgroundSavingMethod.automatic),

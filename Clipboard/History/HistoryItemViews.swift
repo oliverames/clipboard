@@ -20,6 +20,7 @@ struct HistoryItemContent
     var thumbnail: UIImage?
     var linkPreview: LinkPreview?
     var isLinkAddress: Bool
+    var fileCount = 0
 
     var icon: UIImage? { self.linkPreview?.icon }
 }
@@ -121,6 +122,18 @@ struct HistoryCard: View
                         .scaledToFill()
                 }
                 .clipped()
+                .overlay(alignment: .bottomLeading) {
+                    if self.content.fileCount > 1
+                    {
+                        Label(self.content.fileCount.formatted(), systemImage: "square.on.square")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.regularMaterial, in: .capsule)
+                            .padding(8)
+                            .accessibilityHidden(true)
+                    }
+                }
         }
         else if self.content.kind == .link
         {
@@ -198,36 +211,63 @@ private struct HistoryMetadata: View
     }
 }
 
-/// Says above the history that an older shortcut needs replacing.
-struct OldShortcutNote: View
+/// A message above the history about something that needs doing.
+struct HistoryNote
 {
-    var onSetUp: () -> Void
-    var onDismiss: () -> Void
+    var title: String
+    var detail: String
+    var symbolName: String?
+    var actionTitle: String?
+    var action: () -> Void = {}
+    /// Nil when only fixing the problem makes the note go away.
+    var onDismiss: (() -> Void)?
+}
+
+struct HistoryNoteView: View
+{
+    var note: HistoryNote
 
     var body: some View {
         // The list's header dims its text, so the colors are named.
         VStack(alignment: .leading, spacing: 10) {
-            Text("Images Need the New Shortcut")
-                .font(.headline)
-                .foregroundStyle(Color(.label))
-                .padding(.trailing, 32)
-            Text("Your shortcut saves links and text, but not images or formatting. Adding the new one takes five taps.")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let symbolName = self.note.symbolName
+                {
+                    Image(systemName: symbolName)
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                }
+
+                Text(self.note.title)
+                    .foregroundStyle(Color(.label))
+            }
+            .font(.headline)
+            .padding(.trailing, self.note.onDismiss == nil ? 0 : 32)
+
+            Text(self.note.detail)
                 .font(.subheadline)
                 .foregroundStyle(Color(.secondaryLabel))
-            Button("Set Up", action: self.onSetUp)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+
+            if let actionTitle = self.note.actionTitle
+            {
+                Button(actionTitle, action: self.note.action)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .overlay(alignment: .topTrailing) {
-            Button("Dismiss", systemImage: "xmark", action: self.onDismiss)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .foregroundStyle(Color(.secondaryLabel))
-                .font(.system(size: 18))
-                .frame(width: 52, height: 52)
-                .contentShape(.rect)
+            if let onDismiss = self.note.onDismiss
+            {
+                Button("Dismiss", systemImage: "xmark", action: onDismiss)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color(.secondaryLabel))
+                    .font(.system(size: 18))
+                    .frame(width: 52, height: 52)
+                    .contentShape(.rect)
+            }
         }
         .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 20))
         .padding(.horizontal, 16)
@@ -235,7 +275,7 @@ struct OldShortcutNote: View
     }
 }
 
-/// The filter chips above the history: one per content type, then one per smart category in use.
+/// The filters above the history: a chip for each content type and smart category in use, or two menus when the chips don't all fit.
 struct FilterBar: View
 {
     var selection: ContentFilter
@@ -244,79 +284,114 @@ struct FilterBar: View
     var onSelect: (ContentFilter) -> Void
     var onSelectCategory: (SmartCategory) -> Void = { _ in }
 
-    private static let margin = 16.0
-
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(ContentFilter.allCases, id: \.self) { filter in
-                        // A chosen category narrows the history too, so All isn't what's showing.
-                        let isSelected = (filter == self.selection) && !(filter == .all && self.selectedCategory != nil)
-                        FilterChip(title: filter.title, symbolName: filter.symbolName, tint: .accentColor, isSelected: isSelected) { self.onSelect(filter) }
-                    }
+        ViewThatFits(in: .horizontal) {
+            self.chips
+            HStack(spacing: 8) { self.menus }
+            VStack(alignment: .leading, spacing: 8) { self.menus }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
 
-                    if !self.categories.isEmpty
-                    {
-                        Divider()
-                            .frame(height: 22)
-                            .padding(.horizontal, 2)
-
-                        ForEach(self.categories) { category in
-                            FilterChip(title: category.title, symbolName: category.symbolName, tint: category.color, isSelected: category == self.selectedCategory) { self.onSelectCategory(category) }
-                                .id(category)
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
+    private var chips: some View {
+        HStack(spacing: 8) {
+            ForEach(ContentFilter.allCases, id: \.self) { filter in
+                // A chosen category narrows the history too, so All isn't what's showing.
+                let isSelected = (filter == self.selection) && !(filter == .all && self.selectedCategory != nil)
+                Button { self.onSelect(filter) } label: { FilterLabel(title: filter.title, symbolName: filter.symbolName) }
+                    .filterStyle(tint: .accentColor, isSelected: isSelected)
             }
-            .contentMargins(.horizontal, Self.margin, for: .scrollContent)
-            .scrollIndicators(.hidden)
-            .mask {
-                // The bar can end beside the side column instead of at the screen's edge, so chips fade out there.
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: Self.margin)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.margin)
+
+            if !self.categories.isEmpty
+            {
+                Divider()
+                    .frame(height: 22)
+                    .padding(.horizontal, 2)
+
+                ForEach(self.categories) { category in
+                    Button { self.onSelectCategory(category) } label: { FilterLabel(title: category.title, symbolName: category.symbolName) }
+                        .filterStyle(tint: category.color, isSelected: category == self.selectedCategory)
                 }
             }
-            .onChange(of: self.selectedCategory, initial: true) { _, category in
-                // The sidebar can choose a category whose chip is out of sight.
-                guard let category else { return }
-                withAnimation { proxy.scrollTo(category, anchor: .center) }
+        }
+    }
+
+    @ViewBuilder
+    private var menus: some View {
+        let hasFilter = self.selection != .all
+
+        Menu {
+            Picker("Type", selection: Binding(get: { self.selection }, set: self.onSelect)) {
+                ForEach(ContentFilter.allCases, id: \.self) { filter in
+                    Label(filter == .all ? NSLocalizedString("All Types", comment: "") : filter.title, systemImage: filter.symbolName).tag(filter)
+                }
             }
+        } label: {
+            FilterLabel(title: hasFilter ? self.selection.title : NSLocalizedString("All Types", comment: ""), symbolName: self.selection.symbolName, isMenu: true)
+        }
+        .filterStyle(tint: .accentColor, isSelected: hasFilter)
+        .accessibilityLabel(Text("Type"))
+        .accessibilityValue(Text(self.selection.title))
+
+        if !self.categories.isEmpty || self.selectedCategory != nil
+        {
+            Menu {
+                // Choosing the current category again clears it.
+                Picker("Category", selection: Binding(get: { self.selectedCategory }, set: { category in (category ?? self.selectedCategory).map(self.onSelectCategory) })) {
+                    Label("All Categories", systemImage: "sparkles").tag(SmartCategory?.none)
+                    ForEach(self.categories) { category in
+                        Label(category.title, systemImage: category.symbolName).tag(SmartCategory?.some(category))
+                    }
+                }
+            } label: {
+                FilterLabel(title: self.selectedCategory?.title ?? NSLocalizedString("Category", comment: ""), symbolName: self.selectedCategory?.symbolName ?? "sparkles", isMenu: true)
+            }
+            .filterStyle(tint: self.selectedCategory?.color ?? .accentColor, isSelected: self.selectedCategory != nil)
         }
     }
 }
 
-private struct FilterChip: View
+private struct FilterLabel: View
 {
     var title: String
     var symbolName: String
-    var tint: Color
-    var isSelected: Bool
-    var action: () -> Void
+    var isMenu = false
 
     var body: some View {
-        Button(action: self.action) {
-            // Inside a list, a Label reserves a column for its icon, which leaves a wide gap in a chip.
-            HStack(spacing: 6) {
-                Image(systemName: self.symbolName)
-                    .accessibilityHidden(true)
-                Text(self.title)
-                    .lineLimit(1)
-            }
-            .font(.subheadline.weight(.medium))
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(self.isSelected ? self.tint : .secondary)
-        .background {
-            if self.isSelected
+        // Inside a list, a Label reserves a column for its icon, which leaves a wide gap in a chip.
+        HStack(spacing: 6) {
+            Image(systemName: self.symbolName)
+                .accessibilityHidden(true)
+            Text(self.title)
+                .lineLimit(1)
+
+            if self.isMenu
             {
-                Capsule().fill(self.tint.opacity(0.12))
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
             }
         }
-        .accessibilityAddTraits(self.isSelected ? .isSelected : [])
+        .font(.subheadline.weight(.medium))
+    }
+}
+
+private extension View
+{
+    func filterStyle(tint: Color, isSelected: Bool) -> some View
+    {
+        self
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .tint(isSelected ? tint : .secondary)
+            .background {
+                if isSelected
+                {
+                    Capsule().fill(tint.opacity(0.12))
+                }
+            }
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

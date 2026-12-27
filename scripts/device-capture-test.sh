@@ -48,10 +48,10 @@ echo
 
 pause() { read -r -p "$1" _; }
 
-launch_env() { # launch_env KEY — launch the app once with an env var, then background it
+launch_env() { # launch_env KEY [VALUE] — launch the app once with an env var
   local output status
   output=$(xcrun devicectl device process launch --terminate-existing \
-    --device "$DEVICE" --environment-variables "{\"$1\":\"1\"}" "$BUNDLE_ID" 2>&1)
+    --device "$DEVICE" --environment-variables "{\"$1\":\"${2:-1}\"}" "$BUNDLE_ID" 2>&1)
   status=$?
   if [ "$status" -ne 0 ]; then
     echo "Failed to launch $BUNDLE_ID with $1=1 (exit $status):" >&2
@@ -72,32 +72,16 @@ pull_ledger() { # pull_ledger <label>
         --device "$DEVICE" --domain-type appDataContainer --domain-identifier "$BUNDLE_ID" \
         --source Documents/capture-ledger.jsonl --destination "$dest" >/dev/null 2>&1; then
     echo "  Pulled -> $dest"
-    summarize "$dest"
+    local report="$OUT_DIR/report-$label.txt"
+    xcrun devicectl device copy from \
+        --device "$DEVICE" --domain-type appDataContainer --domain-identifier "$BUNDLE_ID" \
+        --source Documents/capture-report.txt --destination "$report" >/dev/null 2>&1
+    # The app counts each copy, including the background ones iOS gives no number.
+    grep -E '^Copies:' "$report" | sed 's/^/    /'
   else
     echo "  Could not pull the ledger with devicectl."
     echo "  Open the app on the phone: Settings > Diagnostics and read the miss rate there."
   fi
-}
-
-summarize() { # summarize <ledger.jsonl>
-  local f="$1"
-  python3 - "$f" <<'PY'
-import json, sys
-seen=set(); saved=set(); c={}
-for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
-    line=line.strip()
-    if not line: continue
-    try: e=json.loads(line)
-    except Exception: continue
-    ev=e.get("event"); cc=e.get("changeCount")
-    c[ev]=c.get(ev,0)+1
-    if ev in ("changeHeard","reloadRequested","widgetRan","saved") and cc: seen.add(cc)
-    if ev=="saved" and cc: saved.add(cc)
-n=len(seen); s=len(saved & seen)
-rate = (1 - s/n) if n else None
-print(f"    events: {dict(sorted(c.items()))}")
-print(f"    change counts seen={n} saved={s}  miss rate={'n/a' if rate is None else f'{rate:.0%}'}")
-PY
 }
 
 cat <<EOF
@@ -105,9 +89,13 @@ Before you start:
   1. Install the Debug build on the phone from Xcode (this script won't install it).
   2. Open Clipboard, finish onboarding: Allow Paste, Location = Always. Turn on Settings > Save Copies from
      Other Apps and set up its automation to measure background capture.
-  3. In Settings > Diagnostics, tap Clear so this run starts from an empty ledger.
+
+The test uses its own clippings and settings. Your own come back when it ends.
 EOF
 pause "Press Enter when that's done… "
+
+trap 'echo "Putting your clippings and settings back…"; launch_env CLIPBOARD_TEST_STORE 0 || echo "Run the app once with CLIPBOARD_TEST_STORE=0 to finish." >&2' EXIT
+if ! launch_env CLIPBOARD_TEST_STORE; then exit 1; fi
 
 run_phase() { # run_phase <label> <instruction>
   local label="$1"; shift
@@ -135,5 +123,4 @@ run_phase "reboot" "Copy from other apps now (app still force-quit from the prev
 echo
 echo "All phases done. Per-phase ledgers and miss rates are in: $OUT_DIR"
 echo "Reminder: 'foreground' should capture everything. 'backgrounded' can only save copies through the"
-echo "Shortcuts automation. 'forcequit' misses every copy until the app is opened again. Background misses are logged with change count 0,"
-echo "which the miss rate leaves out, so check the readRefused events too."
+echo "Shortcuts automation. 'forcequit' misses every copy until the app is opened again, and copies the app never hears aren't counted."

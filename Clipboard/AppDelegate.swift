@@ -20,12 +20,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // First, so a crash anywhere in startup is caught. Off unless the build carries a DSN.
         CrashReporting.start()
 
+        // Before anything reads a setting or a clipping.
+        TestStore.update()
+
         // Override point for customization after application launch.
         print(RoxasVersionNumber)
         
         Diagnostics.shared.log("App launched; state=\(UIApplication.shared.applicationState.rawValue)")
         
         UserDefaults.shared.registerAppDefaults()
+        SavingGap.startTracking()
         
         func printError<T>(from result: Result<T, Error>, title: String)
         {
@@ -47,6 +51,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             #if DEBUG
             DemoClippings.seedIfRequested()
             #endif
+
+            if case .success = result { DatabaseManager.shared.classifyClippings() }
         }
         
         ApplicationMonitor.shared.start()
@@ -60,6 +66,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         {
             let exported = CaptureLedger.shared.exportCopy(to: documents.appendingPathComponent("capture-ledger.jsonl"))
             NSLog("Capture ledger export requested; succeeded=%d", exported)
+
+            Task {
+                try? await DiagnosticsReport.make().write(to: documents.appendingPathComponent("capture-report.txt"), atomically: true, encoding: .utf8)
+
+                // Each phase of a test counts from nothing.
+                if TestStore.isActive { CaptureLedger.shared.clear() }
+            }
         }
 
         // Lets a simulator or device run exercise the private reader without

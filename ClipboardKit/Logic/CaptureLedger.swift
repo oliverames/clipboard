@@ -43,6 +43,8 @@ public enum CaptureEvent: String, Codable, CaseIterable
     case notificationPosted
     /// A shortcut handed the app a copy.
     case shortcutRan
+    /// The copy was left out on purpose, such as during a pause or because it's private.
+    case skipped
 }
 
 /// Which process wrote a ledger entry.
@@ -97,36 +99,32 @@ public struct CaptureLedgerEntry: Codable
 /// Aggregate numbers computed from the ledger, for the Diagnostics screen.
 public struct CaptureStats
 {
+    // One of each per copy. A copy that repeats the last clipping counts as saved, because it is in the history.
+    public var copies = 0
+    public var copiesSaved = 0
+    public var copiesSkipped = 0
+    public var copiesMissed = 0
+    /// Copies that something may still save.
+    public var copiesPending = 0
+
+    // How often each step ran.
     public var changesHeard = 0
+    public var notifications = 0
+    public var shortcutRuns = 0
+    public var foregroundReads = 0
     public var reloadsRequested = 0
     public var widgetRuns = 0
-    public var saves = 0
-    public var duplicates = 0
-    public var misses = 0
-    public var storeWaits = 0
+    public var readsRefused = 0
     public var storeUnavailables = 0
-
-    /// Distinct change counts the app noticed (heard or asked the widget about).
-    public var changeCountsSeen = 0
-    /// Distinct change counts that produced a save.
-    public var changeCountsSaved = 0
 
     public var firstEventDate: Date?
     public var lastEventDate: Date?
 
-    /// Fraction of seen change counts that never produced a save, 0...1.
-    /// Returns nil when nothing has been seen yet.
+    /// The share of the copies Clipboard should have saved that it didn't, 0...1. Nil when there are none yet.
     public var missRate: Double?
     {
-        guard self.changeCountsSeen > 0 else { return nil }
-        let saved = min(self.changeCountsSaved, self.changeCountsSeen)
-        return 1.0 - (Double(saved) / Double(self.changeCountsSeen))
-    }
-
-    public var captureRate: Double?
-    {
-        guard let missRate = self.missRate else { return nil }
-        return 1.0 - missRate
+        let count = self.copiesSaved + self.copiesMissed
+        return count > 0 ? Double(self.copiesMissed) / Double(count) : nil
     }
 
     public init() {}
@@ -194,10 +192,8 @@ public final class CaptureLedger
         self.isEnabledOverride = nil
         self.maximumSize = 128 * 1024
 
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        self.encoder = encoder
-        self.decoder.dateDecodingStrategy = .iso8601
+        self.encoder = Self.makeEncoder()
+        self.decoder.dateDecodingStrategy = .custom(Self.decodeDate)
     }
 
     /// Dedicated instance for tests: a fixed directory, an explicit enabled flag, and a
@@ -208,10 +204,27 @@ public final class CaptureLedger
         self.isEnabledOverride = isEnabled
         self.maximumSize = maximumSize
 
+        self.encoder = Self.makeEncoder()
+        self.decoder.dateDecodingStrategy = .custom(Self.decodeDate)
+    }
+
+    // Copies can be less than a second apart, so dates keep their milliseconds. Lines from build 25 and earlier have none.
+    private static let dateFormat = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
+    private static func makeEncoder() -> JSONEncoder
+    {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        self.encoder = encoder
-        self.decoder.dateDecodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .custom { (date, encoder) in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.formatted(Self.dateFormat))
+        }
+        return encoder
+    }
+
+    private static func decodeDate(from decoder: Decoder) throws -> Date
+    {
+        let string = try decoder.singleValueContainer().decode(String.self)
+        return try (try? Self.dateFormat.parse(string)) ?? Date.ISO8601FormatStyle().parse(string)
     }
 
     /// Whether capture logging is on. Off by default in release builds so a shipped
@@ -234,7 +247,7 @@ public final class CaptureLedger
             let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
         else { return nil }
 
-        return container.appendingPathComponent("capture-ledger.jsonl")
+        return (TestStore.isActive ? TestStore.testDirectoryURL ?? container : container).appendingPathComponent("capture-ledger.jsonl")
     }
 
     /// Blocks until all queued writes have been flushed. For tests only.
@@ -290,7 +303,11 @@ public final class CaptureLedger
 
         case .failure(PasteboardError.privateItem):
             UserDefaults.shared.markCaptured(changeCount: changeCount)
-            self.record(.duplicate, changeCount: changeCount, note: "private item skipped")
+            self.record(.skipped, changeCount: changeCount, note: "private")
+
+        case .failure(PasteboardError.blankItem):
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.record(.skipped, changeCount: changeCount, note: "empty text")
 
         case .failure(PasteboardError.unsupportedItem):
             UserDefaults.shared.markCaptured(changeCount: changeCount)
@@ -366,17 +383,55 @@ public final class CaptureLedger
     }
 
     /// Compute aggregate statistics from the current ledger.
-    public func loadStats() -> CaptureStats
+    public func loadStats(since startDate: Date? = nil) -> CaptureStats
     {
-        return Self.stats(from: self.loadEntries())
+        return Self.stats(from: self.loadEntries().filter { $0.date >= startDate ?? .distantPast })
     }
 
-    /// Pure, testable aggregation from a list of entries.
-    public static func stats(from entries: [CaptureLedgerEntry]) -> CaptureStats
+    /// How long a copy can go unsaved before it counts as missed. Matches the time `CopyNotifier` waits.
+    private static let missInterval: TimeInterval = 60
+
+    /// Pure, testable aggregation from a list of entries, oldest first.
+    ///
+    /// Copies are followed one by one, because in the background iOS reports a change count of 0 for all of them. One read
+    /// only gets the newest copy, so a save settles that one, and older ones that are still waiting were missed.
+    public static func stats(from entries: [CaptureLedgerEntry], now: Date = Date()) -> CaptureStats
     {
+        enum Outcome { case waiting, saved, skipped }
+
+        struct Copy
+        {
+            var date: Date
+            var lastChangeDate: Date
+            var changeCount: Int
+            var outcome = Outcome.waiting
+        }
+
         var stats = CaptureStats()
-        var seen = Set<Int>()
-        var saved = Set<Int>()
+        var copies = [Copy]()
+
+        func settle(_ entry: CaptureLedgerEntry, as outcome: Outcome)
+        {
+            let changeCount = entry.changeCount ?? 0
+
+            // Another process can finish a save after the next copy was heard, and a known change count says which copy it was.
+            // Without one, it's the newest.
+            let match = changeCount == 0 ? nil : copies.lastIndex { $0.changeCount == changeCount }
+            let newest = copies.indices.last.flatMap { changeCount == 0 || copies[$0].changeCount == 0 ? $0 : nil }
+
+            // The app can find a copy it never heard, because it wasn't running. If the newest one is settled, this isn't it,
+            // unless all it found is what a shortcut had saved.
+            let isKnown = match != nil || newest.map { copies[$0].outcome == .waiting || entry.event == .duplicate } ?? false
+            guard isKnown, let index = match ?? newest else
+            {
+                if changeCount != 0 { copies.append(Copy(date: entry.date, lastChangeDate: entry.date, changeCount: changeCount, outcome: outcome)) }
+                return
+            }
+
+            // Reading a saved copy again changes nothing.
+            if copies[index].outcome != .saved { copies[index].outcome = outcome }
+            if copies[index].changeCount == 0 { copies[index].changeCount = changeCount }
+        }
 
         for entry in entries
         {
@@ -387,37 +442,42 @@ public final class CaptureLedger
             {
             case .changeHeard:
                 stats.changesHeard += 1
-                if let changeCount = entry.changeCount { seen.insert(changeCount) }
-            case .reloadRequested:
-                stats.reloadsRequested += 1
-                if let changeCount = entry.changeCount { seen.insert(changeCount) }
-            case .widgetRan:
-                stats.widgetRuns += 1
-                if let changeCount = entry.changeCount { seen.insert(changeCount) }
-            case .saved:
-                stats.saves += 1
-                if let changeCount = entry.changeCount
+                let changeCount = entry.changeCount ?? 0
+
+                // Some apps write to the pasteboard more than once for one copy.
+                if let last = copies.last, entry.date.timeIntervalSince(last.lastChangeDate) < PendingCopies.repeatInterval || (changeCount != 0 && changeCount == last.changeCount)
                 {
-                    seen.insert(changeCount)
-                    saved.insert(changeCount)
+                    copies[copies.count - 1].lastChangeDate = entry.date
                 }
-            case .duplicate:
-                stats.duplicates += 1
-            case .missed:
-                stats.misses += 1
-            case .storeWaited:
-                stats.storeWaits += 1
-            case .storeUnavailable:
-                stats.storeUnavailables += 1
-            case .extensionRan:
-                if let changeCount = entry.changeCount { seen.insert(changeCount) }
-            case .foregroundRead, .readRefused, .notificationPosted, .shortcutRan:
-                break
+                else
+                {
+                    copies.append(Copy(date: entry.date, lastChangeDate: entry.date, changeCount: changeCount))
+                }
+
+            case .saved, .duplicate: settle(entry, as: .saved)
+            case .skipped: settle(entry, as: .skipped)
+            case .notificationPosted: stats.notifications += 1
+            case .shortcutRan: stats.shortcutRuns += 1
+            case .foregroundRead: stats.foregroundReads += 1
+            case .reloadRequested: stats.reloadsRequested += 1
+            case .widgetRan: stats.widgetRuns += 1
+            case .readRefused: stats.readsRefused += 1
+            case .storeUnavailable: stats.storeUnavailables += 1
+            case .extensionRan, .storeWaited, .missed: break
             }
         }
 
-        stats.changeCountsSeen = seen.count
-        stats.changeCountsSaved = saved.intersection(seen).count
+        stats.copies = copies.count
+        for (index, copy) in copies.enumerated()
+        {
+            switch copy.outcome
+            {
+            case .saved: stats.copiesSaved += 1
+            case .skipped: stats.copiesSkipped += 1
+            case .waiting where index == copies.count - 1 && now.timeIntervalSince(copy.date) < Self.missInterval: stats.copiesPending += 1
+            case .waiting: stats.copiesMissed += 1
+            }
+        }
         return stats
     }
 

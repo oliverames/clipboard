@@ -41,6 +41,22 @@ final class Diagnostics
             self.append(line, to: self.fileURL)
         }
     }
+
+    /// Everything logged so far, oldest first.
+    func contents() -> String
+    {
+        self.queue.sync {
+            self.fileURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        }
+    }
+
+    func clear()
+    {
+        self.queue.sync {
+            guard let fileURL = self.fileURL else { return }
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+    }
 }
 
 private extension Diagnostics
@@ -53,7 +69,9 @@ private extension Diagnostics
            let size = attributes[.size] as? Int,
            size > self.maximumSize
         {
-            try? FileManager.default.removeItem(at: fileURL)
+            // Keep the newer half, from the start of a line.
+            let newest = ((try? Data(contentsOf: fileURL)) ?? Data()).suffix(self.maximumSize / 2)
+            try? Data(newest.drop { $0 != UInt8(ascii: "\n") }.dropFirst()).write(to: fileURL, options: .atomic)
         }
         
         if !FileManager.default.fileExists(atPath: fileURL.path)

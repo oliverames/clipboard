@@ -15,6 +15,12 @@ import WidgetKit
 import ClipboardKit
 import Roxas
 
+extension Notification.Name
+{
+    /// Posted when a copy wasn't saved because it might be from a pause.
+    static let didSkipPossiblyPausedCopy = Notification.Name("DidSkipPossiblyPausedCopyNotification")
+}
+
 private let PasteboardMonitorDidChangePasteboard: @convention(c) (CFNotificationCenter?, UnsafeMutableRawPointer?, CFNotificationName?, UnsafeRawPointer?, CFDictionary?) -> Void =
 { (center, observer, name, object, userInfo) in
     ApplicationMonitor.shared.pasteboardMonitor.didChangePasteboard()
@@ -51,6 +57,11 @@ class PasteboardMonitor
 
     /// When the app last heard of a copy, including while iOS hid its change count.
     private var lastChangeDate: Date?
+    /// Whether saving was paused then.
+    private var wasLastChangePaused: Bool?
+
+    /// Whether the current copy was left out because it might be from a pause. The history offers to save it.
+    var hasPossiblyPausedCopy = false
     /// Whether a copy arrived while the app was on screen but not active.
     private var isWaitingForActivation = false
 
@@ -127,8 +138,7 @@ extension PasteboardMonitor
                 switch result
                 {
                 case .success: Diagnostics.shared.log("Daemon snapshot saved")
-                case .failure(PasteboardError.duplicateItem): Diagnostics.shared.log("Daemon snapshot was a duplicate")
-                case .failure(PasteboardError.privateItem): Diagnostics.shared.log("Daemon snapshot was private")
+                case .failure(let error as PasteboardError) where error.isSkippedCopy: Diagnostics.shared.log("Daemon snapshot skipped: \(error)")
                 case .failure(let error):
                     NSLog("Failed to save pasteboard daemon snapshot, falling back to UIPasteboard: %@", error.localizedDescription)
                     Diagnostics.shared.log("Daemon snapshot save failed: \(error)")
@@ -152,7 +162,7 @@ extension PasteboardMonitor
             switch result
             {
             case .success: Diagnostics.shared.log("UIPasteboard snapshot saved")
-            case .failure(PasteboardError.duplicateItem): Diagnostics.shared.log("UIPasteboard snapshot was a duplicate")
+            case .failure(let error as PasteboardError) where error.isSkippedCopy: Diagnostics.shared.log("UIPasteboard snapshot skipped: \(error)")
             case .failure(let error):
                 Diagnostics.shared.log("UIPasteboard snapshot save failed: \(error)")
             }
@@ -184,18 +194,33 @@ extension PasteboardMonitor
         let changeCount = pasteboard.changeCount
 
         // Checking the change count first means iOS only asks about pasting when there is something new to read.
-        guard changeCount != 0, pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
+        guard changeCount != 0 else { return }
+        defer { UserDefaults.shared.pasteboardCheckDate = Date() }
+
+        guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
 
         // A copy made during a pause stays unsaved, even after the pause.
-        guard !UserDefaults.shared.isSavingPaused, !UserDefaults.shared.hasSkippedCopy else {
+        switch UserDefaults.shared.pausedCopyAnswer(wasHeardDuringPause: self.wasLastChangePaused)
+        {
+        case .save: break
+        case .skip:
+            CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "paused")
             UserDefaults.shared.markCaptured(changeCount: changeCount)
-            UserDefaults.shared.hasSkippedCopy = false
+            return
+
+        case .unknown:
+            // Copies made in Clipboard are already in the history.
+            guard !pasteboard.contains(pasteboardTypes: [UTI.clipping]) else { break }
+            CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "possibly paused")
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.hasPossiblyPausedCopy = true
+            NotificationCenter.default.post(name: .didSkipPossiblyPausedCopy, object: nil)
             return
         }
 
         // With Save by Itself the shortcut has usually saved it, and reading it again would show iOS's paste message for nothing.
-        // Listing the formats doesn't count as pasting.
-        guard !UserDefaults.shared.hasShortcutSavedCopy(heardAt: self.lastChangeDate, offersRichFormats: pasteboard.types(forItemSet: nil)?.joined().contains(where: UTType.isRichFormat) ?? true) else {
+        // Listing the formats doesn't count as pasting. A shortcut only gets one item, so the app reads a copy of several.
+        guard pasteboard.numberOfItems > 1 || !UserDefaults.shared.hasShortcutSavedCopy(heardAt: self.lastChangeDate, offersRichFormats: pasteboard.types(forItemSet: nil)?.joined().contains(where: UTType.isRichFormat) ?? true) else {
             CaptureLedger.shared.record(.duplicate, changeCount: changeCount, note: "saved by the shortcut")
             UserDefaults.shared.markCaptured(changeCount: changeCount)
             return
@@ -204,6 +229,19 @@ extension PasteboardMonitor
         // iOS's own paste alert makes the app inactive and active again, so each copy gets one try or it would ask forever.
         guard self.claim(changeCount: changeCount) else { return }
 
+        self.readUponActivation(changeCount: changeCount)
+    }
+
+    func savePossiblyPausedCopy()
+    {
+        self.hasPossiblyPausedCopy = false
+        self.readUponActivation(changeCount: UIPasteboard.general.changeCount)
+    }
+
+    /// Reads the current copy, asking the person for permission to paste if iOS wants that.
+    func readUponActivation(changeCount: Int)
+    {
+        let pasteboard = UIPasteboard.general
         CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
         let date = Date()
 
@@ -214,7 +252,8 @@ extension PasteboardMonitor
 
                 switch result
                 {
-                case .success, .failure(PasteboardError.duplicateItem), .failure(PasteboardError.privateItem): CopyNotifier.shared.settle(readAt: date)
+                case .success: CopyNotifier.shared.settle(readAt: date)
+                case .failure(let error as PasteboardError) where error.isSkippedCopy: CopyNotifier.shared.settle(readAt: date)
                 case .failure: break
                 }
             }
@@ -267,6 +306,8 @@ private extension PasteboardMonitor
         let date = Date()
 
         self.lastChangeDate = date
+        self.wasLastChangePaused = UserDefaults.shared.isSavingPaused
+        self.hasPossiblyPausedCopy = false
 
         // In the background iOS reports a change count of 0.
         let changeCount = UIPasteboard.general.changeCount
@@ -275,11 +316,12 @@ private extension PasteboardMonitor
 
         guard !self.ignoreNextPasteboardChange else {
             self.ignoreNextPasteboardChange = false
+            CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "made in Clipboard")
             return
         }
 
-        UserDefaults.shared.hasSkippedCopy = UserDefaults.shared.isSavingPaused
         guard !UserDefaults.shared.isSavingPaused else {
+            CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "paused")
             UserDefaults.shared.markCaptured(changeCount: changeCount)
             return
         }
@@ -291,6 +333,7 @@ private extension PasteboardMonitor
             {
                 // Don't save or notify for items copied from within Clipboard.
                 guard !UIPasteboard.general.contains(pasteboardTypes: [UTI.clipping]) else {
+                    CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "made in Clipboard")
                     UserDefaults.shared.markCaptured(changeCount: changeCount)
                     return
                 }
@@ -368,7 +411,7 @@ private extension PasteboardMonitor
     func saveFromBackground(date: Date)
     {
         let method = UserDefaults.shared.backgroundSavingMethod
-        guard method != .off else { return }
+        guard method != .off else { return CaptureLedger.shared.record(.skipped, note: "background saving off") }
 
         CopyNotifier.shared.post(for: date)
 

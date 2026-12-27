@@ -35,6 +35,9 @@ typedef NS_ENUM(NSInteger, PasteboardDaemonReaderErrorCode) {
 @end
 
 @protocol PBItemInterface <NSObject>
+@optional
+@property (nonatomic, copy, readonly) NSString * _Nullable suggestedName;
+@required
 - (id<PBItemRepresentationInterface> _Nullable)representationConformingToType:(NSString *)typeIdentifier;
 @end
 
@@ -69,6 +72,16 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
     return groups;
 }
 
+// A document is only read when the item has no text, image or web link, which are what gets saved when there are any.
+// Swift decides whether the type that comes back is one to save.
+static NSArray<NSString *> *PasteboardDaemonReaderDocumentTypes(void)
+{
+    return @[@"com.adobe.pdf", @"org.idpf.epub-container", @"public.spreadsheet", @"public.presentation", @"public.composite-content", @"public.audiovisual-content", @"public.archive"];
+}
+
+// Matches UTI.suggestedName.
+static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverames.clipboard.SuggestedName";
+
 @implementation PasteboardDaemonReader
 
 + (BOOL)isAvailable
@@ -96,7 +109,15 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
         return;
     }
 
-    NSMutableArray<NSDictionary<NSString *, NSData *> *> *snapshots = [NSMutableArray array];
+    // Items finish loading in any order, so each keeps its place in the copy.
+    NSMutableDictionary<NSNumber *, NSDictionary<NSString *, NSData *> *> *snapshots = [NSMutableDictionary dictionary];
+    NSArray<NSDictionary<NSString *, NSData *> *> *(^orderedSnapshots)(void) = ^{
+        @synchronized(snapshots)
+        {
+            NSArray<NSNumber *> *indexes = [snapshots.allKeys sortedArrayUsingSelector:@selector(compare:)];
+            return [snapshots objectsForKeys:indexes notFoundMarker:@{}];
+        }
+    };
     NSObject *finishLock = [[NSObject alloc] init];
     __block BOOL finished = NO;
 
@@ -117,11 +138,7 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
     // The daemon normally replies immediately, but never let a stuck XPC reply
     // block every subsequent pasteboard change.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), queue, ^{
-        NSArray<NSDictionary<NSString *, NSData *> *> *partialSnapshots;
-        @synchronized(snapshots)
-        {
-            partialSnapshots = [snapshots copy];
-        }
+        NSArray<NSDictionary<NSString *, NSData *> *> *partialSnapshots = orderedSnapshots();
 
         if (partialSnapshots.count > 0)
         {
@@ -150,8 +167,7 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
 
         dispatch_group_t allItemsGroup = dispatch_group_create();
 
-        for (id<PBItemInterface> item in items)
-        {
+        [items enumerateObjectsUsingBlock:^(id<PBItemInterface> item, NSUInteger index, BOOL *stop) {
             NSMutableDictionary<NSString *, NSData *> *snapshot = [NSMutableDictionary dictionary];
             NSMutableSet<NSString *> *selectedTypes = [NSMutableSet set];
             dispatch_group_t itemGroup = dispatch_group_create();
@@ -162,7 +178,21 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
                 if ([item representationConformingToType:marker] != nil) { snapshot[marker] = [NSData data]; }
             }
 
-            for (NSArray<NSString *> *typeGroup in PasteboardDaemonReaderTypeGroups())
+            NSArray<NSArray<NSString *> *> *typeGroups = PasteboardDaemonReaderTypeGroups();
+            BOOL hasOtherContent = NO;
+            for (NSString *type in @[@"public.text", @"com.apple.flat-rtfd", @"com.apple.rtfd", @"public.image"])
+            {
+                hasOtherContent = hasOtherContent || [item representationConformingToType:type] != nil;
+            }
+
+            if (!hasOtherContent)
+            {
+                typeGroups = [typeGroups arrayByAddingObject:PasteboardDaemonReaderDocumentTypes()];
+                NSData *name = [item respondsToSelector:@selector(suggestedName)] ? [item.suggestedName dataUsingEncoding:NSUTF8StringEncoding] : nil;
+                if (name.length > 0) { snapshot[PasteboardDaemonReaderSuggestedNameKey] = name; }
+            }
+
+            for (NSArray<NSString *> *typeGroup in typeGroups)
             {
                 id<PBItemRepresentationInterface> representation = nil;
                 NSString *requestedType = nil;
@@ -216,20 +246,16 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
                 {
                     @synchronized(snapshots)
                     {
-                        [snapshots addObject:itemSnapshot];
+                        snapshots[@(index)] = itemSnapshot;
                     }
                 }
 
                 dispatch_group_leave(allItemsGroup);
             });
-        }
+        }];
 
         dispatch_group_notify(allItemsGroup, queue, ^{
-            NSArray<NSDictionary<NSString *, NSData *> *> *itemSnapshots;
-            @synchronized(snapshots)
-            {
-                itemSnapshots = [snapshots copy];
-            }
+            NSArray<NSDictionary<NSString *, NSData *> *> *itemSnapshots = orderedSnapshots();
 
             // Log only the type identifiers; the data is the user's clipboard content.
             NSMutableArray<NSArray<NSString *> *> *itemTypes = [NSMutableArray arrayWithCapacity:itemSnapshots.count];

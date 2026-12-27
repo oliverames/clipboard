@@ -7,8 +7,53 @@
 //
 
 import MobileCoreServices
+import UniformTypeIdentifiers
 
 import ClipboardKit
+
+extension PasteboardItem
+{
+    /// What to hand the share sheet. Documents and sets of images go as files, so each keeps its name.
+    var activityItems: [Any] {
+        let files = self.files
+        guard files.count > 1 || files.contains(where: { $0.type == .document }) else { return [self] }
+
+        let urls = self.writeFiles()
+        guard !urls.isEmpty else { return [self] }
+
+        let hasText = self.preferredRepresentation?.type != .image && self.preferredRepresentation?.type != .document
+        return (hasText ? [self] : []) + urls
+    }
+
+    /// Writes the clipping's images and documents to temporary files, which iOS deletes when it needs the space.
+    func writeFiles() -> [URL]
+    {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Clippings/\(UUID().uuidString)", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        return self.files.enumerated().compactMap { (index, file) in
+            guard let data = file.dataValue else { return nil }
+
+            let type = UTType(file.uti)
+            var name = (file.name ?? "").replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: CharacterSet(charactersIn: ".").union(.whitespaces))
+            if name.isEmpty { name = String(format: NSLocalizedString("%@ %d", comment: "Image 2"), file.type.localizedName, index + 1) }
+            if (name as NSString).pathExtension.isEmpty, let fileExtension = type?.preferredFilenameExtension { name += "." + fileExtension }
+
+            var url = directory.appending(path: name)
+            if FileManager.default.fileExists(atPath: url.path) { url = directory.appending(path: "\(index + 1) \(name)") }
+
+            do
+            {
+                try data.write(to: url, options: .completeFileProtection)
+                return url
+            }
+            catch
+            {
+                return nil
+            }
+        }
+    }
+}
 
 extension PasteboardItem: UIActivityItemSource
 {
@@ -21,7 +66,7 @@ extension PasteboardItem: UIActivityItemSource
         case .text: return ""
         case .attributedText: return NSAttributedString(string: "")
         case .url: return URL(string: "http://apple.com")!
-        case .image: return Data()
+        case .image, .document: return Data()
         }
     }
     

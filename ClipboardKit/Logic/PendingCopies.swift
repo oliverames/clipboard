@@ -21,7 +21,7 @@ public struct PendingCopies
     }
 
     /// Some apps write to the pasteboard more than once for a single copy.
-    private static let repeatInterval: TimeInterval = 0.5
+    static let repeatInterval: TimeInterval = 0.5
 
     public private(set) var copies = [Copy]()
     private var lastChangeDate: Date?

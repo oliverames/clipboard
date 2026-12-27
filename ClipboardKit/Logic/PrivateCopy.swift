@@ -27,8 +27,12 @@ public enum PrivateCopy
     {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // A code of 4 to 8 digits, sometimes split in two, but not a year.
-        if text.wholeMatch(of: #/\d{4,8}|\d{3}[ -]\d{3}/#) != nil { return text.wholeMatch(of: #/(19|20)\d\d/#) == nil }
+        // Sign-in codes are nearly always 6 or 8 digits. Shorter ones look the same as years, ZIP codes and prices.
+        if text.wholeMatch(of: #/(G-)?\d{6}|\d{8}|\d{3}[ -]\d{3}/#) != nil
+        {
+            // Not a date, or a round number.
+            return text.wholeMatch(of: #/(19|20)\d{2}[01]\d[0-3]\d|[01]\d[0-3]\d(19|20)\d{2}|\d+000/#) == nil
+        }
 
         guard (8 ... 128).contains(text.count), !text.contains(where: \.isWhitespace) else { return false }
         if text.wholeMatch(of: #/(sk-|ghp_|gho_|github_pat_|xox[abp]-|AKIA|eyJ).{12,}/#) != nil { return true }
@@ -38,12 +42,19 @@ public enum PrivateCopy
               text.wholeMatch(of: #/[^@]+@[^@]+\.[A-Za-z]{2,}/#) == nil,
               text.wholeMatch(of: #/.*\.[A-Za-z][A-Za-z0-9]{1,4}/#) == nil else { return false }
 
-        let hasDigit = text.contains(where: \.isNumber)
-        let kinds = [hasDigit, text.contains(where: \.isLowercase), text.contains(where: \.isUppercase), text.contains { !$0.isLetter && !$0.isNumber }].filter { $0 }.count
-        if kinds == 4 { return true }
+        // The passwords iOS suggests, and passphrases that end in a number.
+        if text.wholeMatch(of: #/[A-Za-z0-9]{6}(-[A-Za-z0-9]{6}){2}/#) != nil, text.contains(where: \.isNumber), text.contains(where: \.isUppercase) { return true }
+        if text.wholeMatch(of: #/([A-Z][a-z]+[-_.]){3,}[A-Z][a-z]+\d+/#) != nil { return true }
 
-        // Without a symbol, a long run that keeps switching between letters and digits is a key, and a product name isn't.
-        let switches = zip(text, text.dropFirst()).filter { $0.isNumber != $1.isNumber }.count
-        return hasDigit && kinds == 3 && text.count >= 12 && switches >= 4
+        let letterKinds = [text.contains(where: \.isNumber), text.contains(where: \.isLowercase), text.contains(where: \.isUppercase)].filter { $0 }.count
+        let hasPunctuation = text.contains { !$0.isLetter && !$0.isNumber }
+        let hasUnusualSymbol = text.contains { "!@$%^&*?~+=|".contains($0) }
+
+        // Random text switches between letters, capitals and digits every character or two. Names, codes and dates are made of longer parts.
+        let parts = text.matches(of: #/[A-Z]?[a-z]+|[A-Z]+|[0-9]+/#).map(\.output.count)
+        let isScrambled = !parts.isEmpty && Double(parts.reduce(0, +)) / Double(parts.count) <= 2.4
+
+        if letterKinds == 3 { return hasUnusualSymbol || (isScrambled && text.count >= (hasPunctuation ? 10 : 12)) }
+        return letterKinds == 2 && hasUnusualSymbol && isScrambled
     }
 }

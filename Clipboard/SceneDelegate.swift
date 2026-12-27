@@ -126,6 +126,21 @@ private extension SceneDelegate
             }
         #endif
 
+        case "copy":
+            // The widget's clippings open this. An extension can't write to the pasteboard while the phone shows another app.
+            let components = URLComponents(url: context.url, resolvingAgainstBaseURL: false)
+            guard let itemURL = components?.queryItems?.first(where: { $0.name == "id" })?.value.flatMap(URL.init(string:)) else { return }
+
+            DatabaseManager.shared.prepare { (result) in
+                guard case .success = result else { return }
+
+                DispatchQueue.main.async {
+                    guard let item = DatabaseManager.shared.clipping(at: itemURL) else { return }
+                    UIPasteboard.general.copy(item)
+                    self.window?.rootViewController?.confirm()
+                }
+            }
+
         case "settings":
             let openURL = URL(string: UIApplication.openSettingsURLString)!
             UIApplication.shared.open(openURL, options: [:], completionHandler: nil)

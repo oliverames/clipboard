@@ -22,6 +22,19 @@ public extension PasteboardItem
         return representation.stringValue ?? representation.attributedStringValue?.string ?? representation.urlValue?.absoluteString
     }
 
+    /// What to call the clipping when it has no text: a document's name, or how many images or documents there are.
+    var filesTitle: String? {
+        guard let type = self.preferredRepresentation?.type, type == .image || type == .document else { return nil }
+
+        let files = self.files
+        guard files.count > 1 else { return files.first?.documentName }
+
+        let types = Set(files.map(\.type))
+        if types == [.image] { return String(format: NSLocalizedString("%d Images", comment: ""), files.count) }
+        if types == [.document] { return String(format: NSLocalizedString("%d Documents", comment: ""), files.count) }
+        return String(format: NSLocalizedString("%d Files", comment: ""), files.count)
+    }
+
     /// A short relative age, such as "now", "36s", "5m", or "2d".
     func ageText(relativeTo now: Date = Date()) -> String
     {

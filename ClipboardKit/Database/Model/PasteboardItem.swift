@@ -19,6 +19,7 @@ private extension PasteboardItemRepresentation.RepresentationType
         case .text: return 1
         case .url: return 2
         case .image: return 3
+        case .document: return 4
         }
     }
 }
@@ -35,6 +36,15 @@ public class PasteboardItem: NSManagedObject, Identifiable
 
     /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
     @NSManaged public var categoryName: String?
+
+    /// The clipping's `ClippingKind`, worked out when it's saved because finding code takes a while. See `ClippingKind.storedName`.
+    @NSManaged public var kindName: String?
+
+    /// When the clipping went past the history limit. Nil while it's in the history. See `DatabaseManager.purge()`.
+    @NSManaged public internal(set) var expiredDate: Date?
+
+    /// How much space the clipping's images and documents take, measured when it went past the limit.
+    @NSManaged var expiredSize: Int64
     
     /* Relationships */
     @nonobjc public var representations: [PasteboardItemRepresentation] {
@@ -71,7 +81,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
         let prioritizedRepresentationTypes = PasteboardItemRepresentation.RepresentationType.allCases.sorted { $0.priority > $1.priority }
         for type in prioritizedRepresentationTypes
         {
-            guard let representation = representations.first(where: { $0.type == type }) else { continue }
+            guard let representation = representations.first(where: { $0.type == type && $0.itemIndex == 0 }) else { continue }
             
             self.preferredRepresentation = representation
             break
@@ -93,7 +103,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
         let contents = self.representations.compactMap { (representation) -> Data? in
             switch representation.type
             {
-            case .image: return representation.dataValue
+            case .image, .document: return representation.dataValue
             case .text, .url: return representation.stringValue.map { Data($0.trimmingCharacters(in: .whitespacesAndNewlines).utf8) }
             case .attributedText: return nil // Its text depends on how the formatting is read.
             }
@@ -108,15 +118,56 @@ public class PasteboardItem: NSManagedObject, Identifiable
         return !self.contentDigests.isDisjoint(with: item.contentDigests)
     }
 
-    /// Takes over the formatting of another clipping of the same copy, if this one has none.
-    func addFormatting(from item: PasteboardItem) -> Bool
+    /// Takes over what another clipping of the same copy has and this one doesn't: formatting, and images or documents
+    /// after the first.
+    func addContent(from item: PasteboardItem) -> Bool
     {
-        guard !self.representations.contains(where: { $0.type == .attributedText }),
-              let formatting = item.representations.first(where: { $0.type == .attributedText }) else { return false }
+        let hasFormatting = self.representations.contains { $0.type == .attributedText }
+        let itemCount = self.itemCount
 
-        item._representations = NSOrderedSet(array: item.representations.filter { $0 != formatting })
-        self._representations = NSOrderedSet(array: self.representations + [formatting])
+        let additions = item.representations.filter { $0.itemIndex >= itemCount || ($0.type == .attributedText && !hasFormatting) }
+        guard !additions.isEmpty else { return false }
+
+        item._representations = NSOrderedSet(array: item.representations.filter { !additions.contains($0) })
+        self._representations = NSOrderedSet(array: self.representations + additions)
         return true
+    }
+
+    /// Whether another clipping has the same formats with the same content.
+    func isIdentical(to item: PasteboardItem) -> Bool
+    {
+        func contents(_ item: PasteboardItem) -> [String: NSObject]
+        {
+            item.representations.reduce(into: [:]) { (contents, representation) in
+                let value = representation.type.isFile ? representation.dataValue : representation.value
+                contents["\(representation.itemIndex)-\(representation.type.rawValue)"] = value as? NSObject
+            }
+        }
+
+        return contents(self) == contents(item)
+    }
+
+    /// Whether the clipping is only spaces and empty lines.
+    var isBlank: Bool {
+        let blanks = CharacterSet.whitespacesAndNewlines.union(.controlCharacters).union(CharacterSet(charactersIn: "\u{200B}\u{2060}\u{FEFF}"))
+        return self.representations.allSatisfy { (representation) in
+            guard representation.type == .text || representation.type == .attributedText, let text = representation.stringValue else { return false }
+            return text.unicodeScalars.allSatisfy(blanks.contains)
+        }
+    }
+
+    /// Puts back a clipping from the Trash, or one that went past the history limit.
+    public func restore()
+    {
+        if self.expiredDate != nil { self.returnToHistory() }
+        self.trashedDate = nil
+    }
+
+    /// Puts a clipping that went past the history limit back at the top, where the limit doesn't take it again at once.
+    func returnToHistory()
+    {
+        self.date = Date()
+        self.expiredDate = nil
     }
 
     override public func awakeFromInsert()
@@ -129,21 +180,29 @@ public class PasteboardItem: NSManagedObject, Identifiable
 
 public extension PasteboardItem
 {
+    /// How many items were copied together, such as several photos.
+    var itemCount: Int { (self.representations.map { Int($0.itemIndex) }.max() ?? 0) + 1 }
+
+    /// The clipping's images and documents, in the order they were copied.
+    var files: [PasteboardItemRepresentation] {
+        self.representations.filter(\.type.isFile).sorted { $0.itemIndex < $1.itemIndex }
+    }
+
     @nonobjc class func fetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         return NSFetchRequest<PasteboardItem>(entityName: "PasteboardItem")
     }
     
-    /// Clippings outside the Trash, with pinned clippings first. Use `withinHistoryLimit` on the result.
+    /// Clippings in the history, with pinned clippings first. New ones can still be over the limit, so use `withinHistoryLimit` on the result.
     class func historyFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
         return fetchRequest
     }
 
-    /// The newest clippings the history limit keeps. Pinned clippings don't count toward it.
+    /// The newest clippings the history limit keeps, including any that a higher limit brings back. Pinned clippings don't count toward it.
     class func recentFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = self.historyFetchRequest()
@@ -157,6 +216,15 @@ public extension PasteboardItem
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
         fetchRequest.predicate = NSPredicate(format: "%K == NO AND (isPinned == YES OR isFavorite == YES OR trashedDate != nil OR lists.@count > 0)", #keyPath(PasteboardItem.isMarkedForDeletion))
+        return fetchRequest
+    }
+
+    /// Clippings that went past the history limit and can still be put back, newest first.
+    class func expiredFetchRequest() -> NSFetchRequest<PasteboardItem>
+    {
+        let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate != nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
         return fetchRequest
     }
 

@@ -88,20 +88,6 @@ struct SettingsView: View
         NavigationStack {
             Form {
                 Section {
-                    Picker("Keep", selection: self.$historyLimit) {
-                        ForEach(HistoryLimit.allCases, id: \.self) { limit in
-                            Text("Last \(limit.rawValue) Clippings").tag(limit)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } header: {
-                    Text("History")
-                } footer: {
-                    Text("Pinned clippings, favorites and clippings in a list are always kept, however long the history.")
-                }
-
-                Section {
                     Picker("When Clipboard Is Closed", selection: self.$savingMethod) {
                         ForEach(BackgroundSavingMethod.allCases, id: \.self) { method in
                             VStack(alignment: .leading, spacing: 2) {
@@ -222,11 +208,25 @@ struct SettingsView: View
                 }
 
                 Section {
+                    Picker(selection: self.$historyLimit) {
+                        ForEach(HistoryLimit.allCases, id: \.self) { limit in
+                            Text("Last \(limit.rawValue)").tag(limit)
+                        }
+                    } label: {
+                        Label("Keep Clippings", systemImage: "clock")
+                    }
+                } header: {
+                    Text("History")
+                } footer: {
+                    Text("Pinned clippings, favorites and clippings in a list are always kept. Others past the limit stay in Older Clippings for up to 30 days, or less if they take a lot of space.")
+                }
+
+                Section {
                     Toggle(isOn: self.$skipsLikelySecrets) {
                         Label("Skip Passwords and Codes", systemImage: "key")
                     }
                 } footer: {
-                    Text("Doesn't save text that looks like a password, a key or a sign-in code. It's a guess, so it can miss some and skip others by mistake. Copies an app marks as private are always skipped when iOS shows the mark, but Shortcuts doesn't pass it on.")
+                    Text("Doesn't save text that looks like a password, a key or a sign-in code. It's a guess: it catches most random passwords and codes but not ones made of plain words, and it can skip other text by mistake. Copies an app marks as private are always skipped when iOS shows the mark, but Shortcuts doesn't pass it on.")
                 }
 
                 Section {
@@ -440,7 +440,7 @@ private struct AutomationSetupView: View
                     "At the top, tap the arrow beside **Clipboard**, and turn on **Enabled**. Leave **Notify** off. iOS doesn't let Clipboard do this for you.",
                     "If Shortcuts has any other shortcut or automation for Clipboard, even another Save Copy, delete it, so only this one saves your copies.",
                     "Copy some text in another app, then an image. If Shortcuts asks to share either with Clipboard, choose **Always Allow**."
-                ], footer: "If you copy twice within a couple of seconds, only the second copy may be saved. The shortcut can't tell when an app marks a copy as private, so pause saving before you copy a password.")
+                ], footer: "Leave about five seconds between copies. The shortcut needs time to read each one, so of two quick copies it may only save the second. The shortcut can't tell when an app marks a copy as private, so pause saving before you copy a password.")
 
                 Section {
                     NavigationLink("Build It by Hand") {
