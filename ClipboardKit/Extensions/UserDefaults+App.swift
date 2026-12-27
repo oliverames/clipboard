@@ -133,12 +133,6 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
-    /// When a shortcut last heard that a copy needs the action that takes files.
-    @objc dynamic var shortcutFileRequestDate: Date? {
-        get { self.object(forKey: #function) as? Date }
-        set { self.set(newValue, forKey: #function) }
-    }
-
     /// Whether the note about replacing an older shortcut is done with, because the new one has run or the note was closed.
     @objc dynamic var hidesOldShortcutNote: Bool {
         get { self.bool(forKey: #function) }

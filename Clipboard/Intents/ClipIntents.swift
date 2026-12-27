@@ -26,6 +26,7 @@ enum ClipIntentError: LocalizedError
     case shortcutsAccessDisabled
     case backgroundSavingOff
     case fileNotRequested
+    case fileTooLate
 
     var errorDescription: String? {
         switch self
@@ -35,6 +36,7 @@ enum ClipIntentError: LocalizedError
         case .shortcutsAccessDisabled: return NSLocalizedString("Shortcuts access is off. Turn on Allow Shortcuts Access in Clipboard's settings.", comment: "")
         case .backgroundSavingOff: return NSLocalizedString("Clipboard isn't set to save copies from a shortcut. Choose Save by Itself in Clipboard's settings.", comment: "")
         case .fileNotRequested: return NSLocalizedString("This shortcut is set up wrong. If you copied a link, Shortcuts has already opened it, which can use up a one-time link. Nothing was saved. Delete this shortcut, then add the one in Clipboard's settings.", comment: "")
+        case .fileTooLate: return NSLocalizedString("Shortcuts passed on this copy too late, so nothing was saved. Copy it again, and answer within two minutes if Shortcuts asks a question. If you copied a link, the shortcut is set up wrong and Shortcuts has already opened it: delete the shortcut, then add the one in Clipboard's settings.", comment: "")
         }
     }
 }
@@ -148,7 +150,7 @@ struct IsImageOrFormattedTextIntent: AppIntent
         case .formatted, nil: break
         }
 
-        UserDefaults.shared.shortcutFileRequestDate = Date()
+        UserDefaults.shared.updateShortcutFileRequests { $0.add(Date()) }
         return .result(value: true)
     }
 }
@@ -176,7 +178,13 @@ struct AddImageOrFormattedTextIntent: AppIntent
         // Without a yes, the content could be a page Shortcuts just downloaded. The first time, Shortcuts asks before
         // it passes the content on, so leave time to answer. The yes stays valid until then, because a person can have
         // two copies of the shortcut, and both run for each copy.
-        guard let requestDate = UserDefaults.shared.shortcutFileRequestDate, abs(requestDate.timeIntervalSinceNow) < 120 else { throw ClipIntentError.fileNotRequested }
+        let requestDate: Date
+        switch UserDefaults.shared.updateShortcutFileRequests({ $0.take(at: Date()) })
+        {
+        case .allowed(let date): requestDate = date
+        case .late: throw ClipIntentError.fileTooLate
+        case .notRequested: throw ClipIntentError.fileNotRequested
+        }
 
         guard let content = self.content else
         {

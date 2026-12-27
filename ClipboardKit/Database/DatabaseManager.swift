@@ -490,6 +490,7 @@ extension DatabaseManager
                 fetchRequest.includesPendingChanges = false
                 fetchRequest.fetchLimit = 1
                 
+                var isAddedToPreviousItem = false
                 if let previousItem = try context.fetch(fetchRequest).first
                 {
                     let representations = pasteboardItem.representations.reduce(into: [:], { ($0[$1.type] = $1.value as? NSObject) })
@@ -502,13 +503,22 @@ extension DatabaseManager
                     // The app and a shortcut can both read one copy, and only the app gets all of its formats.
                     if !isNewCopy || isFromShortcut || previousItem.date == UserDefaults.shared.lastShortcutClippingDate
                     {
-                        guard !pasteboardItem.hasSameContent(as: previousItem) else { throw PasteboardError.duplicateItem }
+                        if pasteboardItem.hasSameContent(as: previousItem)
+                        {
+                            // A shortcut may have saved the words alone, so keep the formatting that comes after them.
+                            guard previousItem.date == UserDefaults.shared.lastShortcutClippingDate,
+                                  !previousItem.isMarkedForDeletion, previousItem.trashedDate == nil,
+                                  previousItem.addFormatting(from: pasteboardItem) else { throw PasteboardError.duplicateItem }
+
+                            context.delete(pasteboardItem)
+                            isAddedToPreviousItem = true
+                        }
                     }
                 }
                 
-                guard let _ = pasteboardItem.preferredRepresentation else { throw PasteboardError.unsupportedItem }
+                guard isAddedToPreviousItem || pasteboardItem.preferredRepresentation != nil else { throw PasteboardError.unsupportedItem }
 
-                if UserDefaults.shared.skipsLikelySecrets, let text = pasteboardItem.contentText, PrivateCopy.looksLikeSecret(text)
+                if !isAddedToPreviousItem, UserDefaults.shared.skipsLikelySecrets, let text = pasteboardItem.contentText, PrivateCopy.looksLikeSecret(text)
                 {
                     throw PasteboardError.privateItem
                 }
@@ -516,7 +526,7 @@ extension DatabaseManager
                 context.transactionAuthor = Bundle.main.bundleIdentifier
                 try context.save()
                 UserDefaults.shared.deletedCopyDigests = []
-                if isFromShortcut { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
+                if isFromShortcut, !isAddedToPreviousItem { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
                 
                 let center = CFNotificationCenterGetDarwinNotifyCenter()
                 CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
