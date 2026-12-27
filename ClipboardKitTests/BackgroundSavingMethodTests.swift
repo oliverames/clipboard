@@ -36,19 +36,19 @@ struct BackgroundSavingMethodTests
         self.withDefaults { defaults in
             #expect(defaults.pausedCopyAnswer(heardAt: nil) == .save, "There was never a pause")
 
-            defaults.pasteboardCheckDate = Date()
-            let beforePause = Date()
+            let beforePause = Date(timeIntervalSinceNow: -60)
+            defaults.pasteboardCheckDate = beforePause
             defaults.pauseSaving(until: .distantFuture)
             #expect(defaults.pausedCopyAnswer(heardAt: beforePause) == .skip)
 
-            let duringPause = Date()
             defaults.resumeSaving()
+            let pauseEnd = defaults.savingPauseEndDate ?? .distantPast
             #expect(defaults.pausedCopyAnswer(heardAt: beforePause) == .unknown, "iOS may have suspended the app, which hears nothing then")
-            #expect(defaults.pausedCopyAnswer(heardAt: duringPause) == .unknown)
+            #expect(defaults.pausedCopyAnswer(heardAt: pauseEnd) == .unknown, "It could still be from the pause")
             #expect(defaults.pausedCopyAnswer(heardAt: nil) == .unknown, "The app was closed when it was made")
-            #expect(defaults.pausedCopyAnswer(heardAt: Date()) == .save, "It was made after the pause")
+            #expect(defaults.pausedCopyAnswer(heardAt: pauseEnd + 1) == .save, "It was made after the pause")
 
-            defaults.pasteboardCheckDate = Date()
+            defaults.pasteboardCheckDate = pauseEnd + 1
             #expect(defaults.pausedCopyAnswer(heardAt: nil) == .save, "The app has looked since the pause")
         }
     }

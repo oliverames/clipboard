@@ -240,7 +240,7 @@ public extension UserDefaults
         guard !self.isSavingPaused else { return .skip }
 
         let lastSureDate = max(self.pasteboardCheckDate ?? .distantPast, heardDate ?? .distantPast)
-        guard let pauseEndDate = self.savingPauseEndDate, pauseEndDate > lastSureDate else { return .save }
+        guard let pauseEndDate = self.savingPauseEndDate, pauseEndDate >= lastSureDate else { return .save }
         return .unknown
     }
 
