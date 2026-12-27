@@ -315,7 +315,7 @@ public extension PasteboardItemRepresentation
         switch self.type
         {
         case .text: return self.string
-        case .attributedText: return self.attributedStringValue?.string
+        case .attributedText: return self.htmlReader?.string ?? self.attributedStringValue?.string
         case .url: return self.urlValue?.absoluteString
         case .image: return nil
         }
@@ -334,14 +334,19 @@ public extension PasteboardItemRepresentation
         return self.data
     }
     
+    private var htmlReader: HTMLReader? {
+        guard UTTypeConformsTo(self.uti as CFString, kUTTypeHTML) else { return nil }
+        return self.data.map(HTMLReader.init(data:)) ?? self.string.map(HTMLReader.init(_:))
+    }
+
     var attributedStringValue: NSAttributedString? {
+        if let htmlReader = self.htmlReader { return htmlReader.attributedString }
+
         let type: NSAttributedString.DocumentType
         
         switch self.uti
         {
         case let uti as CFString where UTTypeConformsTo(uti, kUTTypeRTF): type = .rtf
-        case let uti as CFString where UTTypeConformsTo(uti, kUTTypeHTML): type = .html
-            
         case let uti as CFString where UTTypeConformsTo(uti, kUTTypeRTFD): type = .rtfd
         case let uti as CFString where UTTypeConformsTo(uti, kUTTypeFlatRTFD): type = .rtfd
             

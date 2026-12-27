@@ -17,6 +17,7 @@
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
 		CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */; };
 		CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E4 /* HistoryStorageTests.swift */; };
+		CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000032 /* HTMLReaderTests.swift */; };
 		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
 		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
 		CB9800000000000000000021 /* LockMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000020 /* LockMonitor.swift */; };
@@ -78,6 +79,7 @@
 		BFC9E65822B1A22700974663 /* ClipboardKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BFC9E65022B1A22700974663 /* ClipboardKit.framework */; platformFilter = ios; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		BFC9E66222B1B03900974663 /* DatabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1D5D4622B0869C0062F474 /* DatabaseManager.swift */; };
 		26D2C5B3A061409EBFBFB014 /* CodeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B9C4CC03874A2EAE646D46 /* CodeDetector.swift */; };
+		CB9800000000000000000031 /* HTMLReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000030 /* HTMLReader.swift */; };
 		0E5AC0DBA185414B8638C53F /* FuzzyMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5FD35F721B4F21AA53772A /* FuzzyMatcher.swift */; };
 		9DA9A948508CB9DFF316FE3E /* SmartCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA49676AB7A34033062198A /* SmartCategory.swift */; };
 		F421D2E806BF401687EAC324 /* ClippingTransform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */; };
@@ -226,6 +228,7 @@
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethodTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E4 /* HistoryStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStorageTests.swift; sourceTree = "<group>"; };
+		CB9800000000000000000032 /* HTMLReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLReaderTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
 		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
 		CB9800000000000000000020 /* LockMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockMonitor.swift; sourceTree = "<group>"; };
@@ -256,6 +259,7 @@
 		BF1D5D4622B0869C0062F474 /* DatabaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseManager.swift; sourceTree = "<group>"; };
 		BF1D5D4822B088F40062F474 /* PasteboardItemRepresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardItemRepresentation.swift; sourceTree = "<group>"; };
 		83B9C4CC03874A2EAE646D46 /* CodeDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeDetector.swift; sourceTree = "<group>"; };
+		CB9800000000000000000030 /* HTMLReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLReader.swift; sourceTree = "<group>"; };
 		FA5FD35F721B4F21AA53772A /* FuzzyMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuzzyMatcher.swift; sourceTree = "<group>"; };
 		7EA49676AB7A34033062198A /* SmartCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCategory.swift; sourceTree = "<group>"; };
 		4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingTransform.swift; sourceTree = "<group>"; };
@@ -413,6 +417,7 @@
 				CB9700000000000000000024 /* PendingCopiesTests.swift */,
 				CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */,
 				CB97000000000000000000E4 /* HistoryStorageTests.swift */,
+				CB9800000000000000000032 /* HTMLReaderTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
 				CA9700000000000000000108 /* MistakenURLTests.swift */,
 				86A8F270A629D489169F1784 /* DatabaseStoreRaceTests.swift */,
@@ -723,6 +728,7 @@
 			isa = PBXGroup;
 			children = (
 				83B9C4CC03874A2EAE646D46 /* CodeDetector.swift */,
+				CB9800000000000000000030 /* HTMLReader.swift */,
 				FA5FD35F721B4F21AA53772A /* FuzzyMatcher.swift */,
 				7EA49676AB7A34033062198A /* SmartCategory.swift */,
 				4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */,
@@ -1022,6 +1028,7 @@
 				CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */,
 				CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */,
 				CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */,
+				CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */,
 				CB970000000000000000002B /* PrivateCopyTests.swift in Sources */,
 				CA9700000000000000000109 /* MistakenURLTests.swift in Sources */,
 				13A013EEE4563B478F09A852 /* DatabaseStoreRaceTests.swift in Sources */,
@@ -1111,6 +1118,7 @@
 				BF7B9EE122B81C980042C873 /* Int+Bytes.swift in Sources */,
 				BFC9E66322B1B03C00974663 /* PasteboardItem.swift in Sources */,
 				26D2C5B3A061409EBFBFB014 /* CodeDetector.swift in Sources */,
+				CB9800000000000000000031 /* HTMLReader.swift in Sources */,
 				0E5AC0DBA185414B8638C53F /* FuzzyMatcher.swift in Sources */,
 				9DA9A948508CB9DFF316FE3E /* SmartCategory.swift in Sources */,
 				F421D2E806BF401687EAC324 /* ClippingTransform.swift in Sources */,
@@ -1212,7 +1220,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				DEVELOPMENT_TEAM = 84M4ZF255G;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
@@ -1239,7 +1247,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				DEVELOPMENT_TEAM = 84M4ZF255G;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
@@ -1469,7 +1477,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1532,7 +1540,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
