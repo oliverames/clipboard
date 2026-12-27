@@ -33,7 +33,10 @@ The system log gives the reason: "Not allowing bundle ID … access to the paste
 | Automation, 50 copies about 5 seconds apart | Settings | 50 of 50, each once with the right text |
 | Automation, 5 copies about 2 seconds apart | Settings | 4 of 5. The first was missed, and the app recorded it |
 | Automation, quiet (provisional) permission | Settings | 0 of 4. The notifications arrived but never started it |
-| Pulling the banner down | Settings | 3 of 3: text, a link and a large image |
+| Automation with the notification hidden | Settings | 7 of 7, 1 to 3 seconds after each: text, a link and an image. Watched for a banner after 4 of them, and none showed |
+| Automation, a copy its app marked as private | The test app | Saved. Shortcuts passes the text on without the mark |
+| Clipboard open, a copy marked as private | Clipboard | 2 of 2 skipped |
+| Pulling the banner down | Settings | 4 of 4: text, a link and a large image |
 | Tapping the banner | Settings | 1 of 1. The app opens and saves the copy |
 | Capture extension started by the app | Home Screen and Settings | Ran for each copy, refused each time |
 | Widget timeline | Home Screen, widget in view | Often didn't run. Refused whenever it did |
@@ -57,9 +60,9 @@ taking the window's place still need testing on a phone.
 `UserDefaults.allowsSaving(by:)` holds these rules, and every route asks it before saving.
 
 Provisional permission doesn't start the automation, so the app asks for full permission. The notification is
-passive unless Show a Banner is chosen. Every result above came from ordinary notifications that showed a
-banner: whether a passive one, or one with its banners turned off in iOS's settings, starts the automation is not
-tested. The pasteboard holds one item, so when copies come close together a read only gets the newest.
+passive unless Show a Banner is chosen, and a passive one starts the automation without showing a banner. The runs of
+50 and 5 copies used ordinary notifications, so long runs with hidden ones are still to be measured. Turning banners
+off in iOS's own settings is not tested. The pasteboard holds one item, so when copies come close together a read only gets the newest.
 The app counts the others, and any copy not read within a minute, as possibly missed and says so in Settings.
 
 The Picture in Picture window is on the `capture-window` branch.
@@ -77,9 +80,28 @@ These are read about, not measured here.
 | Control Center control | One per copy | Runs outside the foreground app, so probably refused |
 | Clipboard's keyboard with Full Access | Switch keyboards | [Reported](https://github.com/SNMac/SYKeyboard/issues/154) to read while visible |
 | Shortcuts automation when an app opens or closes | None after setup | Would catch only the latest copy, if it can read at all |
-| The automation with a hidden notification | None after setup | Built, not tested. [Clip 1.3b1](https://www.patreon.com/rileyshane/posts/clip-1-3b1-true-176282946) says it works |
-| Any route with the phone locked | None after setup | Not tested |
-| Mac app using Universal Clipboard | None | Only copies that reach a nearby Mac on the same account |
+| Any route with the phone locked, and a full day of use | None after setup | [#20](https://github.com/oliverames/clipboard/issues/20) |
+| Mac app using Universal Clipboard | None | Only copies that reach a nearby Mac on the same account. [#21](https://github.com/oliverames/clipboard/issues/21) |
+
+## How we got here
+
+In the order it was tried, all on December 26, 2026:
+
+1. **The widget reads the pasteboard.** Builds 17 to 19 relied on this. It worked in the simulator and was refused on a
+   phone.
+2. **An app extension that Clipboard starts itself** (`ClipboardCapture`). Also refused. It still runs, but only when
+   Save by Itself is chosen and notifications are off.
+3. **Buttons in the widget and in a Live Activity.** Both ran and were refused. The widget's Save button now opens the
+   app instead, and the Live Activity was dropped.
+4. **A Picture in Picture window.** iOS showed the app copies while it was up. It was set aside because the window has to
+   stay on screen, and is kept on the `capture-window` branch as a fallback.
+5. **A notification that starts a Shortcuts automation.** The first route that saved with no taps. Quiet permission
+   didn't start it, so the app asks for full permission.
+6. **Swiping down on the banner,** as Clip does. It works and needs no automation, so it stays as a choice.
+7. **The same automation with the notification hidden.** It works, and is the default.
+
+To try later: a ready-made shortcut ([#14](https://github.com/oliverames/clipboard/issues/14)), catching the first of
+several quick copies ([#16](https://github.com/oliverames/clipboard/issues/16)), and the routes under Not tested.
 
 ## Setting up the automation
 

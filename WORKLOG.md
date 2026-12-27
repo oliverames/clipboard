@@ -10,17 +10,25 @@
   action. On a phone it saved 50 of 50 copies about 5 seconds apart and 4 of 5 about 2 seconds apart. It needs full
   notification permission: with the quiet kind it saved 0 of 4.
 - Pulling the banner down saves the copy too, as in Clip: 3 of 3. The extension crashed until it linked
-  UserNotificationsUI. For those tests it was built under ClipboardCapture's identifier, because its own has no
-  signing profile. Xcode needs a signed-in developer account to make one, and distribution profiles for both.
+  UserNotificationsUI. It now has its own development profile, and saved a swiped copy under its own identifier.
 - Decisions by Oliver: the automation is the main route and should show nothing. With the app open, copies are saved
   directly with no notification. The banner stays as an option. Notifications stay on, and the app says why it needs
   them. Only the chosen method may save, and an update never changes the choice (`BackgroundSavingMethod`).
-- The notification is now passive when banners are off. That, saving while locked, and the new limit of 100 clippings
-  have not been tried on a phone.
+- The notification is passive when banners are off. On a phone, hidden, it saved 7 of 7 copies, and no banner showed.
+  The order in which the routes were tried is in `docs/ios-pasteboard-background-access.md`.
+- A copy marked as private is skipped with the app open. Shortcuts drops the mark, so the automation saves it, and
+  Settings says so.
+- The review before release found that pins could be purged, a removed clipping could come back, private marks were
+  lost, and a failed save could be reported as saved. All fixed in c9943d3.
+- On a cold launch the history could show No Clippings Yet although the store was full, because it fetched before the
+  store was ready. Fixed in b882f8b and checked on a phone.
+- Roxas builds its UserDefaults accessors when it loads, which is too late in a test bundle. The settings are now
+  ordinary properties under the same names. Roxas is archived, so it wasn't changed.
 - iOS ended the app once (0x8BADF00D) after it went to the background with Settings open. The side margin could feed
   back into itself during layout, and that is fixed, but the crash didn't happen again on the old build either, so
   the cause isn't proven.
-- Next: test the passive notification on a phone, sign in to Xcode for the profiles, then make a TestFlight build.
+- With Settings open, two spells in the background didn't end the app. The cause of the crash stays open in #13.
+- Next: TestFlight build 20, then the phone checks in #20 and #22. Other follow-ups are #14 to #19 and #21.
 - The history and Settings say whether background saving is on, paused, off or not set up.
 - Added a pause, a widget button that trashes the latest clipping, and skipping of private copies.
 - Link previews find sharper icons and show page photos. Trashing a clipping offers Undo and selects the next one.

@@ -65,7 +65,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 iOS hides the clipboard from an app in the background, so what Clipboard can save depends on what's on screen.
 
 - **Clipboard is open.** It saves each copy as you make it. Opening it also saves whatever is on the clipboard at that moment, but only that one copy.
-- **Closed, with Save by Itself chosen.** This is the default. Clipboard posts a notification for each copy, and an automation in Shortcuts passes the clipboard to Clipboard's Add Clipping action. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart. The notification never says what you copied, makes no sound, and is removed once the copy is saved. It's meant to stay out of sight, which hasn't been tested on a phone yet. It needs notifications to stay on, because they start the automation.
+- **Closed, with Save by Itself chosen.** This is the default. Clipboard posts a notification for each copy, and an automation in Shortcuts passes the clipboard to Clipboard's Add Clipping action. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart. The notification never says what you copied, makes no sound, and is removed once the copy is saved. On a phone it stayed out of sight in a short test: 7 of 7 copies were saved, and no banner showed. It needs notifications to stay on, because they start the automation.
 - **Closed, with Show a Banner chosen.** The notification appears as a banner. Swipe down on it to save the copy, or tap it to open Clipboard. The automation saves nothing.
 - **Closed, with Don't Save chosen.** Nothing is saved until you open Clipboard.
 
@@ -142,7 +142,7 @@ The Core Data model has three entities. `PasteboardItem` holds each clipping, wi
 
 ## Status
 
-Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. Keeping that notification out of sight, and saving while the phone is locked, still have to be tested. A record of capture attempts, without contents, is in Settings, then Diagnostics.
+Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. In a short test the notification stayed out of sight. Saving while the phone is locked, and a full day of use, still have to be tested. A record of capture attempts, without contents, is in Settings, then Diagnostics.
 
 **Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
 
