@@ -11,6 +11,9 @@ final class HistoryStorageTests: XCTestCase
 
     override func setUp() async throws
     {
+        // The size limit for images and documents is one of the defaults.
+        UserDefaults.shared.registerAppDefaults()
+
         self.manager.useInMemoryStoreForTesting()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             self.manager.prepare { continuation.resume(with: $0) }
