@@ -69,6 +69,23 @@ final class HistoryStorageTests: XCTestCase
         try await self.save("Deleted")
     }
 
+    /// iOS ended the app here: reading HTML let other work run, which updated the list in the middle of its own update.
+    @MainActor func testNothingElseRunsWhileHTMLIsRead() async throws
+    {
+        let representation: PasteboardItemRepresentation = try await withCheckedThrowingContinuation { (continuation) in
+            PasteboardItemRepresentation.representations(for: ["public.html": Data("<p>Hello <b>there</b></p>".utf8)], in: self.context) { (representations) in
+                continuation.resume(with: Result { try XCTUnwrap(representations.first) })
+            }
+        }
+        defer { self.context.delete(representation) }
+
+        var didRunOtherWork = false
+        DispatchQueue.main.async { didRunOtherWork = true }
+
+        XCTAssertEqual(representation.stringValue, "Hello there")
+        XCTAssertFalse(didRunOtherWork)
+    }
+
     /// Core Data's undo manager crashed here: a clipping trashed, deleted for good, and only then heard about.
     @MainActor func testHistoryOfADeletedClippingMerges() async throws
     {

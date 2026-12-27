@@ -1,5 +1,15 @@
 # Worklog
 
+## 2026-12-26 - build 21 crash while reading HTML
+
+- Build 21 crashed three times on a phone within a minute of opening. It isn't build 20's crash: that one didn't come back.
+- `NSAttributedString` reads HTML with WebKit and runs the main run loop until it's done. A history row and the Copy As
+  menu both asked for a web copy's text, a finished thumbnail or a merge ran in the middle, and the list updated inside
+  its own update, which UIKit answers by ending the app.
+- `HTMLReader` now reads the text and basic styling from the bytes, everywhere. It doesn't use WebKit or the run loop, so
+  it's also safe on the background contexts that compare copies. Colors, images and page fonts aren't kept in previews or
+  in what the share sheet gets. Copying a clipping still gives back the original HTML.
+
 ## 2026-12-26 - build 20 crash while merging changes
 
 - Build 20 crashed several times on a phone, once 0.4 seconds after opening. Core Data's undo manager reads a null

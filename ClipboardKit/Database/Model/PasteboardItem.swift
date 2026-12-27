@@ -95,7 +95,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
             {
             case .image: return representation.dataValue
             case .text, .url: return representation.stringValue.map { Data($0.trimmingCharacters(in: .whitespacesAndNewlines).utf8) }
-            case .attributedText: return nil // Reading HTML is only safe on the main thread.
+            case .attributedText: return nil // Its text depends on how the formatting is read.
             }
         }
 
