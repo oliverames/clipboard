@@ -4,6 +4,8 @@ Clipboard ships to TestFlight for internal testers only: the Internal Testers gr
 
 Before archiving, run `python3 scripts/configure-diagnostics.py` so the build carries the Sentry DSN, and afterwards `python3 scripts/configure-diagnostics.py --verify-app <archive>/Products/Applications/Clipboard.app`. An archive made without it has crash reporting off.
 
+Also run `scripts/sign-shortcut.sh`, which needs a Mac signed in to iCloud. Without the signed shortcut, the archive fails.
+
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
 | 1.2 (23) | 2026-12-27 | 409ac7e | Stops the history sliding sideways on a closed iPhone Duo. A banner is the default way to save, and its notification goes within about 10 seconds and when the phone locks. Save by Itself is marked experimental. Crash reporting is off. |

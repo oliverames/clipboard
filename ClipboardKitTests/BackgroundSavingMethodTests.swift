@@ -61,6 +61,24 @@ struct BackgroundSavingMethodTests
         }
     }
 
+    @Test func onlyAnOlderShortcutGetsTheNote()
+    {
+        self.withDefaults { defaults in
+            defaults.backgroundSavingMethod = .automatic
+            #expect(!defaults.needsOldShortcutNote, "No shortcut has saved anything")
+
+            defaults.lastShortcutClippingDate = Date()
+            #expect(defaults.needsOldShortcutNote)
+
+            defaults.backgroundSavingMethod = .banner
+            #expect(!defaults.needsOldShortcutNote)
+
+            defaults.backgroundSavingMethod = .automatic
+            defaults.hidesOldShortcutNote = true
+            #expect(!defaults.needsOldShortcutNote)
+        }
+    }
+
     /// Holding one notification open while the next copy arrived used to remove the new copy's notification.
     @Test func closingANotificationLeavesANewerOne()
     {

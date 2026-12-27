@@ -39,6 +39,29 @@ class SettingsViewController: ReservedRegionHostingController<AnyView>
     }
 }
 
+/// The shortcut's setup page on its own, for the note above the history.
+class ShortcutSetupViewController: ReservedRegionHostingController<AnyView>
+{
+    init()
+    {
+        super.init(rootView: AnyView(EmptyView()))
+
+        self.rootView = AnyView(NavigationStack {
+            AutomationSetupView()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", systemImage: "checkmark", role: .confirm) { [weak self] in self?.dismiss(animated: true) }
+                    }
+                }
+        })
+    }
+
+    @MainActor required dynamic init?(coder aDecoder: NSCoder)
+    {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
 struct SettingsView: View
 {
     var onShowSetupGuide: () -> Void
@@ -157,7 +180,21 @@ struct SettingsView: View
 
                     if self.savingMethod == .automatic
                     {
-                        NavigationLink { AutomationSetupView() } label: { Label("Set Up the Shortcut", systemImage: "square.2.layers.3d") }
+                        NavigationLink { AutomationSetupView() } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Set Up the Shortcut")
+                                    if UserDefaults.shared.needsOldShortcutNote
+                                    {
+                                        Text("Images need the new shortcut")
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "square.2.layers.3d")
+                            }
+                        }
                     }
 
                     if self.savingMethod != .off
@@ -358,17 +395,31 @@ private extension BackgroundSavingMethod
     }
 }
 
-/// How to make the automation, which iOS doesn't let an app do by itself.
+/// The finished shortcut that ships in the app. Builds made without signing it don't have one.
+@MainActor private enum BundledShortcut
+{
+    static let url = Bundle.main.url(forResource: "Save Copy", withExtension: "shortcut")
+
+    private static var documentController: UIDocumentInteractionController?
+
+    /// Hands the shortcut to the Shortcuts app, which shows it with an Add Shortcut button.
+    static func add()
+    {
+        guard let url else { return }
+
+        UIApplication.shared.open(url) { isOpen in
+            guard !isOpen, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+
+            let documentController = UIDocumentInteractionController(url: url)
+            self.documentController = documentController
+            documentController.presentOpenInMenu(from: CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 1, height: 1), in: window, animated: true)
+        }
+    }
+}
+
+/// How to add the shortcut that saves copies by itself. iOS adds it with its automation off, and only the person can turn it on.
 private struct AutomationSetupView: View
 {
-    private let steps: [LocalizedStringKey] = [
-        "In Shortcuts, make a new shortcut.",
-        "In the action library, choose **Automation**, then **Notification**, and pick **Clipboard**. Keep **Enabled** on, and turn off **Notify** so nothing shows when it runs.",
-        "Add the action **Get Clipboard**.",
-        "Add Clipboard's action **Add Clipping**.",
-        "Copy something in another app. If Shortcuts asks to use the clipboard, choose **Always Allow**."
-    ]
-
     var body: some View
     {
         Form {
@@ -376,21 +427,83 @@ private struct AutomationSetupView: View
                 Text("Clipboard's notifications have to stay on, because they start this shortcut. Without them, nothing is saved until you open Clipboard.")
             }
 
-            Section {
-                ForEach(Array(self.steps.enumerated()), id: \.offset) { index, step in
-                    Label { Text(step) } icon: { Image(systemName: "\(index + 1).circle.fill") }
+            if BundledShortcut.url != nil
+            {
+                Section {
+                    Button { BundledShortcut.add() } label: { Label("Add the Shortcut", systemImage: "plus.square.on.square") }
+                } footer: {
+                    Text("Shortcuts opens. Tap **Add Shortcut** there. If you already have one named Save Copy, choose **Replace**.")
                 }
-            } footer: {
-                Text("If you copy twice within a couple of seconds, only the second copy may be saved. The automation can't tell when an app marks a copy as private, so pause saving before you copy a password.")
-            }
 
-            Section {
-                Link(destination: URL(string: "shortcuts://create-shortcut")!) {
-                    Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+                SetupSteps(header: "Then Turn It On", steps: [
+                    "In the new shortcut, tap **Edit**.",
+                    "At the top, tap the arrow beside **Clipboard**, and turn on **Enabled**. Leave **Notify** off. iOS doesn't let Clipboard do this for you.",
+                    "If Shortcuts has any other shortcut or automation for Clipboard, even another Save Copy, delete it, so only this one saves your copies.",
+                    "Copy some text in another app, then an image. If Shortcuts asks to share either with Clipboard, choose **Always Allow**."
+                ], footer: "If you copy twice within a couple of seconds, only the second copy may be saved. The shortcut can't tell when an app marks a copy as private, so pause saving before you copy a password.")
+
+                Section {
+                    NavigationLink("Build It by Hand") {
+                        Form { ManualSetupSteps() }
+                            .navigationTitle("Build It by Hand")
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
                 }
+            }
+            else
+            {
+                ManualSetupSteps()
             }
         }
         .navigationTitle("Shortcut")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The steps of the bundled shortcut, for making it from nothing.
+private struct ManualSetupSteps: View
+{
+    var body: some View
+    {
+        SetupSteps(header: "Links and Text", steps: [
+            "In Shortcuts, make a new shortcut.",
+            "In the action library, choose **Automation**, then **Notification**, and pick **Clipboard**. Keep **Enabled** on and **Notify** off, so nothing shows when it runs.",
+            "Add the action **Get Clipboard**.",
+            "Add Clipboard's action **Add Clipping**.",
+            "Copy something in another app. If Shortcuts asks to use the clipboard, choose **Always Allow**."
+        ], footer: "This much saves links and the words of formatted text, but no images.")
+
+        SetupSteps(header: "Images and Formatting", steps: [
+            "After **Get Clipboard**, add Clipboard's action **Is Image or Formatted Text**, then the action **If**.",
+            "Drag **Add Clipping** between **Otherwise** and **End If**.",
+            "Add Clipboard's action **Add Image or Formatted Text**, and drag it between **If** and **Otherwise**.",
+            "Check that the content of all three Clipboard actions is **Clipboard**. To change one, tap it, choose **Clear Variable**, then touch and hold **Content**."
+        ], footer: "Keep Add Image or Formatted Text between If and Otherwise. Anywhere else, Shortcuts opens links you copy, sometimes without asking, which can use up a one-time link. If it asks to load a website, choose Don't Allow and check these steps.")
+
+        Section {
+            Link(destination: URL(string: "shortcuts://create-shortcut")!) {
+                Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+            }
+        }
+    }
+}
+
+private struct SetupSteps: View
+{
+    let header: LocalizedStringKey
+    let steps: [LocalizedStringKey]
+    let footer: LocalizedStringKey
+
+    var body: some View
+    {
+        Section {
+            ForEach(Array(self.steps.enumerated()), id: \.offset) { index, step in
+                Label { Text(step) } icon: { Image(systemName: "\(index + 1).circle.fill") }
+            }
+        } header: {
+            Text(self.header)
+        } footer: {
+            Text(self.footer)
+        }
     }
 }

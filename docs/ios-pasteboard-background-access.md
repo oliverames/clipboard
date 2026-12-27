@@ -78,6 +78,28 @@ The Picture in Picture window is on the `capture-window` branch.
 copied. Settings, then Diagnostics, shows the totals. In the background a change count of 0 means iOS hid the
 pasteboard. `scripts/device-capture-test.sh` runs a longer measurement.
 
+### Why the shortcut has three actions
+
+Shortcuts turns a link into a file by downloading its page. It does this for any action with a file parameter, whatever
+types the parameter lists, and before the action runs. Up to build 23, Add Clipping took files, so each copied link was
+opened and its page saved instead, which can also use up a one-time link.
+
+- `AddClippingIntent` takes a `@UnionValue` of a link, text or formatted text, and Shortcuts passes a link on without
+  opening it. An image arrives as nothing, and formatted text arrives without its formatting.
+- `IsImageOrFormattedTextIntent` takes the same value and answers yes for those two. Anything else, links to other apps
+  included, is a no.
+- `AddImageOrFormattedTextIntent` takes files, so it belongs inside an If that checks that answer.
+
+All three get the result of one Get Clipboard, so a newer copy can't send a link to the action that takes files. That
+action saves nothing without a recent yes, but it can't stop Shortcuts from opening a link if it's placed outside the If.
+The check is a separate action because Shortcuts can ask before it lets a shortcut end with a value, and Add Clipping is
+often the last action.
+
+A copy replaced while Shortcuts reads it arrives as nothing, so every content parameter is optional. A required one made
+Shortcuts stop and ask for a file, and no later copy was saved until someone answered.
+
+A copy that holds both a web page's text and its address arrives as the address.
+
 ## Not tested
 
 These are read about, not measured here.
@@ -105,16 +127,29 @@ In the order it was tried, all on December 26, 2026:
 5. **A notification that starts a Shortcuts automation.** The first route that saved with no taps. Quiet permission
    didn't start it, so the app asks for full permission.
 6. **Swiping down on the banner,** as Clip does. It works and needs no automation, so it stays as a choice.
-7. **The same automation with the notification hidden.** It works, and is the default.
+7. **The same automation with the notification hidden.** It works. A banner became the default on December 27, and this
+   is experimental.
+8. **A shortcut that ships in the app,** which saves links without opening them. Tested in the simulator only.
 
-To try later: a ready-made shortcut ([#14](https://github.com/oliverames/clipboard/issues/14)), catching the first of
-several quick copies ([#16](https://github.com/oliverames/clipboard/issues/16)), and the routes under Not tested.
+To try later: catching the first of several quick copies ([#16](https://github.com/oliverames/clipboard/issues/16)), and the routes under Not tested.
 
 ## Setting up the automation
 
-An app can't create an automation. On iOS 27 a shared shortcut can carry one, and MacStories
-[reports](https://www.macstories.net/stories/ios-and-ipados-27-review/13/) that it arrives switched off, so the person
-adds the shortcut and turns on one switch. Clipboard doesn't offer a shared shortcut yet.
+The shortcut ships in the app, and Settings hands it to Shortcuts. Its notification trigger travels in the file, already
+set to Clipboard, but arrives switched off, and only the person can turn it on. In the simulator:
+
+- Add the Shortcut opens the import screen directly. Adding it and turning on its trigger takes five taps.
+- Runs started by the trigger asked no permission questions. Runs started by hand ask once for each action.
+- With the file action misplaced, outside its If, Shortcuts asked before loading one website but loaded an App Store link
+  without asking. So the question is no safeguard. The finished shortcut loaded nothing.
+- Importing it again offers to replace the old copy. Twice that removed it and its trigger stopped, but once both copies
+  stayed in the library.
+- When two shortcuts have the trigger, both run, and the copy is saved once.
+
+`Shortcut/Save Copy.plist` is the source. iOS only imports signed shortcuts, so run `scripts/sign-shortcut.sh` before
+archiving. It needs a Mac signed in to iCloud, and no key or password. The signed file stays out of git, and a release
+build for devices fails if it's missing or older than its source. It holds the shortcut's steps, Apple's certificates and
+an opaque identifier that changes with each signing.
 
 ## Ruled out
 

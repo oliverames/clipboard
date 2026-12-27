@@ -116,6 +116,7 @@ class HistoryViewController: UIViewController
 
     private var defaultTitle: String?
     private var isEmpty = false
+    private var showsOldShortcutNote = UserDefaults.shared.needsOldShortcutNote
 
     private let _undoManager = UndoManager()
 
@@ -397,11 +398,21 @@ private extension HistoryViewController
             guard let self else { return }
 
             header.contentConfiguration = UIHostingConfiguration {
-                FilterBar(selection: self.contentFilter,
-                          categories: self.availableCategories,
-                          selectedCategory: self.category,
-                          onSelect: { [weak self] filter in self?.setContentFilter(filter) },
-                          onSelectCategory: { [weak self] category in self?.toggleCategory(category) })
+                VStack(spacing: 0) {
+                    if self.showsOldShortcutNote
+                    {
+                        OldShortcutNote(onSetUp: { [weak self] in self?.showShortcutSetup() }, onDismiss: {
+                            UserDefaults.shared.hidesOldShortcutNote = true
+                            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+                        })
+                    }
+
+                    FilterBar(selection: self.contentFilter,
+                              categories: self.availableCategories,
+                              selectedCategory: self.category,
+                              onSelect: { [weak self] filter in self?.setContentFilter(filter) },
+                              onSelectCategory: { [weak self] category in self?.toggleCategory(category) })
+                }
             }
             // The bar spans the full width and insets its own content, so chips scroll off at the list's edge.
             .margins(.all, 0)
@@ -865,6 +876,12 @@ private extension HistoryViewController
     /// Says under the title whether copies from other apps are being saved.
     func updateBackgroundSavingStatus()
     {
+        if self.showsOldShortcutNote != UserDefaults.shared.needsOldShortcutNote
+        {
+            self.showsOldShortcutNote.toggle()
+            self.refreshFilterBar()
+        }
+
         Task { [weak self] in
             let status = await BackgroundSavingStatus.current()
             self?.navigationItem.subtitle = status.shortTitle
@@ -1165,6 +1182,14 @@ private extension HistoryViewController
         settingsViewController.preferredContentSize = CGSize(width: 400, height: 640)
         settingsViewController.sheetPresentationController?.prefersGrabberVisible = true
         self.present(settingsViewController, animated: true)
+    }
+
+    func showShortcutSetup()
+    {
+        let setupViewController = ShortcutSetupViewController()
+        setupViewController.modalPresentationStyle = .pageSheet
+        setupViewController.sheetPresentationController?.prefersGrabberVisible = true
+        self.present(setupViewController, animated: true)
     }
 }
 

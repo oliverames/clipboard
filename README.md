@@ -66,7 +66,7 @@ iOS hides the clipboard from an app in the background, so what Clipboard can sav
 
 - **Clipboard is open.** It saves each copy as you make it. Opening it also saves whatever is on the clipboard at that moment, but only that one copy.
 - **Closed, with Show a Banner chosen.** This is the default. Clipboard posts a notification for each copy, and it appears as a banner. Swipe down on it to save the copy, or tap it to open Clipboard. Shortcuts that use Add Clipping save nothing.
-- **Closed, with Save by Itself chosen.** This is experimental. An automation in Shortcuts starts when the notification arrives, and passes the clipboard to Clipboard's Add Clipping action. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart. The notification stayed out of sight in a short test: 7 of 7 copies were saved, and no banner showed.
+- **Closed, with Save by Itself chosen.** This is experimental. An automation in Shortcuts starts when the notification arrives, and passes the clipboard to Clipboard. The shortcut comes with the app, and it saves links without opening them. A shortcut you made before build 24 saves links and text but no images, so replace it. On a phone it saved 50 of 50 copies made about 5 seconds apart, but 4 of 5 made 2 seconds apart. The notification stayed out of sight in a short test: 7 of 7 copies were saved, and no banner showed.
 - **Closed, with Don't Save chosen.** Nothing is saved until you open Clipboard.
 
 Both need notifications to stay on. The notification never says what you copied and makes no sound. It's removed once the copy is saved, about 10 seconds after it arrives, or when your iPhone locks, and none is posted while it's locked. iOS doesn't let an app keep its notifications off the Lock Screen altogether, so Clipboard's settings point to the switch that does. If a copy may have been missed, only the app says so.
@@ -83,7 +83,7 @@ Install Clipboard on your iPhone (see [Building from source](#building-from-sour
 
 1. **Allow paste access.** Go to Settings, then Privacy & Security, then Paste from Other Apps, then Clipboard, and choose Allow. The option appears after Clipboard reads the clipboard once.
 2. **Keep Clipboard running.** Go to Settings, then Clipboard, then Location, and choose Always.
-3. **Optional: save copies from other apps.** Allow notifications, then swipe down on the banner that follows each copy. For the experimental way, choose Save by Itself in Clipboard's settings and follow Set Up the Shortcut. iOS only starts the automation when notifications are fully allowed. The automation can't tell when an app marks a copy as private, so pause saving before you copy a password.
+3. **Optional: save copies from other apps.** Allow notifications, then swipe down on the banner that follows each copy. For the experimental way, choose Save by Itself in Clipboard's settings, then Set Up the Shortcut. Add the shortcut from there, and turn on its automation in Shortcuts, which iOS doesn't let an app do. iOS only starts the automation when notifications are fully allowed. The automation can't tell when an app marks a copy as private, so pause saving before you copy a password.
 4. **Optional: Shortcuts access.** In Clipboard's settings, turn on Allow Shortcuts Access.
 
 ### Adding the widget
