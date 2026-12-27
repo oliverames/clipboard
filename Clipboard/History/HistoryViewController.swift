@@ -171,6 +171,12 @@ class HistoryViewController: UIViewController
         self.dataSource = self.makeDataSource()
         self.updateFetchedResultsController()
 
+        // At launch the store can still be loading, and a fetch made before then finds nothing.
+        DatabaseManager.shared.prepare { [weak self] (result) in
+            guard case .success = result else { return }
+            DispatchQueue.main.async { self?.updateFetchedResultsController() }
+        }
+
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.didEnterBackground(_:)), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.settingsDidChange(_:)), name: .settingsDidChange, object: nil)

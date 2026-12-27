@@ -74,7 +74,7 @@ struct SettingsView: View
                 } header: {
                     Text("History")
                 } footer: {
-                    Text("Favorites and clippings in a list are always kept, however long the history.")
+                    Text("Pinned clippings, favorites and clippings in a list are always kept, however long the history.")
                 }
 
                 Section {
