@@ -7,7 +7,8 @@
 //  With Save by Itself chosen, a Shortcuts automation saves the copy when the notification arrives. The notification
 //  is passive then, so it's meant to arrive without a banner. With Show a Banner chosen, swiping down on it saves the
 //  copy through the ClipboardNotification extension, as in Clip. Tapping opens the app, which reads the copy itself.
-//  It never says what was copied, and it's removed as soon as the copy is saved.
+//  It never says what was copied. It's removed as soon as the copy is saved, shortly after its banner goes away, and
+//  when the iPhone locks. Nothing is posted while the iPhone is locked.
 //
 
 import UIKit
@@ -34,11 +35,30 @@ final class CopyNotifier
     /// How long a copy can wait before the app says it may have been missed.
     private static let timeout: TimeInterval = 60
 
+    /// How long a notification stays. A banner shows for 7 to 8 seconds, and the automation starts as the notification
+    /// arrives and takes 1 to 3.
+    private static let notificationLifetime: TimeInterval = 10
+
     private let center = UNUserNotificationCenter.current()
+    private let lockMonitor = LockMonitor()
     private var pendingCopies = PendingCopies()
+
+    /// The copy the current notification is for.
+    private var notifiedCopy: PendingCopies.Copy?
 
     private init()
     {
+    }
+
+    /// Clears what an earlier run left behind, and starts watching for the iPhone to lock.
+    func start()
+    {
+        self.removeNotification()
+
+        self.lockMonitor.start { [weak self] in
+            Diagnostics.shared.log("The iPhone locked.")
+            self?.removeNotification()
+        }
     }
 
     /// iOS only starts the automation with full permission, not the quiet kind it gives without asking. There's never a
@@ -65,25 +85,41 @@ final class CopyNotifier
     {
         guard let copy = self.pendingCopies.add(date: date) else { return }
 
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
+            guard self.pendingCopies.expire(copy) else { return }
+            UserDefaults.shared.lastMissedCopyDate = copy.date
+            self.recordMissedCopies(1)
+            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+        }
+
+        guard !self.lockMonitor.isLocked else { return Diagnostics.shared.log("Posted nothing, because the iPhone is locked.") }
+        self.notifiedCopy = copy
+        UserDefaults.shared.notifiedCopyIdentifier = copy.identifier
+
         let content = UNMutableNotificationContent()
         content.title = NSLocalizedString("Clipboard Changed", comment: "")
         let showsBanner = UserDefaults.shared.backgroundSavingMethod == .banner
-        content.body = showsBanner ? NSLocalizedString("Swipe down to save it.", comment: "") : NSLocalizedString("If this stays here, tap to save the copy.", comment: "")
+        content.body = showsBanner ? NSLocalizedString("Swipe down to save it.", comment: "") : NSLocalizedString("Tap to save the copy.", comment: "")
         content.categoryIdentifier = Self.categoryIdentifier
         content.threadIdentifier = Self.categoryIdentifier
+        content.userInfo = [UserDefaults.copyIdentifierKey: copy.identifier]
         content.interruptionLevel = showsBanner ? .active : .passive
 
         let request = UNNotificationRequest(identifier: Self.notificationIdentifier, content: content, trigger: nil)
         self.center.add(request) { (error) in
             Diagnostics.shared.log("Posted a copy notification; error=\(error.map { String(describing: $0) } ?? "none")")
             CaptureLedger.shared.record(.notificationPosted, note: error.map { String(describing: $0) })
+
+            // It may have locked while the notification was on its way.
+            DispatchQueue.main.async {
+                if self.lockMonitor.isLocked { self.removeNotification() }
+            }
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
-            guard self.pendingCopies.expire(copy) else { return }
-            UserDefaults.shared.lastMissedCopyDate = copy.date
-            self.recordMissedCopies(1)
-            NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.notificationLifetime) {
+            // A newer copy's notification has its own time, and one that's pulled down goes when it's closed.
+            guard self.notifiedCopy == copy, (UserDefaults.shared.copyNotificationOpenDate ?? .distantPast) < copy.date else { return }
+            self.removeNotification()
         }
     }
 
@@ -93,12 +129,15 @@ final class CopyNotifier
         let (_, missedCount) = self.pendingCopies.settle(readAt: date)
         self.recordMissedCopies(missedCount)
 
-        // By date, so a newer copy's notification stays.
-        self.center.getDeliveredNotifications { (notifications) in
-            let identifiers = notifications.filter { $0.request.content.categoryIdentifier == Self.categoryIdentifier && $0.date <= date }.map(\.request.identifier)
-            guard !identifiers.isEmpty else { return }
-            self.center.removeDeliveredNotifications(withIdentifiers: identifiers)
-        }
+        // A newer copy's notification stays.
+        if let notifiedCopy, notifiedCopy.date <= date { self.removeNotification() }
+    }
+
+    private func removeNotification()
+    {
+        self.notifiedCopy = nil
+        self.center.removePendingNotificationRequests(withIdentifiers: [Self.notificationIdentifier])
+        self.center.removeDeliveredNotifications(withIdentifiers: [Self.notificationIdentifier])
     }
 
     private func recordMissedCopies(_ count: Int)

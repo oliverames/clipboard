@@ -20,6 +20,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private static let maximumAttempts = 4
 
     private let label = UILabel()
+    private var notification: UNNotification?
+    private var openDate = Date()
 
     override func viewDidLoad()
     {
@@ -45,6 +47,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     {
         UserDefaults.shared.registerAppDefaults()
 
+        // Keeps the app from removing the notification while it's being read.
+        self.openDate = Date()
+        self.notification = notification
+        UserDefaults.shared.copyNotificationOpenDate = self.openDate
+
         guard UserDefaults.shared.allowsSaving(by: .notification) else {
             self.label.text = UserDefaults.shared.isSavingPaused
                 ? NSLocalizedString("Saving is paused, so this copy wasn't saved.", comment: "")
@@ -53,6 +60,21 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         }
 
         self.save(notification, attempt: 1)
+    }
+
+    override func viewDidDisappear(_ animated: Bool)
+    {
+        super.viewDidDisappear(animated)
+        self.removeNotification()
+    }
+
+    private func removeNotification()
+    {
+        guard let request = self.notification?.request else { return }
+
+        let copyIdentifier = request.content.userInfo[UserDefaults.copyIdentifierKey] as? String
+        guard UserDefaults.shared.closeCopyNotification(for: copyIdentifier, openedAt: self.openDate) else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [request.identifier])
     }
 
     private func save(_ notification: UNNotification, attempt: Int)
@@ -80,7 +102,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         UserDefaults.shared.lastAutomaticSaveDate = startDate
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangePasteboard, nil, nil, true)
 
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notification.request.identifier])
+        // A newer copy's notification may have arrived in this view during the save. It's saving its own copy.
+        guard notification === self.notification else { return }
+        self.removeNotification()
         self.extensionContext?.dismissNotificationContentExtension()
     }
 }

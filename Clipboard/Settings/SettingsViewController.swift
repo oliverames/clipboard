@@ -51,6 +51,7 @@ struct SettingsView: View
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
     @State private var savingMethod = UserDefaults.shared.backgroundSavingMethod
     @State private var backgroundSavingStatus: BackgroundSavingStatus?
+    @State private var notificationAdvice: String?
     @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
     @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
@@ -94,7 +95,7 @@ struct SettingsView: View
                 } header: {
                     Text("When Clipboard Is Closed")
                 } footer: {
-                    Text("Clipboard only saves in the way you choose here. The first two need notifications, because iOS hides copies from a closed app: its notification starts the shortcut or shows the banner. It never says what you copied. Whichever you choose, opening Clipboard saves the latest copy.")
+                    Text("Clipboard only saves in the way you choose here. The first two need notifications, because iOS hides copies from a closed app: its notification shows the banner or starts the shortcut. It never says what you copied, and it goes away by itself. Whichever you choose, opening Clipboard saves the latest copy.")
                 }
 
                 Section {
@@ -104,6 +105,17 @@ struct SettingsView: View
                             Label(problem, systemImage: "bell.slash.fill")
                             Button("Turn On Notifications", action: self.turnOnNotifications)
                                 .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.vertical, 4)
+                    }
+
+                    if let notificationAdvice = self.notificationAdvice
+                    {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(notificationAdvice, systemImage: "bell.badge")
+                                .font(.subheadline)
+                            Button("Notification Settings", action: self.turnOnNotifications)
+                                .buttonStyle(.bordered)
                         }
                         .padding(.vertical, 4)
                     }
@@ -260,7 +272,7 @@ struct SettingsView: View
 
             Task {
                 if value != .off { await CopyNotifier.shared.requestAuthorization() }
-                self.backgroundSavingStatus = await .current()
+                await self.updateNotificationStatus()
                 NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
             }
         }
@@ -280,10 +292,16 @@ struct SettingsView: View
 
     private func updateStatus() async
     {
-        self.backgroundSavingStatus = await .current()
+        await self.updateNotificationStatus()
 
         guard let configurations = try? await WidgetCenter.shared.currentConfigurations() else { return }
         self.hasWidget = !configurations.isEmpty
+    }
+
+    private func updateNotificationStatus() async
+    {
+        self.backgroundSavingStatus = await .current()
+        self.notificationAdvice = await BackgroundSavingStatus.notificationAdvice()
     }
 
     private var locationStatusText: String {
@@ -307,7 +325,7 @@ struct SettingsView: View
     {
         Task {
             await CopyNotifier.shared.turnOnNotifications()
-            self.backgroundSavingStatus = await .current()
+            await self.updateNotificationStatus()
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
         }
     }
@@ -323,7 +341,7 @@ private extension BackgroundSavingMethod
     var title: LocalizedStringKey {
         switch self
         {
-        case .automatic: return "Save by Itself"
+        case .automatic: return "Save by Itself (Experimental)"
         case .banner: return "Show a Banner"
         case .off: return "Don't Save"
         }
@@ -333,7 +351,7 @@ private extension BackgroundSavingMethod
     var detail: LocalizedStringKey {
         switch self
         {
-        case .automatic: return "A shortcut you set up once saves each copy. You don't do anything, though its notification may show."
+        case .automatic: return "A shortcut you set up once saves each copy, and you don't do anything. It can miss copies made close together, and its notification may show."
         case .banner: return "A banner appears for each copy. Swipe down on it to save, or tap it to open Clipboard. Shortcuts that use Add Clipping save nothing."
         case .off: return "Nothing appears, and copies are only saved when you open Clipboard."
         }

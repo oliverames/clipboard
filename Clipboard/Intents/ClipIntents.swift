@@ -32,7 +32,7 @@ enum ClipIntentError: LocalizedError
         case .noClippings: return NSLocalizedString("There are no clippings in Clipboard yet.", comment: "")
         case .latestClippingIsNotText: return NSLocalizedString("The latest clipping in Clipboard isn't text.", comment: "")
         case .shortcutsAccessDisabled: return NSLocalizedString("Shortcuts access is off. Turn on Allow Shortcuts Access in Clipboard's settings.", comment: "")
-        case .backgroundSavingOff: return NSLocalizedString("Saving from other apps is off. Choose Save by Itself in Clipboard's settings.", comment: "")
+        case .backgroundSavingOff: return NSLocalizedString("Clipboard isn't set to save copies from a shortcut. Choose Save by Itself in Clipboard's settings.", comment: "")
         }
     }
 }

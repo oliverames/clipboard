@@ -73,28 +73,12 @@ enum ContentFilter: CaseIterable
     }
 }
 
-/// How the history lays out clippings.
-enum HistoryLayout: String
-{
-    case list
-    case grid
-
-    private static let defaultsKey = "HistoryLayout"
-
-    static var saved: HistoryLayout {
-        get { UserDefaults.standard.string(forKey: self.defaultsKey).flatMap(HistoryLayout.init(rawValue:)) ?? .list }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: self.defaultsKey) }
-    }
-}
-
 class HistoryViewController: UIViewController
 {
     fileprivate enum Section: Hashable
     {
         case main
     }
-
-    private static let filterBarKind = "FilterBar"
 
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, NSManagedObjectID>!
@@ -206,7 +190,7 @@ class HistoryViewController: UIViewController
         super.viewDidLayoutSubviews()
 
         // The outer display reserves a column along one edge for the status bar and toolbar, so content stops short of it.
-        self.collectionView.applyReservedRegionInsets()
+        self.addReservedRegionsToSafeArea()
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator)
@@ -379,55 +363,8 @@ private extension HistoryViewController
 {
     func makeLayout() -> UICollectionViewLayout
     {
-        let headerSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(52))
-        let header = NSCollectionLayoutBoundarySupplementaryItem(layoutSize: headerSize, elementKind: Self.filterBarKind, alignment: .top)
-
-        switch self.layoutMode
-        {
-        case .list:
-            return UICollectionViewCompositionalLayout { [weak self] (sectionIndex, environment) in
-                var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
-                configuration.showsSeparators = true
-                configuration.leadingSwipeActionsConfigurationProvider = { indexPath in self?.leadingSwipeActions(for: indexPath) }
-                configuration.trailingSwipeActionsConfigurationProvider = { indexPath in self?.trailingSwipeActions(for: indexPath) }
-                configuration.itemSeparatorHandler = { indexPath, separatorConfiguration in
-                    // Separators start where the text does, as in Mail and Messages.
-                    var separatorConfiguration = separatorConfiguration
-                    separatorConfiguration.bottomSeparatorInsets.leading = environment.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 16 : 72
-                    return separatorConfiguration
-                }
-
-                let section = NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
-                section.boundarySupplementaryItems = [header]
-                return section
-            }
-
-        case .grid:
-            return UICollectionViewCompositionalLayout { (sectionIndex, environment) in
-                let traits = environment.traitCollection
-                let width = environment.container.effectiveContentSize.width
-
-                // Cards stay at least 160 points wide, wider as text grows, and drop to one column at accessibility sizes.
-                let minimumWidth = UIFontMetrics(forTextStyle: .body).scaledValue(for: 160, compatibleWith: traits)
-                let columns = traits.preferredContentSizeCategory.isAccessibilityCategory ? 1 : max(2, Int((width - 16) / (minimumWidth + 12)))
-                let cardHeight = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 168, compatibleWith: traits)
-
-                let itemSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0 / CGFloat(columns)), heightDimension: .fractionalHeight(1))
-                let item = NSCollectionLayoutItem(layoutSize: itemSize)
-
-                let groupSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(cardHeight))
-                let group = NSCollectionLayoutGroup.horizontal(layoutSize: groupSize, repeatingSubitem: item, count: columns)
-                group.interItemSpacing = .fixed(12)
-
-                let section = NSCollectionLayoutSection(group: group)
-                section.interGroupSpacing = 12
-                // The collection view's own margins are zero, so match the list rows and the title.
-                section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 16, bottom: 24, trailing: 16)
-                section.supplementaryContentInsetsReference = .none
-                section.boundarySupplementaryItems = [header]
-                return section
-            }
-        }
+        return self.layoutMode.makeCollectionViewLayout(leadingSwipeActions: { [weak self] indexPath in self?.leadingSwipeActions(for: indexPath) },
+                                                        trailingSwipeActions: { [weak self] indexPath in self?.trailingSwipeActions(for: indexPath) })
     }
 
     func makeDataSource() -> UICollectionViewDiffableDataSource<Section, NSManagedObjectID>
@@ -456,7 +393,7 @@ private extension HistoryViewController
             self.configureAccessibility(of: cell, content: content)
         }
 
-        let headerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: Self.filterBarKind) { [weak self] (header, kind, indexPath) in
+        let headerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: HistoryLayout.filterBarKind) { [weak self] (header, kind, indexPath) in
             guard let self else { return }
 
             header.contentConfiguration = UIHostingConfiguration {
@@ -466,7 +403,7 @@ private extension HistoryViewController
                           onSelect: { [weak self] filter in self?.setContentFilter(filter) },
                           onSelectCategory: { [weak self] category in self?.toggleCategory(category) })
             }
-            // The bar spans the full width and insets its own content, so chips scroll off at the screen's edge.
+            // The bar spans the full width and insets its own content, so chips scroll off at the list's edge.
             .margins(.all, 0)
             header.backgroundConfiguration = .clear()
         }

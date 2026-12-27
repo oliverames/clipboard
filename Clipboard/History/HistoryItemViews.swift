@@ -53,6 +53,8 @@ struct HistoryRow: View
                 HistoryMetadata(content: self.content)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Separators start where the text does, as in Mail and Messages, whichever side the outer display's column is on.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 4)
     }
@@ -205,6 +207,8 @@ struct FilterBar: View
     var onSelect: (ContentFilter) -> Void
     var onSelectCategory: (SmartCategory) -> Void = { _ in }
 
+    private static let margin = 16.0
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -229,8 +233,16 @@ struct FilterBar: View
                 }
                 .padding(.vertical, 6)
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .contentMargins(.horizontal, Self.margin, for: .scrollContent)
             .scrollIndicators(.hidden)
+            .mask {
+                // The bar can end beside the side column instead of at the screen's edge, so chips fade out there.
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: Self.margin)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.margin)
+                }
+            }
             .onChange(of: self.selectedCategory, initial: true) { _, category in
                 // The sidebar can choose a category whose chip is out of sight.
                 guard let category else { return }
@@ -250,9 +262,14 @@ private struct FilterChip: View
 
     var body: some View {
         Button(action: self.action) {
-            Label(self.title, systemImage: self.symbolName)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
+            // Inside a list, a Label reserves a column for its icon, which leaves a wide gap in a chip.
+            HStack(spacing: 6) {
+                Image(systemName: self.symbolName)
+                    .accessibilityHidden(true)
+                Text(self.title)
+                    .lineLimit(1)
+            }
+            .font(.subheadline.weight(.medium))
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)

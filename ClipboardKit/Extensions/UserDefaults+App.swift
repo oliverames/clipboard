@@ -74,6 +74,29 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// When the copy notification was pulled down, while it's still open. The app doesn't remove it then.
+    @objc dynamic var copyNotificationOpenDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// Where a copy notification's `userInfo` says which copy it's for.
+    static let copyIdentifierKey = "copyIdentifier"
+
+    /// The copy the latest notification is for. Each notification replaces the last, under the same identifier.
+    @objc dynamic var notifiedCopyIdentifier: String? {
+        get { self.string(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// Clears the open date of a notification that's closing, and says whether to remove it.
+    /// If a newer copy's notification took its place meanwhile, both that notification and its open date stay.
+    func closeCopyNotification(for copyIdentifier: String?, openedAt openDate: Date) -> Bool
+    {
+        if self.copyNotificationOpenDate == openDate { self.copyNotificationOpenDate = nil }
+        return copyIdentifier == self.notifiedCopyIdentifier
+    }
+
     /// When the pasteboard was last read outside the app and its copy saved.
     @objc dynamic var lastBackgroundReadDate: Date? {
         get { self.object(forKey: #function) as? Date }
@@ -180,11 +203,12 @@ public extension UserDefaults
         self.register(defaults: [
             #keyPath(UserDefaults.historyLimit): HistoryLimit._100.rawValue,
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
-            #keyPath(UserDefaults.usesCopyNotifications): true,
             #keyPath(UserDefaults.generateLinkPreviews): true,
             #keyPath(UserDefaults.usesSmartCategories): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,
             #keyPath(UserDefaults.captureDiagnosticsEnabled): captureDiagnosticsDefault
         ])
+
+        self.chooseBackgroundSavingMethodIfNeeded()
     }
 }
