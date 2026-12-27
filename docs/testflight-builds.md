@@ -8,6 +8,7 @@ Also run `scripts/sign-shortcut.sh`, which needs a Mac signed in to iCloud. With
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (25) | 2026-12-27 | 92e6595 | Opening the app doesn't paste a copy the shortcut already saved. Formatting is kept when an older shortcut saves the words first, late answers get their own message, and missed copies are reported more accurately. Crash reporting is off. |
 | 1.2 (24) | 2026-12-27 | 3e6bf6b | The shortcut saves a copied link without opening it, and ships in the app with its trigger. A note tells people with an older shortcut that images need the new one. Links stored in iOS's own format keep their address. Crash reporting is off. |
 | 1.2 (23) | 2026-12-27 | 409ac7e | Stops the history sliding sideways on a closed iPhone Duo. A banner is the default way to save, and its notification goes within about 10 seconds and when the phone locks. Save by Itself is marked experimental. Crash reporting is off. |
 | 1.2 (22) | 2026-12-26 | 9f6814d | Fixes the crash while reading copied web pages. Previews of them no longer show page fonts, colors or pictures. Crash reporting is off. |
@@ -24,6 +25,14 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 25 delivery
+
+Archived December 27 from clean main `92e6595`, after the tests passed on that commit. The app and its four extensions report 1.2 (25), share the App Group, and pass strict signature checks. The exported app holds the signed shortcut, which is unchanged in what it does since build 24. Apple's validation and upload succeeded (delivery `1183fdcd-2eac-4b52-b21c-a8ed5f0d6b00`). IPA SHA-256: `3e12702ee5995fa0b8532b9e18c8026afb96be89bf6a7a51b78ffa2b80e78db2`.
+
+App Store Connect confirms the build is `VALID`, for the internal group's two testers only, with its testing notes saved. It shipped without a phone test, and the notes say so.
+
+In the simulator, opening the app after the shortcut had saved text, a link, an image or formatted text didn't paste. It did paste for part of a web page, for a copy opened before the shortcut ran, and for one made while the app was closed. The other fixes are covered by tests, not tried by hand.
 
 ## Build 24 delivery
 
