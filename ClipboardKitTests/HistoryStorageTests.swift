@@ -385,7 +385,7 @@ final class HistoryStorageTests: XCTestCase
             if try isDone() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTFail("Timed out.", line: line)
+        XCTFail("Timed out at line \(line).", line: line)
     }
 
     @MainActor private func items() throws -> [PasteboardItem]

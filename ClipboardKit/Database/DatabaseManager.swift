@@ -424,7 +424,12 @@ public class DatabaseManager
         // A higher limit, a pin or a star brings a clipping back into the history.
         for item in try items("expiredDate != nil AND SELF IN %@", keptObjectIDs) { item.expiredDate = nil }
 
-        var deletedObjectIDs = [NSManagedObjectID]()
+        // The store knows about marks the widget has just made, while a clipping already in memory may not.
+        let markedFetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        markedFetchRequest.predicate = NSPredicate(format: "%K == YES", #keyPath(PasteboardItem.isMarkedForDeletion))
+        var deletedObjectIDs = try objectIDs(for: markedFetchRequest)
+        keptObjectIDs.formUnion(deletedObjectIDs)
+
         var recoverableItems = [PasteboardItem]()
 
         for item in try items("SELF IN %@", existingObjectIDs.filter { !keptObjectIDs.contains($0) })
@@ -435,7 +440,7 @@ public class DatabaseManager
                 item.expiredSize = autoreleasepool { Int64(item.files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) }) }
             }
 
-            if item.isMarkedForDeletion || now.timeIntervalSince(item.expiredDate ?? now) > Self.recoveryPeriod
+            if now.timeIntervalSince(item.expiredDate ?? now) > Self.recoveryPeriod
             {
                 deletedObjectIDs.append(item.objectID)
             }
