@@ -96,6 +96,12 @@ pause "Press Enter when that's done… "
 
 trap 'echo "Putting your clippings and settings back…"; launch_env CLIPBOARD_TEST_STORE 0 || echo "Run the app once with CLIPBOARD_TEST_STORE=0 to finish." >&2' EXIT
 if ! launch_env CLIPBOARD_TEST_STORE; then exit 1; fi
+sleep 3
+pull_ledger "start"
+if ! grep -q '^Test store: on' "$OUT_DIR/report-start.txt" 2>/dev/null; then
+  echo "The app isn't using its test store, so stopping before anything touches your clippings." >&2
+  exit 1
+fi
 
 run_phase() { # run_phase <label> <instruction>
   local label="$1"; shift

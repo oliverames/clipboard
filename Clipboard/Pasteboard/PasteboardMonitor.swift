@@ -57,8 +57,10 @@ class PasteboardMonitor
 
     /// When the app last heard of a copy, including while iOS hid its change count.
     private var lastChangeDate: Date?
-    /// Whether saving was paused then.
-    private var wasLastChangePaused: Bool?
+
+    /// Whether the app is reading a copy it found when it became active, and what waits for that.
+    private var isReadingUponActivation = false
+    private var activationHandlers = [() -> Void]()
 
     /// Whether the current copy was left out because it might be from a pause. The history offers to save it.
     var hasPossiblyPausedCopy = false
@@ -186,9 +188,14 @@ extension PasteboardMonitor
 
     /// Saves a copy that hasn't been saved yet, whether it was made while the app was closed or while something
     /// such as the screenshot editor or Control Center covered it.
-    func savePasteboardUponBecomingActive()
+    ///
+    /// - Parameter completionHandler: Called once the pasteboard can be replaced without losing a copy.
+    func savePasteboardUponBecomingActive(completionHandler: (() -> Void)? = nil)
     {
         self.isWaitingForActivation = false
+
+        if let completionHandler { self.activationHandlers.append(completionHandler) }
+        defer { self.finishActivation() }
 
         let pasteboard = UIPasteboard.general
         let changeCount = pasteboard.changeCount
@@ -200,7 +207,7 @@ extension PasteboardMonitor
         guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
 
         // A copy made during a pause stays unsaved, even after the pause.
-        switch UserDefaults.shared.pausedCopyAnswer(wasHeardDuringPause: self.wasLastChangePaused)
+        switch UserDefaults.shared.pausedCopyAnswer(heardAt: self.lastChangeDate)
         {
         case .save: break
         case .skip:
@@ -244,11 +251,17 @@ extension PasteboardMonitor
         let pasteboard = UIPasteboard.general
         CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
         let date = Date()
+        self.isReadingUponActivation = true
 
         pasteboard.requestReadAccess {
             DatabaseManager.shared.savePasteboard(isNewCopy: false) { (result) in
                 CaptureLedger.shared.recordSave(result, changeCount: changeCount)
                 Diagnostics.shared.log("Foreground read finished: \(result)")
+
+                DispatchQueue.main.async {
+                    self.isReadingUponActivation = false
+                    self.finishActivation()
+                }
 
                 switch result
                 {
@@ -263,6 +276,14 @@ extension PasteboardMonitor
 
 private extension PasteboardMonitor
 {
+    func finishActivation()
+    {
+        guard !self.isReadingUponActivation else { return }
+        let handlers = self.activationHandlers
+        self.activationHandlers.removeAll()
+        handlers.forEach { $0() }
+    }
+
     /// Whether the caller is the first to read this copy.
     func claim(changeCount: Int) -> Bool
     {
@@ -306,7 +327,6 @@ private extension PasteboardMonitor
         let date = Date()
 
         self.lastChangeDate = date
-        self.wasLastChangePaused = UserDefaults.shared.isSavingPaused
         self.hasPossiblyPausedCopy = false
 
         // In the background iOS reports a change count of 0.
@@ -323,6 +343,7 @@ private extension PasteboardMonitor
         guard !UserDefaults.shared.isSavingPaused else {
             CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "paused")
             UserDefaults.shared.markCaptured(changeCount: changeCount)
+            CopyNotifier.shared.discardPendingCopies()
             return
         }
 

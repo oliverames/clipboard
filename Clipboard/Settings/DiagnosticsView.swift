@@ -200,6 +200,7 @@ struct DiagnosticsReport: Transferable
             var lines = [
                 "Clipboard \(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?")), \(system)",
                 "Created: \(Date().formatted(date))",
+                "Test store: \(TestStore.isActive ? "on" : "off")",
                 "Status: \(status.title)",
                 "Saving method: \(defaults.backgroundSavingMethod)",
                 "Location: \(CLLocationManager().authorizationStatus.rawValue), notifications: \(settings.authorizationStatus.rawValue), alert style: \(settings.alertStyle.rawValue), Lock Screen: \(settings.lockScreenSetting.rawValue)",

@@ -158,6 +158,7 @@ private extension DemoClippings
                 do
                 {
                     try context.save()
+                    DatabaseManager.shared.classifyClippings()
                 }
                 catch
                 {

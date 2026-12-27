@@ -182,7 +182,7 @@ class HistoryViewController: UIViewController
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
             DispatchQueue.main.async {
                 // Clippings go past the new limit, or come back within it.
-                DatabaseManager.shared.purge()
+                DatabaseManager.shared.purge(returnsOlderClippings: true)
                 self?.applySnapshot(animated: true)
             }
         }

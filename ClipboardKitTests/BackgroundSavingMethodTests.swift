@@ -34,19 +34,22 @@ struct BackgroundSavingMethodTests
     @Test func aCopyIsOnlySkippedForThePauseItWasMadeIn()
     {
         self.withDefaults { defaults in
-            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: nil) == .save, "There was never a pause")
+            #expect(defaults.pausedCopyAnswer(heardAt: nil) == .save, "There was never a pause")
 
             defaults.pasteboardCheckDate = Date()
+            let beforePause = Date()
             defaults.pauseSaving(until: .distantFuture)
-            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: false) == .skip)
+            #expect(defaults.pausedCopyAnswer(heardAt: beforePause) == .skip)
 
+            let duringPause = Date()
             defaults.resumeSaving()
-            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: true) == .skip)
-            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: false) == .save, "A newer copy replaced the skipped one")
-            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: nil) == .unknown, "The app was closed when it was made")
+            #expect(defaults.pausedCopyAnswer(heardAt: beforePause) == .unknown, "iOS may have suspended the app, which hears nothing then")
+            #expect(defaults.pausedCopyAnswer(heardAt: duringPause) == .unknown)
+            #expect(defaults.pausedCopyAnswer(heardAt: nil) == .unknown, "The app was closed when it was made")
+            #expect(defaults.pausedCopyAnswer(heardAt: Date()) == .save, "It was made after the pause")
 
             defaults.pasteboardCheckDate = Date()
-            #expect(defaults.pausedCopyAnswer(wasHeardDuringPause: nil) == .save, "The app has looked since the pause")
+            #expect(defaults.pausedCopyAnswer(heardAt: nil) == .save, "The app has looked since the pause")
         }
     }
 

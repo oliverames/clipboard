@@ -227,19 +227,20 @@ public extension UserDefaults
     {
         case save
         case skip
-        /// The copy was made while the app wasn't running, and it could be from the pause or from after it.
+        /// The copy could be from the pause or from after it.
         case unknown
     }
 
     /// Whether to save the current copy, given the last pause. iOS doesn't say when a copy was made.
     ///
-    /// - Parameter wasHeardDuringPause: Whether saving was paused when the app heard the copy, or nil if it hasn't heard one since it started.
-    func pausedCopyAnswer(wasHeardDuringPause: Bool?) -> PausedCopyAnswer
+    /// - Parameter heardDate: When the app last heard of a copy, or nil if it hasn't since it started. iOS can suspend the
+    ///   app, so a newer copy may have gone unheard. Only one heard after the pause is sure to be from after it.
+    func pausedCopyAnswer(heardAt heardDate: Date?) -> PausedCopyAnswer
     {
         guard !self.isSavingPaused else { return .skip }
-        if let wasHeardDuringPause { return wasHeardDuringPause ? .skip : .save }
 
-        guard let pauseEndDate = self.savingPauseEndDate, pauseEndDate > self.pasteboardCheckDate ?? .distantPast else { return .save }
+        let lastSureDate = max(self.pasteboardCheckDate ?? .distantPast, heardDate ?? .distantPast)
+        guard let pauseEndDate = self.savingPauseEndDate, pauseEndDate > lastSureDate else { return .save }
         return .unknown
     }
 

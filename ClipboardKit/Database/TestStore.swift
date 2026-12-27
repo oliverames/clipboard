@@ -50,7 +50,8 @@ public enum TestStore
         {
             if request == "1", !hasStarted
             {
-                let settings = UserDefaults.standard.persistentDomain(forName: appGroup) ?? [:]
+                // Without the settings to put back later, tests would change the real ones.
+                guard let settings = UserDefaults.standard.persistentDomain(forName: appGroup), !settings.isEmpty else { return NSLog("Couldn't read the settings, so the test store stays off.") }
                 try PropertyListSerialization.data(fromPropertyList: settings, format: .binary, options: 0).write(to: settingsURL, options: .atomic)
                 UserDefaults.standard.setPersistentDomain(settings.filter { !self.clearedKeys.contains($0.key) }, forName: appGroup)
                 try FileManager.default.createDirectory(at: testDirectoryURL, withIntermediateDirectories: true)

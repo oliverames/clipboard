@@ -157,6 +157,14 @@ final class CopyNotifier
         if let notifiedCopy, notifiedCopy.date <= date { self.removeNotification() }
     }
 
+    /// Gives up on the copies still waiting, because one made during a pause replaced them. Trying the automation again
+    /// would save that one.
+    func discardPendingCopies()
+    {
+        self.recordMissedCopies(self.pendingCopies.settle(readAt: Date()).settled.count)
+        self.removeNotification()
+    }
+
     private func removeNotification()
     {
         self.notifiedCopy = nil

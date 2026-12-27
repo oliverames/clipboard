@@ -70,15 +70,18 @@ final class HistoryStorageTests: XCTestCase
 
         XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: now + DatabaseManager.recoveryPeriod + 1).count, 2)
 
-        // A higher limit brings them all back.
+        // Only a higher limit brings them all back, not room left by a clipping that was deleted.
         UserDefaults.shared.historyLimit = ._25
         XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: now), [])
+        XCTAssertEqual(try self.expiredItems().count, 2)
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, returnsOlderClippings: true, now: now), [])
         try self.context.save()
         XCTAssertEqual(try self.expiredItems(), [])
     }
 
     @MainActor func testExpiredImagesStayWithinTheirSpace() async throws
     {
+        try await self.save("Older text")
         for index in 0 ..< 3
         {
             try await self.save(["public.png": Data(repeating: UInt8(index), count: 100)])

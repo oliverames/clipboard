@@ -320,7 +320,11 @@ public class DatabaseManager
         }
     }
 
-    public func purge()
+    /// Moves clippings past the history limit to Older Clippings, and deletes the ones kept there long enough.
+    ///
+    /// - Parameter returnsOlderClippings: Whether the history fills up again from Older Clippings, for when the limit changes.
+    ///   Otherwise deleting a clipping would bring back one that had left.
+    public func purge(returnsOlderClippings: Bool = false)
     {
         // In-memory contexts don't support history tracking.
         guard let description = self.persistentContainer.persistentStoreDescriptions.first, description.type != NSInMemoryStoreType else { return }
@@ -338,7 +342,7 @@ public class DatabaseManager
 
             do
             {
-                let expiredObjectIDs = try self.expiredObjectIDs(in: context)
+                let expiredObjectIDs = try self.expiredObjectIDs(in: context, returnsOlderClippings: returnsOlderClippings)
 
                 if context.hasChanges
                 {
@@ -389,7 +393,7 @@ public class DatabaseManager
 
     /// The clippings to delete: those marked for it, and those that went past the history limit a while ago.
     /// Records in the context when each one went past the limit.
-    func expiredObjectIDs(in context: NSManagedObjectContext, now: Date = Date(), recoverySize: Int = DatabaseManager.recoverySize) throws -> [NSManagedObjectID]
+    func expiredObjectIDs(in context: NSManagedObjectContext, returnsOlderClippings: Bool = false, now: Date = Date(), recoverySize: Int = DatabaseManager.recoverySize) throws -> [NSManagedObjectID]
     {
         func objectIDs(for fetchRequest: NSFetchRequest<PasteboardItem>) throws -> [NSManagedObjectID]
         {
@@ -401,7 +405,14 @@ public class DatabaseManager
         // List what exists before deciding what to keep. The widget saves right after it loads the
         // store, and a clipping saved while this runs must not count as one to delete.
         let existingObjectIDs = try objectIDs(for: PasteboardItem.fetchRequest())
-        let keptObjectIDs = try Set(objectIDs(for: PasteboardItem.recentFetchRequest()) + objectIDs(for: PasteboardItem.protectedFetchRequest()))
+        var keptObjectIDs = try Set(objectIDs(for: PasteboardItem.recentFetchRequest()))
+        if !returnsOlderClippings
+        {
+            let olderFetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+            olderFetchRequest.predicate = NSPredicate(format: "expiredDate != nil")
+            keptObjectIDs.subtract(try objectIDs(for: olderFetchRequest))
+        }
+        keptObjectIDs.formUnion(try objectIDs(for: PasteboardItem.protectedFetchRequest()))
 
         func items(_ format: String, _ arguments: Any...) throws -> [PasteboardItem]
         {
@@ -439,7 +450,9 @@ public class DatabaseManager
         for (index, item) in recoverableItems.enumerated()
         {
             size += Int(item.expiredSize)
-            if size > recoverySize || index >= Self.recoveryCount { deletedObjectIDs.append(item.objectID) }
+
+            // Text takes no space worth counting, so deleting it wouldn't make any.
+            if (item.expiredSize > 0 && size > recoverySize) || index >= Self.recoveryCount { deletedObjectIDs.append(item.objectID) }
         }
 
         return deletedObjectIDs
