@@ -2,8 +2,8 @@
 #
 # device-capture-test.sh — measure Clipboard's background capture on a real iPhone.
 #
-# The simulator disables the private pasteboard-change hook, so capture reliability can
-# only be proven on device. This script does not test anything by itself: it resets the
+# The simulator allows pasteboard reads that an iPhone refuses, so capture can only be proven
+# on a device. This script does not test anything by itself: it resets the
 # capture ledger, walks you through copying N items across apps in each of the ways the
 # app can be "closed", then pulls the ledger back off the phone and prints the miss rate
 # for each phase.
@@ -103,7 +103,8 @@ PY
 cat <<EOF
 Before you start:
   1. Install the Debug build on the phone from Xcode (this script won't install it).
-  2. Open Clipboard, finish onboarding: Allow Paste, Location = Always, widget on a Home Screen.
+  2. Open Clipboard, finish onboarding: Allow Paste, Location = Always. Turn on Settings > Save Copies from
+     Other Apps and set up its automation to measure background capture.
   3. In Settings > Diagnostics, tap Clear so this run starts from an empty ledger.
 EOF
 pause "Press Enter when that's done… "
@@ -133,6 +134,6 @@ run_phase "reboot" "Copy from other apps now (app still force-quit from the prev
 
 echo
 echo "All phases done. Per-phase ledgers and miss rates are in: $OUT_DIR"
-echo "Reminder: 'foreground' and 'backgrounded' should capture ~everything. 'forcequit' is"
-echo "expected to miss every copy until the app is opened again (an accepted limit). 'reboot'"
-echo "recovers only once significant-change relaunches the app or you open it."
+echo "Reminder: 'foreground' should capture everything. 'backgrounded' can only save copies through the"
+echo "Shortcuts automation. 'forcequit' misses every copy until the app is opened again. Background misses are logged with change count 0,"
+echo "which the miss rate leaves out, so check the readRefused events too."

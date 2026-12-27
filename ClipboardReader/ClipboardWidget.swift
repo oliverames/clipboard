@@ -2,15 +2,10 @@
 //  ClipboardWidget.swift
 //  ClipboardReader
 //
-//  Reads the pasteboard on behalf of the app.
+//  Shows the size of the clipboard history, and opens the app to save the current copy.
 //
-//  iOS only hands the general pasteboard to a process the system launches itself, and
-//  a widget is one of those: `WidgetCenter.reloadTimelines` makes the system start the
-//  widget's process on demand, with no notification involved. That makes a widget the
-//  cheapest way to reach the clipboard from the background.
-//
-//  The widget's job is twofold. Its timeline provider reads the clipboard and stores it,
-//  and the widget itself shows how many clippings are in the history.
+//  The widget also tries to save a copy whenever it runs. On an iPhone running iOS 27.4 that read is
+//  refused, whether it runs on its own schedule, for the app or for a tap, so the button opens the app instead.
 //
 
 import WidgetKit
@@ -22,22 +17,40 @@ import ClipboardKit
 
 struct ClipboardProvider: TimelineProvider
 {
+    /// How soon the widget asks to run again by itself. The system allows a widget it shows often about
+    /// 40 to 70 of these a day, and decides the actual time.
+    private static let refreshInterval: TimeInterval = 15 * 60
+
     func placeholder(in context: Context) -> ClipboardEntry
     {
-        ClipboardEntry(date: Date(), count: 0)
+        ClipboardEntry(date: Date(), count: 24, lastSaved: Date())
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ClipboardEntry) -> Void)
     {
-        completion(ClipboardEntry(date: Date(), count: ClipboardStore.shared.clippingCount))
+        // The widget gallery shows a sample, as a new history has nothing to show yet.
+        guard !context.isPreview else { return completion(self.placeholder(in: context)) }
+
+        ClipboardStore.makeEntry(completionHandler: completion)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ClipboardEntry>) -> Void)
     {
-        ClipboardStore.shared.capturePasteboard()
+        // The system may suspend this process as soon as it has the timeline, so hand it
+        // over only once the copy is saved.
+        PasteboardCapturer.shared.capture(for: .captureExtension) { _ in
+            ClipboardStore.makeEntry { (entry) in
+                var entries = [entry]
 
-        let entry = ClipboardEntry(date: Date(), count: ClipboardStore.shared.clippingCount)
-        completion(Timeline(entries: [entry], policy: .never))
+                // Show when a pause ends by itself.
+                if let pauseEndDate = entry.pauseEndDate, pauseEndDate < .distantFuture
+                {
+                    entries.append(ClipboardEntry(date: pauseEndDate, count: entry.count, lastSaved: entry.lastSaved))
+                }
+
+                completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(Self.refreshInterval))))
+            }
+        }
     }
 }
 
@@ -45,6 +58,8 @@ struct ClipboardEntry: TimelineEntry
 {
     let date: Date
     let count: Int
+    var lastSaved: Date? = nil
+    var pauseEndDate: Date? = nil
 }
 
 struct ClipboardWidgetView: View
@@ -57,7 +72,12 @@ struct ClipboardWidgetView: View
     @Environment(\.widgetRenderingMode)
     private var renderingMode
 
+    /// Opening the app saves the current copy.
+    private static let appURL = URL(string: "clipboard://save")!
+
     private static let amber = Color(red: 0.95, green: 0.55, blue: 0.15)
+
+    private var accent: Color { self.renderingMode == .fullColor ? Self.amber : .primary }
 
     var body: some View
     {
@@ -74,11 +94,56 @@ struct ClipboardWidgetView: View
         }
     }
 
+    private var smallBody: some View
+    {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                self.badge
+                Spacer(minLength: 4)
+                self.compactSaveButton
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(alignment: .bottom) {
+                self.count
+                Spacer(minLength: 4)
+                self.pauseButton
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var mediumBody: some View
+    {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                self.count
+                Spacer(minLength: 4)
+                self.badge
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(alignment: .center, spacing: 12) {
+                self.status
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 8) {
+                    self.trashButton
+                    self.pauseButton
+                    self.saveButton
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
     private var badge: some View
     {
         Image(systemName: "doc.on.clipboard.fill")
             .font(.title3.weight(.semibold))
-            .foregroundStyle(self.renderingMode == .fullColor ? Self.amber : .primary)
+            .foregroundStyle(self.accent)
             .widgetAccentable()
             .accessibilityHidden(true)
     }
@@ -100,47 +165,81 @@ struct ClipboardWidgetView: View
         .accessibilityElement(children: .combine)
     }
 
-    private var smallBody: some View
+    @ViewBuilder
+    private var status: some View
     {
-        VStack(alignment: .leading) {
-            self.badge
-            Spacer(minLength: 4)
-            self.count
+        if let pauseEndDate = self.entry.pauseEndDate
+        {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Paused")
+                    .fontWeight(.semibold)
+
+                if pauseEndDate < .distantFuture
+                {
+                    Text("Until \(pauseEndDate, format: .dateTime.hour().minute())")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.footnote)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        else if let lastSaved = self.entry.lastSaved
+        {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Last saved")
+                    .foregroundStyle(.secondary)
+
+                // A fixed time stays correct between timeline reloads; a relative age would tick every second.
+                Text(lastSaved, format: Calendar.current.isDateInToday(lastSaved) ? .dateTime.hour().minute() : .dateTime.month().day())
+                    .fontWeight(.semibold)
+            }
+            .font(.footnote)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityElement(children: .combine)
+        }
     }
 
-    private var mediumBody: some View
+    /// Tapping the small widget anywhere but its pause button opens the app, so this only shows what that does.
+    private var compactSaveButton: some View
     {
-        HStack(alignment: .top, spacing: 16) {
-            self.smallBody
+        self.circleLabel("Save Clipboard", systemImage: "square.and.arrow.down")
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Label {
-                    Text("Saving copies")
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(self.renderingMode == .fullColor ? .green : .primary)
-                }
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .widgetAccentable()
+    private var pauseButton: some View
+    {
+        let isPaused = self.entry.pauseEndDate != nil
 
-                Text("Copies you make while Clipboard is closed are saved to your history.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
+        return Button(intent: PauseSavingIntent()) {
+            self.circleLabel(isPaused ? "Resume Saving" : "Pause Saving for 10 Minutes", systemImage: isPaused ? "play.fill" : "pause.fill")
+        }
+        .buttonStyle(.plain)
+    }
 
-                Spacer(minLength: 0)
+    private var trashButton: some View
+    {
+        Button(intent: TrashLatestClippingIntent()) {
+            self.circleLabel("Move Latest Clipping to Trash", systemImage: "trash")
+        }
+        .buttonStyle(.plain)
+    }
 
-                // A clock time stays correct between timeline reloads; a relative age would tick every second.
-                Text("Updated \(self.entry.date, style: .time)")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func circleLabel(_ title: LocalizedStringKey, systemImage: String) -> some View
+    {
+        Label(title, systemImage: systemImage)
+            .labelStyle(.iconOnly)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(self.accent)
+            .frame(width: 44, height: 44)
+            .background(self.accent.opacity(0.16), in: .circle)
+    }
+
+    private var saveButton: some View
+    {
+        Link(destination: Self.appURL) {
+            self.circleLabel("Save Clipboard", systemImage: "square.and.arrow.down")
         }
     }
 }
@@ -164,98 +263,28 @@ struct ClipboardWidget: Widget
             ClipboardWidgetView(entry: entry)
         }
         .configurationDisplayName("Clipboard")
-        .description("Keeps the clipboard history up to date.")
+        .description("Shows how many clippings you have, and pauses saving. Tap Save to open Clipboard, which saves what you last copied.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
-/// Reads the pasteboard and stores it, in a process the system launched for us.
-final class ClipboardStore
+/// Reads what the widget shows from the shared store.
+enum ClipboardStore
 {
-    static let shared = ClipboardStore()
-
-    private var isCapturing = false
-
-    private init()
+    /// The size of the history and its newest clipping's date.
+    static func makeEntry(completionHandler: @escaping (ClipboardEntry) -> Void)
     {
-    }
-
-    /// How many clippings are in the history, for the widget's own display.
-    var clippingCount: Int
-    {
-        let request = PasteboardItem.historyFetchRequest() as NSFetchRequest<PasteboardItem>
-        request.fetchLimit = 1
-
-        var count = 0
-        let context = DatabaseManager.shared.persistentContainer.viewContext
-        context.performAndWait {
-            count = (try? context.count(for: request)) ?? 0
-        }
-
-        return count
-    }
-
-    func capturePasteboard()
-    {
-        // The system can ask for a timeline more than once in quick succession.
-        guard !self.isCapturing else { return }
-        self.isCapturing = true
-
         UserDefaults.shared.registerAppDefaults()
 
-        let pasteboard = UIPasteboard.general
-        let changeCount = pasteboard.changeCount
-
-        CaptureLedger.shared.record(.widgetRan, changeCount: changeCount)
-
-        guard !pasteboard.items.isEmpty else
-        {
-            self.isCapturing = false
-            return
-        }
-
-        // Idempotent by change count: if this copy was already saved (by a previous
-        // widget run, or by the app itself), don't read or write it again.
-        guard ChangeCountGate.shouldProcess(changeCount, lastHandled: UserDefaults.shared.lastSavedChangeCount) else
-        {
-            CaptureLedger.shared.record(.duplicate, changeCount: changeCount, note: "change count already handled")
-            self.isCapturing = false
-            return
-        }
-
-        // The store loads asynchronously. A copy that arrives before it is ready
-        // waits for it here rather than being dropped.
-        if !DatabaseManager.shared.isStarted
-        {
-            CaptureLedger.shared.record(.storeWaited, changeCount: changeCount)
-        }
-
-        DatabaseManager.shared.persistentContainer.shouldAddStoresAsynchronously = true
         DatabaseManager.shared.prepare { (result) in
-            switch result
-            {
-            case .failure:
-                NSLog("ClipboardReader: Failed to prepare the database.")
-                CaptureLedger.shared.record(.storeUnavailable, changeCount: changeCount)
-                self.isCapturing = false
+            guard case .success = result else { return completionHandler(ClipboardEntry(date: Date(), count: 0)) }
 
-            case .success:
-                DatabaseManager.shared.savePasteboard(location: nil) { (result) in
-                    switch result
-                    {
-                    case .success:
-                        UserDefaults.shared.lastSavedChangeCount = changeCount
-                        CaptureLedger.shared.record(.saved, changeCount: changeCount)
-                    case .failure(PasteboardError.duplicateItem):
-                        // Same content as the last clipping: mark this change count
-                        // handled so later widget runs stop retrying it.
-                        UserDefaults.shared.lastSavedChangeCount = changeCount
-                        CaptureLedger.shared.record(.duplicate, changeCount: changeCount)
-                    case .failure(let error):
-                        CaptureLedger.shared.record(.storeUnavailable, changeCount: changeCount, note: String(describing: error))
-                    }
-                    NSLog("ClipboardReader: Saved pasteboard: %@", String(describing: result))
-                    self.isCapturing = false
+            DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
+                let items = (try? context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit) ?? []
+                let lastSaved = items.map(\.date).max()
+
+                DispatchQueue.main.async {
+                    completionHandler(ClipboardEntry(date: Date(), count: items.count, lastSaved: lastSaved, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
                 }
             }
         }

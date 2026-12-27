@@ -8,13 +8,15 @@
 
 import UIKit
 import SwiftUI
-import CoreLocation
 
 import ClipboardKit
 
 class ClippingDetailViewController: UIViewController
 {
-    private let pasteboardItem: PasteboardItem
+    let pasteboardItem: PasteboardItem
+
+    /// Called after Undo brings the clipping back from the Trash.
+    var onUndoTrash: ((PasteboardItem) -> Void)?
 
     init(pasteboardItem: PasteboardItem)
     {
@@ -168,9 +170,19 @@ private extension ClippingDetailViewController
 
     func trashItem()
     {
-        self.pasteboardItem.trashedDate = Date()
+        let item = self.pasteboardItem
+        let onUndoTrash = self.onUndoTrash
+
+        // Saving can replace this screen with the next clipping, so find the host first.
+        let hostView = self.navigationController?.view
+
+        item.trashedDate = Date()
         self.save()
-        Haptics.impact()
+        self.confirmTrash(in: hostView) {
+            item.trashedDate = nil
+            try? item.managedObjectContext?.save()
+            onUndoTrash?(item)
+        }
         self.navigationController?.popViewController(animated: true)
     }
 
@@ -200,11 +212,13 @@ struct ClippingDetailView: View
     @Environment(\.dynamicTypeSize)
     private var dynamicTypeSize
 
+    @Environment(\.displayScale)
+    private var displayScale
+
     @ScaledMetric(relativeTo: .title2)
     private var tileSize = 52.0
 
-    @State
-    private var placeName: String?
+    @State private var paneHeight = 600.0
 
     /// SwiftUI lays out all of a Text at once, so very long clippings show their start and say so.
     private static let displayLimit = 20_000
@@ -224,9 +238,7 @@ struct ClippingDetailView: View
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .task {
-            await self.lookUpPlace()
-        }
+        .onGeometryChange(for: Double.self) { $0.size.height } action: { self.paneHeight = $0 }
     }
 
     // MARK: Header
@@ -257,9 +269,13 @@ struct ClippingDetailView: View
     private func content(kind: ClippingKind) -> some View {
         if let image = self.item.preferredRepresentation?.imageValue
         {
+            // A small image keeps its own size, since stretching blurs it. A tall one leaves room for the details below.
+            let pixelSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
+                .frame(maxWidth: pixelSize.width / self.displayScale, maxHeight: min(pixelSize.height / self.displayScale, self.paneHeight * 0.6))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -273,6 +289,13 @@ struct ClippingDetailView: View
             let preview = self.linkPreviews.preview(for: link)
 
             VStack(alignment: .leading, spacing: 12) {
+                if let preview, preview.hasPhoto
+                {
+                    LinkPhoto(preview: preview)
+                        .aspectRatio(1.91, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
                 if let title = preview?.title
                 {
                     Text(title)
@@ -369,6 +392,11 @@ struct ClippingDetailView: View
         var details = [(title: String, value: String)]()
         details.append((NSLocalizedString("Kind", comment: ""), kind.title))
 
+        if let category = self.item.category
+        {
+            details.append((NSLocalizedString("Category", comment: ""), category.title))
+        }
+
         if representation?.type != .image, let text = self.item.contentText
         {
             let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
@@ -400,27 +428,12 @@ struct ClippingDetailView: View
             details.append((NSLocalizedString("Lists", comment: ""), names.formatted(.list(type: .and))))
         }
 
-        if self.item.location != nil
-        {
-            details.append((NSLocalizedString("Location", comment: ""), self.placeName ?? NSLocalizedString("Tagged", comment: "")))
-        }
-
         return details
-    }
-
-    private func lookUpPlace() async
-    {
-        guard self.item.location != nil else { return }
-
-        // A saved name shows at once; otherwise Apple Maps is asked once for this clipping and the answer is kept.
-        self.placeName = PlaceNames.cachedName(for: self.item)
-        guard self.placeName == nil else { return }
-
-        self.placeName = await PlaceNames.name(for: self.item)
     }
 }
 
-/// A label and value. They sit side by side until text gets large, then the value moves under its label.
+/// A label and value. They sit side by side while the value fits on one line there, and otherwise the value
+/// moves under its label, so a number or date never breaks across lines. Large text always stacks them.
 private struct MetadataRow: View
 {
     var title: String
@@ -430,25 +443,46 @@ private struct MetadataRow: View
     private var dynamicTypeSize
 
     var body: some View {
-        let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-
-        layout {
-            Text(self.title)
-                .foregroundStyle(.secondary)
-
-            if !self.dynamicTypeSize.isAccessibilitySize
+        Group {
+            if self.dynamicTypeSize.isAccessibilitySize
             {
-                Spacer(minLength: 8)
+                self.stacked
             }
+            else
+            {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        self.label
+                        Spacer(minLength: 8)
+                        self.content
+                    }
+                    .lineLimit(1)
 
-            Text(self.value)
-                .layoutPriority(1)
-                .multilineTextAlignment(self.dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-                .textSelection(.enabled)
+                    self.stacked
+                }
+            }
         }
         .font(.subheadline)
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .accessibilityElement(children: .combine)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            self.label
+            self.content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var label: some View {
+        Text(self.title)
+            .foregroundStyle(.secondary)
+    }
+
+    private var content: some View {
+        Text(self.value)
+            .textSelection(.enabled)
     }
 }

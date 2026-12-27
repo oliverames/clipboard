@@ -44,11 +44,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Clipboard requires “Always” location permission to automatically tag clippings with your location. Your location data never leaves this device.</string>
+	<string>Always location access keeps Clipboard running so it can save what you copy in other apps. Your location is never saved or sent anywhere.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Clipboard requires location permissions to automatically tag clippings with your location. Your location data never leaves this device.</string>
+	<string>Location access keeps Clipboard running so it can save what you copy in other apps. Your location is never saved or sent anywhere.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

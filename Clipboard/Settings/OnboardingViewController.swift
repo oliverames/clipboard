@@ -36,6 +36,7 @@ private struct OnboardingStep: Identifiable
     var title: LocalizedStringKey
     var detail: LocalizedStringKey
     var opensSettings: Bool
+    var allowsNotifications = false
     var isOptional = false
 }
 
@@ -55,14 +56,18 @@ struct OnboardingView: View
                        detail: "In Settings, go to Privacy & Security, then Paste from Other Apps, then Clipboard, and choose Allow. The option appears after Clipboard reads the clipboard once.",
                        opensSettings: true),
         OnboardingStep(id: 2, symbolName: "location.fill", tint: .green,
-                       title: "Keep watching in the background",
-                       detail: "In Settings, go to Clipboard, then Location, and choose Always. This keeps Clipboard watching while it's closed.",
+                       title: "Keep Clipboard running",
+                       detail: "In Settings, go to Clipboard, then Location, and choose Always. This lets Clipboard notice copies while you use other apps. If you swipe it away in the app switcher, open it again to resume.",
                        opensSettings: true),
-        OnboardingStep(id: 3, symbolName: "square.grid.2x2.fill", tint: .orange,
+        OnboardingStep(id: 3, symbolName: "bell.badge.fill", tint: .red,
+                       title: "Save copies from other apps",
+                       detail: "Allow notifications. iOS hides copies from a closed app, so Clipboard's notification has to start a shortcut that saves them. It never says what you copied. Then set up the shortcut in Clipboard's settings, where you can also choose a banner to swipe, or not to save. Without this, opening Clipboard saves the latest copy.",
+                       opensSettings: false, allowsNotifications: true, isOptional: true),
+        OnboardingStep(id: 4, symbolName: "square.grid.2x2.fill", tint: .orange,
                        title: "Add the Clipboard widget",
-                       detail: "iOS only lets a widget read the clipboard while the app is closed. Touch and hold your Home Screen, tap Edit, then Add Widget, and choose Clipboard.",
-                       opensSettings: false),
-        OnboardingStep(id: 4, symbolName: "square.2.layers.3d.fill", tint: .indigo,
+                       detail: "Tap Save on the widget right after you copy, and Clipboard opens and saves it. Touch and hold your Home Screen, tap Edit, then Add Widget, and choose Clipboard.",
+                       opensSettings: false, isOptional: true),
+        OnboardingStep(id: 5, symbolName: "square.2.layers.3d.fill", tint: .indigo,
                        title: "Let Shortcuts read clippings",
                        detail: "In Clipboard's settings, turn on Allow Shortcuts Access. A locked iPhone never returns clipboard history.",
                        opensSettings: false, isOptional: true)
@@ -72,14 +77,9 @@ struct OnboardingView: View
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Image(systemName: "doc.on.clipboard.fill")
-                        .font(.system(size: self.heroSize * 0.42, weight: .semibold))
-                        .foregroundStyle(.white)
+                    Image(.welcomeIcon)
+                        .resizable()
                         .frame(width: self.heroSize, height: self.heroSize)
-                        .background(
-                            LinearGradient(colors: [Color(red: 0.99, green: 0.72, blue: 0.26), Color(red: 0.93, green: 0.42, blue: 0.13)], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: self.heroSize * 0.26, style: .continuous)
-                        )
                         .accessibilityHidden(true)
 
                     Text("Welcome to Clipboard")
@@ -160,6 +160,17 @@ struct OnboardingView: View
                 {
                     Button("Open Settings") {
                         UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .padding(.top, 2)
+                }
+
+                if step.allowsNotifications
+                {
+                    Button("Allow Notifications") {
+                        Task { await CopyNotifier.shared.turnOnNotifications() }
                     }
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.bordered)

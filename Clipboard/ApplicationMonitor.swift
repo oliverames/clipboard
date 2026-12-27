@@ -8,7 +8,6 @@
 
 import UIKit
 import AVFoundation
-import UserNotifications
 import Combine
 
 import ClipboardKit
@@ -114,7 +113,6 @@ extension ApplicationMonitor
             case .failure(let error):
                 self.isMonitoring = false
                 Diagnostics.shared.log("Monitoring failed: \(error)")
-                self.sendNotification(title: NSLocalizedString("Failed to Monitor Clipboard", comment: ""), message: error.localizedDescription)
             }
         }
     }
@@ -137,16 +135,6 @@ private extension ApplicationMonitor
             
             self.startHeartbeat()
         }
-    }
-    
-    func sendNotification(title: String, message: String)
-    {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = message
-        
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
     }
 }
 

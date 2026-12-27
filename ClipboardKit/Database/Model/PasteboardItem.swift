@@ -7,8 +7,8 @@
 //
 
 import CoreData
+import CryptoKit
 import MobileCoreServices
-import CoreLocation
 
 private extension PasteboardItemRepresentation.RepresentationType
 {
@@ -33,23 +33,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
     @NSManaged public var isPinned: Bool
     @NSManaged public var trashedDate: Date?
 
-    /// The town this clipping was copied in, looked up once from its location and deleted with the clipping.
-    @NSManaged public var placeName: String?
-
-    public var location: CLLocation? {
-        get {
-            guard let latitude, let longitude else { return nil }
-            
-            let coordinate = CLLocation(latitude: latitude.doubleValue, longitude: longitude.doubleValue)
-            return coordinate
-        }
-        set {
-            self.latitude = newValue?.coordinate.latitude as? NSNumber
-            self.longitude = newValue?.coordinate.longitude as? NSNumber
-        }
-    }
-    @NSManaged private var latitude: NSNumber?
-    @NSManaged private var longitude: NSNumber?
+    /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
+    @NSManaged public var categoryName: String?
     
     /* Relationships */
     @nonobjc public var representations: [PasteboardItemRepresentation] {
@@ -71,6 +56,12 @@ public class PasteboardItem: NSManagedObject, Identifiable
     
     public init?(representations: [PasteboardItemRepresentation], context: NSManagedObjectContext)
     {
+        // iOS makes a URL out of any text with a colon after its first word, so "Note: call Sam" also arrives as "Note:%20call%20Sam".
+        let text = representations.first { $0.type == .text }?.stringValue
+        let mistakenURLs = representations.filter { $0.type == .url && Self.isMistakenURL($0.urlValue, madeFrom: text) }
+        mistakenURLs.forEach(context.delete)
+
+        let representations = representations.filter { !mistakenURLs.contains($0) }
         guard !representations.isEmpty else { return nil }
         
         super.init(entity: PasteboardItem.entity(), insertInto: context)
@@ -87,6 +78,36 @@ public class PasteboardItem: NSManagedObject, Identifiable
         }
     }
     
+    /// Whether a URL is only copied text with its spaces encoded. A real address has no spaces to encode.
+    static func isMistakenURL(_ url: URL?, madeFrom text: String?) -> Bool
+    {
+        guard let url, let text = text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              text.contains(where: \.isWhitespace) else { return false }
+
+        return url.absoluteString.removingPercentEncoding == text
+    }
+
+    /// Hashes of the clipping's text, address and images, which don't depend on what formats it has.
+    var contentDigests: Set<String>
+    {
+        let contents = self.representations.compactMap { (representation) -> Data? in
+            switch representation.type
+            {
+            case .image: return representation.dataValue
+            case .text, .url: return representation.stringValue.map { Data($0.trimmingCharacters(in: .whitespacesAndNewlines).utf8) }
+            case .attributedText: return nil // Reading HTML is only safe on the main thread.
+            }
+        }
+
+        return Set(contents.map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() })
+    }
+
+    /// Whether two clippings share their text, address or image data, whatever other formats each one has.
+    func hasSameContent(as item: PasteboardItem) -> Bool
+    {
+        return !self.contentDigests.isDisjoint(with: item.contentDigests)
+    }
+
     override public func awakeFromInsert()
     {
         super.awakeFromInsert()
@@ -102,21 +123,29 @@ public extension PasteboardItem
         return NSFetchRequest<PasteboardItem>(entityName: "PasteboardItem")
     }
     
-    /// Recent clippings outside the Trash, with pinned clippings first.
+    /// Clippings outside the Trash, with pinned clippings first. Use `withinHistoryLimit` on the result.
     class func historyFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
         fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+        return fetchRequest
+    }
+
+    /// The newest clippings the history limit keeps. Pinned clippings don't count toward it.
+    class func recentFetchRequest() -> NSFetchRequest<PasteboardItem>
+    {
+        let fetchRequest = self.historyFetchRequest()
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND isPinned == NO", #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.fetchLimit = UserDefaults.shared.historyLimit.rawValue
         return fetchRequest
     }
 
-    /// Clippings the history limit never purges: favorites, trashed items, and items in a list.
+    /// Clippings the history limit never purges: pins, favorites, trashed items, and items in a list.
     class func protectedFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND (isFavorite == YES OR trashedDate != nil OR lists.@count > 0)", #keyPath(PasteboardItem.isMarkedForDeletion))
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND (isPinned == YES OR isFavorite == YES OR trashedDate != nil OR lists.@count > 0)", #keyPath(PasteboardItem.isMarkedForDeletion))
         return fetchRequest
     }
 
@@ -126,6 +155,15 @@ public extension PasteboardItem
         fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate != nil", #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.trashedDate, ascending: false)]
         return fetchRequest
+    }
+}
+
+public extension Collection where Element == PasteboardItem
+{
+    /// Every pinned clipping and as many others as the history limit allows. Expects the pinned ones first.
+    var withinHistoryLimit: [PasteboardItem] {
+        let pinnedCount = self.prefix(while: \.isPinned).count
+        return Array(self.prefix(pinnedCount + UserDefaults.shared.historyLimit.rawValue))
     }
 }
 

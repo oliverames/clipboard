@@ -23,6 +23,8 @@ public enum CaptureEvent: String, Codable, CaseIterable
     case reloadRequested
     /// The widget extension's timeline provider actually ran.
     case widgetRan
+    /// The capture extension ran at the app's request.
+    case extensionRan
     /// A clipping was written to the store.
     case saved
     /// The current change count was already saved, so nothing was written.
@@ -31,10 +33,16 @@ public enum CaptureEvent: String, Codable, CaseIterable
     case storeWaited
     /// The store never became ready, so the copy couldn't be saved here.
     case storeUnavailable
+    /// The system wouldn't let this process see the pasteboard.
+    case readRefused
     /// The app gave up asking the widget without a save landing.
     case missed
     /// The app read the pasteboard itself on returning to the foreground.
     case foregroundRead
+    /// The app posted a notification for a copy it couldn't read.
+    case notificationPosted
+    /// A shortcut handed the app a copy.
+    case shortcutRan
 }
 
 /// Which process wrote a ledger entry.
@@ -42,6 +50,8 @@ public enum CaptureSource: String, Codable
 {
     case app
     case widget
+    case captureExtension
+    case notification
     case keyboard
     case other
 
@@ -49,6 +59,8 @@ public enum CaptureSource: String, Codable
     {
         guard let identifier = Bundle.main.bundleIdentifier else { return .other }
         if identifier.hasSuffix(".ClipboardReader") { return .widget }
+        if identifier.hasSuffix(".ClipboardCapture") { return .captureExtension }
+        if identifier.hasSuffix(".ClipboardNotification") { return .notification }
         if identifier.hasSuffix(".ClipboardKeyboard") { return .keyboard }
         // The app's own bundle id has no extension suffix.
         if identifier.contains("ClipboardReader") { return .widget }
@@ -126,10 +138,38 @@ public struct CaptureStats
 /// and always processed (the pasteboard reports 0 before anything is read).
 public enum ChangeCountGate
 {
-    public static func shouldProcess(_ changeCount: Int, lastHandled: Int) -> Bool
+    /// The system restarts the count from zero when the device restarts, so a count
+    /// handled before then says nothing about the copy that has the same count now.
+    public static func shouldProcess(_ changeCount: Int, lastHandled: Int, handledSinceRestart: Bool = true) -> Bool
     {
-        guard changeCount != 0 else { return true }
+        guard changeCount != 0, handledSinceRestart else { return true }
         return changeCount != lastHandled
+    }
+
+    /// When the device last started.
+    public static var restartDate: Date
+    {
+        var time = timeval()
+        var size = MemoryLayout<timeval>.stride
+        guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return .distantPast }
+        return Date(timeIntervalSince1970: TimeInterval(time.tv_sec))
+    }
+}
+
+public extension UserDefaults
+{
+    /// Whether the copy with this change count still has to be saved. Shared by the app and its extensions.
+    func needsCapture(changeCount: Int) -> Bool
+    {
+        let isSinceRestart = self.lastSavedChangeCountDate.map { $0 >= ChangeCountGate.restartDate } ?? false
+        return ChangeCountGate.shouldProcess(changeCount, lastHandled: self.lastSavedChangeCount, handledSinceRestart: isSinceRestart)
+    }
+
+    func markCaptured(changeCount: Int)
+    {
+        guard changeCount != 0 else { return }
+        self.lastSavedChangeCount = changeCount
+        self.lastSavedChangeCountDate = Date()
     }
 }
 
@@ -231,6 +271,33 @@ public final class CaptureLedger
 
         self.queue.async {
             self.append(entry)
+        }
+    }
+
+    /// Records how saving a copy went, and marks the copy handled unless trying again could help.
+    public func recordSave(_ result: Result<Void, Error>, changeCount: Int)
+    {
+        switch result
+        {
+        case .success:
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.record(.saved, changeCount: changeCount)
+
+        case .failure(PasteboardError.duplicateItem):
+            // Same content as the last clipping.
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.record(.duplicate, changeCount: changeCount)
+
+        case .failure(PasteboardError.privateItem):
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.record(.duplicate, changeCount: changeCount, note: "private item skipped")
+
+        case .failure(PasteboardError.unsupportedItem):
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            self.record(.storeUnavailable, changeCount: changeCount, note: "unsupported item")
+
+        case .failure(let error):
+            self.record(.storeUnavailable, changeCount: changeCount, note: String(describing: error))
         }
     }
 
@@ -342,7 +409,9 @@ public final class CaptureLedger
                 stats.storeWaits += 1
             case .storeUnavailable:
                 stats.storeUnavailables += 1
-            case .foregroundRead:
+            case .extensionRan:
+                if let changeCount = entry.changeCount { seen.insert(changeCount) }
+            case .foregroundRead, .readRefused, .notificationPosted, .shortcutRan:
                 break
             }
         }
