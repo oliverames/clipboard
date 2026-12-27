@@ -30,8 +30,8 @@ struct HTMLReaderTests
         // Google Docs wraps everything in a bold tag that isn't bold.
         let runs = HTMLReader("<b style=\"font-weight:normal\">Plain <strong>bold</strong> <a href=\"https://example.com/?a=1&amp;b=2\">link</a></b>").runs
 
-        #expect(runs.map(\.style.isBold) == [false, true, false, false])
-        #expect(runs.last?.text == "link")
+        #expect(runs.map(\.text) == ["Plain ", "bold ", "link"])
+        #expect(runs.map(\.style.isBold) == [false, true, false])
         #expect(runs.last?.style.link == URL(string: "https://example.com/?a=1&b=2"))
     }
 
