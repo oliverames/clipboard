@@ -198,7 +198,6 @@ private struct HistoryMetadata: View
     }
 }
 
-/// The filter chips above the history: one per content type, then one per smart category in use.
 /// Says above the history that an older shortcut needs replacing.
 struct OldShortcutNote: View
 {
@@ -236,6 +235,7 @@ struct OldShortcutNote: View
     }
 }
 
+/// The filter chips above the history: one per content type, then one per smart category in use.
 struct FilterBar: View
 {
     var selection: ContentFilter
