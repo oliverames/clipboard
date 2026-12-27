@@ -6,6 +6,7 @@ Before archiving, run `python3 scripts/configure-diagnostics.py` so the build ca
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (23) | 2026-12-27 | 409ac7e | Stops the history sliding sideways on a closed iPhone Duo. A banner is the default way to save, and its notification goes within about 10 seconds and when the phone locks. Save by Itself is marked experimental. Crash reporting is off. |
 | 1.2 (22) | 2026-12-26 | 9f6814d | Fixes the crash while reading copied web pages. Previews of them no longer show page fonts, colors or pictures. Crash reporting is off. |
 | 1.2 (21) | 2026-12-26 | 99b5e9b | Fixes the crash while merging changes from the widget and extensions. Undo covers changes made in the app only. Crash reporting is off. |
 | 1.2 (20) | 2026-12-26 | f76283b | Saves copies in the background through a hidden notification and a Shortcuts automation, or a swipe on a banner; columns and smart categories; link pictures, Undo and a pause; locations no longer recorded; fixes for purged pins, returning clippings and an empty history on a cold launch. Crash reporting is off. |
@@ -20,6 +21,14 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 23 delivery
+
+Archived December 27 from clean main `409ac7e`, after the tests passed on that commit. The app and its four extensions report 1.2 (23), share the App Group, and pass strict signature checks. Apple's validation and upload succeeded (delivery `0edfa48f-db76-4f95-84dc-ce85eb405603`). IPA SHA-256: `6c7e79d5caa5907c42865b6db38d13f44966e0e680f343310808cd7d00c7a670`.
+
+App Store Connect confirms the build is `VALID`, for internal testing only, and `IN_BETA_TESTING` for the group's one tester, with its testing notes saved. It shipped without a phone test, and the notes say so. The phone test is in [#20](https://github.com/oliverames/clipboard/issues/20).
+
+It went through the same simulator stress test as build 22, on code identical to the merged commit, without a crash. Several runs skipped steps because of faults in the test script, so the coverage comes from the last two: every step ran in each except undo, which ran in one, and permanent deletion ran once in each. It also got through 24 launches twice, though most were stopped before the app finished opening.
 
 ## Build 22 delivery
 
