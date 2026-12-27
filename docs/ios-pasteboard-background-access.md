@@ -100,6 +100,10 @@ Shortcuts stop and ask for a file, and no later copy was saved until someone ans
 
 A copy that holds both a web page's text and its address arrives as the address.
 
+Opening the app doesn't paste a copy the shortcut has saved. iOS hides the change count in the background, so the app
+compares when it heard the copy with when the shortcut read it. It still pastes when it's unsure, and when the pasteboard
+has formatting or an image that the shortcut didn't save.
+
 ## Not tested
 
 These are read about, not measured here.

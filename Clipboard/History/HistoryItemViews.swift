@@ -211,7 +211,7 @@ struct OldShortcutNote: View
                 .font(.headline)
                 .foregroundStyle(Color(.label))
                 .padding(.trailing, 32)
-            Text("Your shortcut still saves links and text, but no longer images or formatting. Adding the new one takes five taps.")
+            Text("Your shortcut saves links and text, but not images or formatting. Adding the new one takes five taps.")
                 .font(.subheadline)
                 .foregroundStyle(Color(.secondaryLabel))
             Button("Set Up", action: self.onSetUp)

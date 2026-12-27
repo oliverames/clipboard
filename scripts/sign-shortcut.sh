@@ -9,7 +9,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 plutil -convert binary1 -o "$work/Save Copy.shortcut" "Save Copy.plist"
 
-mkdir -p Signed
+rm -rf Signed
+mkdir Signed
 shortcuts sign --mode anyone --input "$work/Save Copy.shortcut" --output "Signed/Save Copy.shortcut"
 shasum -a 256 < "Save Copy.plist" > Signed/source.sha256
 echo "Signed Shortcut/Signed/Save Copy.shortcut"

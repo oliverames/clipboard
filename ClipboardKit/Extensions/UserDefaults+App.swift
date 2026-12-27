@@ -121,9 +121,15 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
-    /// When a shortcut last heard that a copy needs the action that takes files.
-    @objc dynamic var shortcutFileRequestDate: Date? {
+    /// When a shortcut last read a copy that is now in the history.
+    @objc dynamic var lastShortcutReadDate: Date? {
         get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// Whether that copy was saved as an image or formatted text, rather than as words or a link.
+    @objc dynamic var lastShortcutReadWasRich: Bool {
+        get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
 

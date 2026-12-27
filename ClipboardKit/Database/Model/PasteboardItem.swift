@@ -108,6 +108,17 @@ public class PasteboardItem: NSManagedObject, Identifiable
         return !self.contentDigests.isDisjoint(with: item.contentDigests)
     }
 
+    /// Takes over the formatting of another clipping of the same copy, if this one has none.
+    func addFormatting(from item: PasteboardItem) -> Bool
+    {
+        guard !self.representations.contains(where: { $0.type == .attributedText }),
+              let formatting = item.representations.first(where: { $0.type == .attributedText }) else { return false }
+
+        item._representations = NSOrderedSet(array: item.representations.filter { $0 != formatting })
+        self._representations = NSOrderedSet(array: self.representations + [formatting])
+        return true
+    }
+
     override public func awakeFromInsert()
     {
         super.awakeFromInsert()

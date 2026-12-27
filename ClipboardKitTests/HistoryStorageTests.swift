@@ -84,6 +84,20 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(try self.items().count, 1)
     }
 
+    /// An older shortcut saves the words alone, and can finish before the one that keeps the formatting.
+    @MainActor func testFormattingIsAddedToTheWordsAShortcutSavedFirst() async throws
+    {
+        try await self.save("Hello", isFromShortcut: true)
+
+        let rtf = Data(#"{\rtf1\ansi {\b Hello}}"#.utf8)
+        try await self.save(["public.rtf": rtf, "public.utf8-plain-text": Data("Hello".utf8)], isFromShortcut: true)
+
+        let items = try self.items()
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.contentText, "Hello")
+        XCTAssertEqual(items.first?.representations.map(\.type), [.text, .attributedText])
+    }
+
     /// UIPasteboard's own format for a link also reads as UTF-16 text, which was saved as the address.
     @MainActor func testALinkStoredAsAPropertyListKeepsItsAddress() async throws
     {
