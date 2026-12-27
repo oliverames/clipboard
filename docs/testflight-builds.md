@@ -28,7 +28,7 @@ Archived December 27 from clean main `409ac7e`, after the tests passed on that c
 
 App Store Connect confirms the build is `VALID`, for internal testing only, and `IN_BETA_TESTING` for the group's one tester, with its testing notes saved. It shipped without a phone test, and the notes say so. The phone test is in [#20](https://github.com/oliverames/clipboard/issues/20).
 
-It went through the same simulator stress test as build 22, on code identical to the merged commit, without a crash. Several runs skipped steps because of faults in the test script, so the coverage comes from the last two: every step ran in each except undo, which ran in one, and permanent deletion ran once in each. It also got through 24 launches twice, though most were stopped before the app finished opening.
+It went through the same simulator stress test as build 22, on code identical to the merged commit, without a crash. Several runs skipped steps because of faults in the test script, so the coverage comes from the last two: scrolling, Copy As, trash, permanent deletion, text sizes, and leaving and returning ran in both, and undo in one. Folding wasn't part of these runs. Relaunching was covered by 24 launches, run twice, though most were stopped before the app finished opening.
 
 ## Build 22 delivery
 
