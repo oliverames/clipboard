@@ -6,6 +6,7 @@ Before archiving, run `python3 scripts/configure-diagnostics.py` so the build ca
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (21) | 2026-12-26 | 99b5e9b | Fixes the crash while merging changes from the widget and extensions. Undo covers changes made in the app only. Crash reporting is off. |
 | 1.2 (20) | 2026-12-26 | f76283b | Saves copies in the background through a hidden notification and a Shortcuts automation, or a swipe on a banner; columns and smart categories; link pictures, Undo and a pause; locations no longer recorded; fixes for purged pins, returning clippings and an empty history on a cold launch. Crash reporting is off. |
 | 1.2 (19) | 2026-10-26 | 4f18c2d | Sentry crash and error reporting with privacy filtering and a Share Crash Reports setting; removed saved-clipping coordinate log output. |
 | 1.2 (18) | 2026-10-25 | 9f32254 | Liquid Glass icon; redesigned history list and grid, detail, Copy As, Settings, onboarding, map, keyboard, and widget; fix for the crash when opening a clipping; capture ledger and Settings > Diagnostics (off by default in release builds); change-count de-duplication and reload coalescing; place names stored on the clipping (Core Data Model 2, lightweight migration). |
@@ -18,6 +19,12 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 21 delivery
+
+Archived December 26 from clean main `99b5e9b`, after the tests passed on that commit. Build 20's merge code crashes in the same tests, in the same place as on the phone. The app and its four extensions report 1.2 (21), share the App Group, and pass strict signature checks. Apple's validation and upload succeeded (delivery `250bb285-5eee-4921-95ba-6f28fe26dd75`). IPA SHA-256: `73e1ffab69442d982b97d92f4f9998a26492aa1ad4da4c550e9d0ded471d015e`.
+
+App Store Connect confirms the build is `VALID`, for internal testing only, and `IN_BETA_TESTING` for the group's one tester, with its testing notes saved. It shipped without a phone test because build 20 kept crashing, and the notes say so. The phone test is in [#20](https://github.com/oliverames/clipboard/issues/20).
 
 ## Build 20 delivery
 
