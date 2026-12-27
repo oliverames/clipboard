@@ -153,6 +153,13 @@ public class PasteboardItemRepresentation: NSManagedObject
 
     private static func url(from data: Data) -> URL?
     {
+        // UIPasteboard stores a link as a property list of its address and base. Its bytes also read as UTF-16 text, so this goes first.
+        if data.starts(with: Data("bplist".utf8)),
+           let parts = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String], let address = parts.first
+        {
+            return URL(string: address, relativeTo: parts.dropFirst().first.flatMap(URL.init(string:)))?.absoluteURL
+        }
+
         let textEncodings: [String.Encoding] = [.utf8, .utf16]
         for encoding in textEncodings
         {

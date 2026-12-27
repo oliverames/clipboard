@@ -69,6 +69,16 @@ final class HistoryStorageTests: XCTestCase
         try await self.save("Deleted")
     }
 
+    /// UIPasteboard's own format for a link also reads as UTF-16 text, which was saved as the address.
+    @MainActor func testALinkStoredAsAPropertyListKeepsItsAddress() async throws
+    {
+        let address = "https://example.com/page"
+        let data = try PropertyListSerialization.data(fromPropertyList: [address, ""], format: .binary, options: 0)
+        try await self.save(["public.url": data])
+
+        XCTAssertEqual(try self.items().first?.linkURL?.absoluteString, address)
+    }
+
     /// iOS ended the app here: reading HTML let other work run, which updated the list in the middle of its own update.
     @MainActor func testNothingElseRunsWhileHTMLIsRead() async throws
     {
@@ -242,10 +252,15 @@ final class HistoryStorageTests: XCTestCase
 
     private func save(_ text: String, isNewCopy: Bool = true, isFromShortcut: Bool = false) async throws
     {
+        try await self.save(["public.utf8-plain-text": Data(text.utf8)], isNewCopy: isNewCopy, isFromShortcut: isFromShortcut)
+    }
+
+    private func save(_ snapshot: [String: Data], isNewCopy: Bool = true, isFromShortcut: Bool = false) async throws
+    {
         let context = self.manager.persistentContainer.newBackgroundContext()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             self.manager.savePasteboard(in: context, isNewCopy: isNewCopy, isFromShortcut: isFromShortcut, representationProvider: {
-                PasteboardItemRepresentation.representations(for: ["public.utf8-plain-text": Data(text.utf8)], in: context, completionHandler: $0)
+                PasteboardItemRepresentation.representations(for: snapshot, in: context, completionHandler: $0)
             }, completionHandler: { continuation.resume(with: $0) })
         }
     }
