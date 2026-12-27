@@ -38,6 +38,7 @@ enum HistoryLayout: String, CaseIterable
 
                 // A list keeps its rows' content and separators inside the safe area by itself. Asking again insets separators twice.
                 let section = NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+                section.supplementaryContentInsetsReference = .safeArea
                 section.boundarySupplementaryItems = [header]
                 return section
             }
