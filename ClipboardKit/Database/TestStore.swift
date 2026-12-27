@@ -22,7 +22,7 @@ public enum TestStore
 
     public static let isActive: Bool = {
         #if DEBUG
-        return self.settingsURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        return TestStore.settingsURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         #else
         return false
         #endif
