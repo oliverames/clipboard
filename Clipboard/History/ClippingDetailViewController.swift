@@ -131,12 +131,9 @@ private extension ClippingDetailViewController
 
     func save()
     {
-        let context = DatabaseManager.shared.persistentContainer.viewContext
-        guard context.hasChanges else { return }
-
         do
         {
-            try context.save()
+            try DatabaseManager.shared.saveViewContext()
         }
         catch
         {
@@ -180,7 +177,7 @@ private extension ClippingDetailViewController
         self.save()
         self.confirmTrash(in: hostView) {
             item.trashedDate = nil
-            try? item.managedObjectContext?.save()
+            try? DatabaseManager.shared.saveViewContext()
             onUndoTrash?(item)
         }
         self.navigationController?.popViewController(animated: true)

@@ -11,6 +11,12 @@ Before archiving, run `python3 scripts/configure-diagnostics.py` so the build ca
 | 1.2 (18) | 2026-10-25 | 9f32254 | Liquid Glass icon; redesigned history list and grid, detail, Copy As, Settings, onboarding, map, keyboard, and widget; fix for the crash when opening a clipping; capture ledger and Settings > Diagnostics (off by default in release builds); change-count de-duplication and reload coalescing; place names stored on the clipping (Core Data Model 2, lightweight migration). |
 | 1.2 (17) | 2026-10-25 | 9b80ff9 | Background capture through the Clipboard widget; cached link previews; clipboard contents no longer logged. |
 
+Before calling any build ready, and again after testing it on a phone, list the phone's crash reports and look for new ones from Clipboard and its extensions. Do this for test builds left on a phone too: build 20's crash had already happened twice in one.
+
+```bash
+xcrun devicectl device info files --device <device> --domain-type systemCrashLogs | grep -i clipboard
+```
+
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
 
 ## Build 20 delivery

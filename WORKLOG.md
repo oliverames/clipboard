@@ -1,5 +1,17 @@
 # Worklog
 
+## 2026-12-26 - build 20 crash while merging changes
+
+- Build 20 crashed several times on a phone, once 0.4 seconds after opening. Core Data's undo manager reads a null
+  snapshot when it hears about a change to a clipping that is already gone from the store. Disabling undo registration
+  doesn't prevent it.
+- The view context no longer has an undo manager. `DatabaseManager.saveViewContext()` records what the person changed,
+  so Undo and Redo still work after a merge. Clearing the undo manager only during merges also stopped the crash, but it
+  threw away the person's Undo each time.
+- The place in the history was saved only after a merge, so a crash repeated at the next launch. It is now saved first,
+  and a launch starts from the store as loaded instead of replaying old history. Clippings are in the store either way.
+- Two refreshes at once merged the same history twice. The second now waits for the first.
+
 ## 2026-12-26 - background capture, columns and categories
 
 - On a phone, iOS refuses the capture extension and the widget while another app is in front, so neither saves

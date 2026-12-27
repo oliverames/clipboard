@@ -204,24 +204,19 @@ private extension SmartCategorizer
     func save(_ category: SmartCategory?, on item: PasteboardItem)
     {
         // The clipping may have been deleted, or sorted by hand, while the model was thinking.
-        guard let context = item.managedObjectContext, !item.isDeleted, item.needsCategory else { return }
+        guard item.managedObjectContext != nil, !item.isDeleted, item.needsCategory else { return }
 
-        // Sorting isn't something the person did, so Undo shouldn't offer to reverse it.
-        context.processPendingChanges()
-        context.undoManager?.disableUndoRegistration()
         item.category = category
 
         do
         {
-            try context.save()
+            // Sorting isn't something the person did, so Undo shouldn't offer to reverse it.
+            try DatabaseManager.shared.saveViewContext(canUndo: false)
         }
         catch
         {
             Diagnostics.shared.log("Couldn't save a smart category: \(error)")
         }
-
-        context.processPendingChanges()
-        context.undoManager?.enableUndoRegistration()
     }
 }
 

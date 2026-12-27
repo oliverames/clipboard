@@ -69,6 +69,127 @@ final class HistoryStorageTests: XCTestCase
         try await self.save("Deleted")
     }
 
+    /// Core Data's undo manager crashed here: a clipping trashed, deleted for good, and only then heard about.
+    @MainActor func testHistoryOfADeletedClippingMerges() async throws
+    {
+        let (manager, list) = try await self.makeManagerOnDisk(clippings: 3)
+        let context = manager.persistentContainer.viewContext
+        manager.undoManager = UndoManager()
+
+        // The widget saves a clipping that the list hasn't heard about.
+        try await self.change(in: manager) { (items) in
+            _ = PasteboardItem.make(item: "From the widget" as NSString, date: Date(), context: items[0].managedObjectContext!)
+        }
+
+        // The person trashes the newest one they see, and the widget trashes its own.
+        try XCTUnwrap(list.fetchedObjects?.first).trashedDate = Date()
+        try manager.saveViewContext()
+        try await self.change(in: manager) { $0[0].trashedDate = Date() }
+
+        try await self.change(in: manager) { (items) in
+            items.filter { $0.trashedDate != nil }.forEach { $0.isMarkedForDeletion = true }
+        }
+        manager.purge()
+        try await self.wait { try context.count(for: PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>) == 2 }
+
+        // Asking twice at once is what returning to the app does.
+        manager.refresh()
+        manager.refresh()
+        try await self.wait { list.fetchedObjects?.count == 2 }
+
+        // Later changes still arrive.
+        try await self.change(in: manager) { $0[0].trashedDate = Date() }
+        manager.refresh()
+        try await self.wait { list.fetchedObjects?.count == 1 }
+        XCTAssertNil(context.undoManager)
+    }
+
+    @MainActor func testUndoAndRedoSurviveAMerge() async throws
+    {
+        let (manager, list) = try await self.makeManagerOnDisk(clippings: 3)
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        manager.undoManager = undoManager
+
+        func edit(_ change: () -> Void) throws
+        {
+            undoManager.beginUndoGrouping()
+            change()
+            try manager.saveViewContext()
+            undoManager.endUndoGrouping()
+        }
+
+        let item = try XCTUnwrap(list.fetchedObjects?.first)
+        var clippingList: ClippingList!
+        try edit {
+            clippingList = ClippingList(name: "Recipes", context: manager.persistentContainer.viewContext)
+            item.mutableSetValue(forKey: "lists").add(clippingList!)
+        }
+        try edit { manager.persistentContainer.viewContext.delete(clippingList) }
+        try edit { item.trashedDate = Date() }
+
+        try await self.change(in: manager) { $0.last?.trashedDate = Date() }
+        manager.refresh()
+        try await self.wait { list.fetchedObjects?.count == 1 }
+
+        undoManager.undo()
+        XCTAssertNil(item.trashedDate)
+        undoManager.redo()
+        XCTAssertNotNil(item.trashedDate)
+        undoManager.undo()
+        undoManager.undo()
+        XCTAssertEqual(item.lists.map(\.name), ["Recipes"])
+        XCTAssertFalse(manager.persistentContainer.viewContext.hasChanges)
+    }
+
+    /// A manager with a real store, which merges history as the app does, and the list of clippings that aren't in the trash.
+    @MainActor private func makeManagerOnDisk(clippings: Int) async throws -> (DatabaseManager, NSFetchedResultsController<PasteboardItem>)
+    {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let manager = DatabaseManager(storeURL: directory.appendingPathComponent("Model.sqlite"))
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            manager.prepare { continuation.resume(with: $0) }
+        }
+
+        let context = manager.persistentContainer.viewContext
+        for index in 0 ..< clippings
+        {
+            _ = PasteboardItem.make(item: "Clipping \(index)" as NSString, date: Date(timeIntervalSince1970: Double(index)), context: context)
+        }
+        try context.save()
+
+        let list = NSFetchedResultsController(fetchRequest: PasteboardItem.historyFetchRequest(), managedObjectContext: context, sectionNameKeyPath: nil, cacheName: nil)
+        list.delegate = self
+        try list.performFetch()
+        XCTAssertEqual(list.fetchedObjects?.count, clippings)
+        return (manager, list)
+    }
+
+    /// Changes clippings, newest first, in a context of their own.
+    private func change(in manager: DatabaseManager, _ change: @escaping ([PasteboardItem]) -> Void) async throws
+    {
+        let context = manager.persistentContainer.newBackgroundContext()
+        try await context.perform {
+            let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+            fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO")
+            fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+            change(try context.fetch(fetchRequest))
+            try context.save()
+        }
+    }
+
+    @MainActor private func wait(until isDone: () throws -> Bool) async throws
+    {
+        for _ in 0 ..< 500
+        {
+            if try isDone() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out.")
+    }
+
     @MainActor private func items() throws -> [PasteboardItem]
     {
         self.context.refreshAllObjects()
@@ -97,4 +218,10 @@ final class HistoryStorageTests: XCTestCase
             XCTAssertEqual(error as? PasteboardError, .duplicateItem)
         }
     }
+}
+
+/// The list only follows the store while it has a delegate.
+extension HistoryStorageTests: NSFetchedResultsControllerDelegate
+{
+    func controllerDidChangeContent(_ controller: NSFetchedResultsController<NSFetchRequestResult>) {}
 }

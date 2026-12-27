@@ -58,6 +58,56 @@ private class PersistentContainer: RSTPersistentContainer
     }
 }
 
+/// What a save changed, so that Undo can put it back. Anything that has since left the store is skipped.
+private struct ChangeReversal
+{
+    private let inserted: [NSManagedObject]
+    private let updated: [(objectID: NSManagedObjectID, values: [String: Any])]
+    private let deleted: [(entity: NSEntityDescription, values: [String: Any])]
+
+    /// Takes the old values from a context that's about to save.
+    init(of context: NSManagedObjectContext)
+    {
+        // Objects can be gone by the time these are used, so relationships are kept as object IDs.
+        func oldValues(of object: NSManagedObject, keys: [String]) -> [String: Any]
+        {
+            object.committedValues(forKeys: keys).mapValues { ($0 as? Set<NSManagedObject>)?.map(\.objectID) ?? $0 }
+        }
+
+        self.inserted = Array(context.insertedObjects)
+        self.updated = context.updatedObjects.map { ($0.objectID, oldValues(of: $0, keys: Array($0.changedValues().keys))) }
+        self.deleted = context.deletedObjects.map { ($0.entity, oldValues(of: $0, keys: Array($0.entity.propertiesByName.keys))) }
+    }
+
+    func apply(to context: NSManagedObjectContext)
+    {
+        func set(_ values: [String: Any], on object: NSManagedObject)
+        {
+            for (key, value) in values
+            {
+                if let objectIDs = value as? [NSManagedObjectID]
+                {
+                    object.setValue(NSSet(array: objectIDs.compactMap { try? context.existingObject(with: $0) }), forKey: key)
+                }
+                else
+                {
+                    object.setValue(value is NSNull ? nil : value, forKey: key)
+                }
+            }
+        }
+
+        for (objectID, values) in self.updated
+        {
+            guard let object = try? context.existingObject(with: objectID) else { continue }
+            set(values, on: object)
+        }
+
+        // A deleted list gets its clippings back here, after their own changes are undone.
+        self.deleted.forEach { set($0.values, on: NSManagedObject(entity: $0.entity, insertInto: context)) }
+        self.inserted.compactMap { try? context.existingObject(with: $0.objectID) }.forEach(context.delete)
+    }
+}
+
 public class DatabaseManager
 {
     private let saveLock = NSLock()
@@ -68,6 +118,15 @@ public class DatabaseManager
     
     public private(set) var isStarted = false
     
+    /// Records the changes that `saveViewContext()` saves. Set it to the undo manager of the history on screen.
+    public weak var undoManager: UndoManager?
+
+    /// The last change the view context has seen. It starts at the state the store was loaded in, so that a launch never
+    /// replays older history. Used on the main thread once the store has loaded, along with the two below.
+    private var mergedHistoryToken: NSPersistentHistoryToken?
+    private var isRefreshing = false
+    private var needsRefresh = false
+
     private var prepareCompletionHandlers = [(Result<Void, Error>) -> Void]()
     private let dispatchQueue = DispatchQueue(label: "com.rileytestut.Clip.DatabaseManager")
     
@@ -91,6 +150,12 @@ public class DatabaseManager
     
     private init()
     {
+    }
+
+    /// A manager with its own store on disk, for tests.
+    init(storeURL: URL)
+    {
+        self.persistentContainer.persistentStoreDescriptions = [NSPersistentStoreDescription(url: storeURL)]
     }
 
     /// Switches the store to an in-memory one before it is loaded, so the
@@ -126,6 +191,8 @@ public class DatabaseManager
             self.persistentContainer.persistentStoreDescriptions.first?.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
             
             self.persistentContainer.loadPersistentStores { (description, error) in
+                self.mergedHistoryToken = self.persistentContainer.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil)
+
                 let result = Result(description, error).map { _ in () }
                 finish(result)
                 
@@ -157,54 +224,100 @@ public class DatabaseManager
         }
     }
 
+    /// Shows what the widget, the extensions and the app's own background saves changed in the store.
     public func refresh()
     {
-        DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
-            let fetchRequest = NSPersistentHistoryChangeRequest.fetchHistory(after: self.previousHistoryToken)
-            
+        guard Thread.isMainThread else { return DispatchQueue.main.async { self.refresh() } }
+
+        // The first fetch comes after the store loads, so it already sees everything saved before then.
+        guard self.isStarted else { return }
+
+        // Returning to the app and hearing about a save often ask at the same moment, and would merge the same history twice.
+        guard !self.isRefreshing else {
+            self.needsRefresh = true
+            return
+        }
+
+        self.isRefreshing = true
+        self.needsRefresh = false
+
+        let token = self.mergedHistoryToken
+
+        self.persistentContainer.performBackgroundTask { (context) in
+            var transactions = [NSPersistentHistoryTransaction]()
+
             do
             {
-                guard
-                    let result = try context.execute(fetchRequest) as? NSPersistentHistoryResult,
-                    let transactions = result.result as? [NSPersistentHistoryTransaction]
-                else { return }
-                
-                DispatchQueue.main.async {
-                    
-                    self.persistentContainer.viewContext.undoManager?.disableUndoRegistration()
-                    defer { self.persistentContainer.viewContext.undoManager?.enableUndoRegistration() }
-                    
-                    for transaction in transactions
-                    {
-                        // The widget and the extensions save from their own processes. This call also updates the row cache,
-                        // without which a clipping trashed in the widget stays in the list.
-                        NSManagedObjectContext.mergeChanges(fromRemoteContextSave: transaction.objectIDNotification().userInfo ?? [:], into: [self.persistentContainer.viewContext])
-                    }
-                    
-                    if let token = transactions.last?.token
-                    {
-                        self.previousHistoryToken = token
-                    }
-                }
+                let result = try context.execute(NSPersistentHistoryChangeRequest.fetchHistory(after: token)) as? NSPersistentHistoryResult
+                transactions = result?.result as? [NSPersistentHistoryTransaction] ?? []
             }
-            catch let error as CocoaError where error.code.rawValue == NSPersistentHistoryTokenExpiredError
+            catch let error as CocoaError where error.code.rawValue == NSPersistentHistoryTokenExpiredError && token != nil
             {
-                self.previousHistoryToken = nil
-                self.refresh()
+                DispatchQueue.main.async {
+                    self.mergedHistoryToken = nil
+                    self.needsRefresh = true
+                }
             }
             catch
             {
                 print("Failed to fetch change history.", error)
             }
+
+            let changes = transactions.map { $0.objectIDNotification().userInfo ?? [:] }
+            let lastToken = transactions.last?.token
+
+            DispatchQueue.main.async {
+                if let lastToken
+                {
+                    // Record progress first, so a merge that goes wrong is never tried again.
+                    self.mergedHistoryToken = lastToken
+                    self.previousHistoryToken = lastToken
+                }
+
+                // The widget and the extensions save from their own processes. This call also updates the row cache,
+                // without which a clipping trashed in the widget stays in the list.
+                changes.forEach { NSManagedObjectContext.mergeChanges(fromRemoteContextSave: $0, into: [self.persistentContainer.viewContext]) }
+
+                self.isRefreshing = false
+                if self.needsRefresh { self.refresh() }
+            }
         }
     }
-    
+
+    /// Saves the person's changes. Undo can reverse them, unless `canUndo` is false.
+    ///
+    /// The view context has no undo manager of its own. Core Data's crashes when it hears about a change to a clipping
+    /// that's already gone from the store, even while undo registration is disabled.
+    public func saveViewContext(canUndo: Bool = true) throws
+    {
+        let context = self.persistentContainer.viewContext
+        guard context.hasChanges else { return }
+
+        let undoManager = canUndo ? self.undoManager : nil
+        let reversal = undoManager.map { _ in ChangeReversal(of: context) }
+
+        try context.save()
+
+        guard let undoManager, let reversal else { return }
+        undoManager.registerUndo(withTarget: self) { (manager) in
+            reversal.apply(to: context)
+
+            // Saving while undoing registers the redo.
+            do { try manager.saveViewContext() }
+            catch
+            {
+                print("Failed to undo.", error)
+                context.rollback()
+            }
+        }
+    }
+
     public func purge()
     {
         // In-memory contexts don't support history tracking.
-        guard let description = DatabaseManager.shared.persistentContainer.persistentStoreDescriptions.first, description.type != NSInMemoryStoreType else { return }
+        guard let description = self.persistentContainer.persistentStoreDescriptions.first, description.type != NSInMemoryStoreType else { return }
         
-        DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
+        self.persistentContainer.performBackgroundTask { (context) in
             if let token = self.previousHistoryToken
             {
                 let deleteHistoryRequest = NSPersistentHistoryChangeRequest.deleteHistory(before: token)
@@ -231,7 +344,7 @@ public class DatabaseManager
                 let changes = [NSDeletedObjectsKey: deletedObjectIDs]
                 
                 DispatchQueue.main.async {
-                    NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [DatabaseManager.shared.persistentContainer.viewContext])
+                    NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [self.persistentContainer.viewContext])
                 }
             }
             catch

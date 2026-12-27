@@ -226,7 +226,7 @@ class HistoryViewController: UIViewController
         super.viewWillAppear(animated)
 
         // The narrow and wide layouts each have a history, so changes register with whichever is on screen.
-        DatabaseManager.shared.persistentContainer.viewContext.undoManager = self.undoManager
+        DatabaseManager.shared.undoManager = self.undoManager
         SmartCategorizer.shared.run()
     }
 
@@ -1235,14 +1235,11 @@ private extension HistoryViewController
 
 private extension HistoryViewController
 {
-    func saveChanges()
+    func saveChanges(canUndo: Bool = true)
     {
-        let context = DatabaseManager.shared.persistentContainer.viewContext
-        guard context.hasChanges else { return }
-
         do
         {
-            try context.save()
+            try DatabaseManager.shared.saveViewContext(canUndo: canUndo)
         }
         catch
         {
@@ -1293,7 +1290,7 @@ private extension HistoryViewController
     {
         // Marked items are removed by purge(), which runs the same deletion as the history limit.
         DatabaseManager.shared.markForDeletion(items, in: DatabaseManager.shared.persistentContainer.viewContext)
-        self.saveChanges()
+        self.saveChanges(canUndo: false)
         DatabaseManager.shared.purge()
         Haptics.warning()
     }
