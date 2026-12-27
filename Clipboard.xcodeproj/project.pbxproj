@@ -17,6 +17,8 @@
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
 		CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */; };
 		CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E4 /* HistoryStorageTests.swift */; };
+		CB9800000000000000000041 /* HistoryLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000040 /* HistoryLayoutTests.swift */; };
+		CB9800000000000000000042 /* HistoryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A7E2B9D3F4A60B8E1D4C7 /* HistoryLayout.swift */; };
 		CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000032 /* HTMLReaderTests.swift */; };
 		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
 		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
@@ -45,7 +47,7 @@
 		BF50E7D922C2BF010070E17B /* Bundle+AppGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF50E7D822C2BF010070E17B /* Bundle+AppGroups.swift */; };
 		BF770E6522BC7688002A40FE /* UIDevice+Vibration.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF770E6122BC767A002A40FE /* UIDevice+Vibration.swift */; };
 		B49DD26259BD404EB999F748 /* PasteboardItem+CopyAs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D26A154155F423CBDC33C24 /* PasteboardItem+CopyAs.swift */; };
-		6D2B8F3CAE404B71C9F2E5D8 /* UIScrollView+ReservedRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A7E2B9D3F4A60B8E1D4C7 /* UIScrollView+ReservedRegion.swift */; };
+		6D2B8F3CAE404B71C9F2E5D8 /* HistoryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A7E2B9D3F4A60B8E1D4C7 /* HistoryLayout.swift */; };
 		BF7B9EE122B81C980042C873 /* Int+Bytes.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF7B9EE022B81C980042C873 /* Int+Bytes.swift */; };
 		BF7E6FE3247C4FCD0058F4D4 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF7E6FE2247C4FCD0058F4D4 /* KeyboardViewController.swift */; };
 		BF7E6FE7247C4FCD0058F4D4 /* ClipboardKeyboard.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BF7E6FE0247C4FCD0058F4D4 /* ClipboardKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -92,7 +94,7 @@
 		BFC9E67C22B2CA4400974663 /* CFNotification+PasteboardListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC9E67B22B2CA4400974663 /* CFNotification+PasteboardListener.swift */; };
 		BFDB5B1E22EF7B5000F74113 /* GradientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFDB5B1D22EF7B5000F74113 /* GradientView.swift */; };
 		BFEF44AE2398693300095A92 /* ForwardingNavigationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */; };
-		E928A5DD595D5B76DAB08BD0 /* ReservedRegionHostingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A4F19F830E721034BA7139 /* ReservedRegionHostingController.swift */; };
+		E928A5DD595D5B76DAB08BD0 /* ReservedRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A4F19F830E721034BA7139 /* ReservedRegion.swift */; };
 		4A3CCA9F76E9E15155042434 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */; };
 		BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF9E4922555F4F40052B1B2 /* LocationManager.swift */; };
 		4759DDA5D0700B3E5AA0CC63 /* ClipIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6B89B7FCC129DFBDADB003A /* ClipIntents.swift */; };
@@ -228,6 +230,7 @@
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethodTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E4 /* HistoryStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStorageTests.swift; sourceTree = "<group>"; };
+		CB9800000000000000000040 /* HistoryLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryLayoutTests.swift; sourceTree = "<group>"; };
 		CB9800000000000000000032 /* HTMLReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLReaderTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
 		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
@@ -270,7 +273,7 @@
 		BF746541247C900100F66F3B /* ClipboardKeyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClipboardKeyboard.entitlements; sourceTree = "<group>"; };
 		BF770E6122BC767A002A40FE /* UIDevice+Vibration.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "UIDevice+Vibration.swift"; sourceTree = "<group>"; };
 		3D26A154155F423CBDC33C24 /* PasteboardItem+CopyAs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PasteboardItem+CopyAs.swift"; sourceTree = "<group>"; };
-		5C1A7E2B9D3F4A60B8E1D4C7 /* UIScrollView+ReservedRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIScrollView+ReservedRegion.swift"; sourceTree = "<group>"; };
+		5C1A7E2B9D3F4A60B8E1D4C7 /* HistoryLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryLayout.swift; sourceTree = "<group>"; };
 		BF7B9EE022B81C980042C873 /* Int+Bytes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Int+Bytes.swift"; sourceTree = "<group>"; };
 		BF7E6FE0247C4FCD0058F4D4 /* ClipboardKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClipboardKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BF7E6FE2247C4FCD0058F4D4 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
@@ -311,7 +314,7 @@
 		BFC9E67B22B2CA4400974663 /* CFNotification+PasteboardListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CFNotification+PasteboardListener.swift"; sourceTree = "<group>"; };
 		BFDB5B1D22EF7B5000F74113 /* GradientView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GradientView.swift; sourceTree = "<group>"; };
 		BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ForwardingNavigationController.swift; sourceTree = "<group>"; };
-		94A4F19F830E721034BA7139 /* ReservedRegionHostingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservedRegionHostingController.swift; sourceTree = "<group>"; };
+		94A4F19F830E721034BA7139 /* ReservedRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservedRegion.swift; sourceTree = "<group>"; };
 		BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feedback.swift; sourceTree = "<group>"; };
 		BFF9E4922555F4F40052B1B2 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
 		A6B89B7FCC129DFBDADB003A /* ClipIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipIntents.swift; sourceTree = "<group>"; };
@@ -418,6 +421,7 @@
 				CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */,
 				CB97000000000000000000E4 /* HistoryStorageTests.swift */,
 				CB9800000000000000000032 /* HTMLReaderTests.swift */,
+				CB9800000000000000000040 /* HistoryLayoutTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
 				CA9700000000000000000108 /* MistakenURLTests.swift */,
 				86A8F270A629D489169F1784 /* DatabaseStoreRaceTests.swift */,
@@ -432,7 +436,6 @@
 				BF0BDE5522B456A600E1419D /* PasteboardItem+ActivityItemSource.swift */,
 				BF770E6122BC767A002A40FE /* UIDevice+Vibration.swift */,
 				3D26A154155F423CBDC33C24 /* PasteboardItem+CopyAs.swift */,
-				5C1A7E2B9D3F4A60B8E1D4C7 /* UIScrollView+ReservedRegion.swift */,
 			);
 			path = Extensions;
 			sourceTree = "<group>";
@@ -542,6 +545,7 @@
 			isa = PBXGroup;
 			children = (
 				4EB4BF6F75276895023EF239 /* ClippingDetailViewController.swift */,
+				5C1A7E2B9D3F4A60B8E1D4C7 /* HistoryLayout.swift */,
 				BFC1F39E22AF0D0E003AC21A /* HistoryViewController.swift */,
 				9B475E64A71F01F213A649CA /* HistoryItemViews.swift */,
 				6CA3FB912CEA6326AAE6AA3D /* LibrarySplitViewController.swift */,
@@ -700,7 +704,7 @@
 			children = (
 				BFDB5B1D22EF7B5000F74113 /* GradientView.swift */,
 				BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */,
-				94A4F19F830E721034BA7139 /* ReservedRegionHostingController.swift */,
+				94A4F19F830E721034BA7139 /* ReservedRegion.swift */,
 				BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */,
 			);
 			path = Components;
@@ -1029,6 +1033,8 @@
 				CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */,
 				CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */,
 				CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */,
+				CB9800000000000000000041 /* HistoryLayoutTests.swift in Sources */,
+				CB9800000000000000000042 /* HistoryLayout.swift in Sources */,
 				CB970000000000000000002B /* PrivateCopyTests.swift in Sources */,
 				CA9700000000000000000109 /* MistakenURLTests.swift in Sources */,
 				13A013EEE4563B478F09A852 /* DatabaseStoreRaceTests.swift in Sources */,
@@ -1080,10 +1086,10 @@
 				BF8F76F3254CC0E0005AF18B /* SceneDelegate.swift in Sources */,
 				BF770E6522BC7688002A40FE /* UIDevice+Vibration.swift in Sources */,
 				B49DD26259BD404EB999F748 /* PasteboardItem+CopyAs.swift in Sources */,
-				6D2B8F3CAE404B71C9F2E5D8 /* UIScrollView+ReservedRegion.swift in Sources */,
+				6D2B8F3CAE404B71C9F2E5D8 /* HistoryLayout.swift in Sources */,
 				BFC1F39D22AF0D0E003AC21A /* AppDelegate.swift in Sources */,
 				BFEF44AE2398693300095A92 /* ForwardingNavigationController.swift in Sources */,
-				E928A5DD595D5B76DAB08BD0 /* ReservedRegionHostingController.swift in Sources */,
+				E928A5DD595D5B76DAB08BD0 /* ReservedRegion.swift in Sources */,
 				4A3CCA9F76E9E15155042434 /* Feedback.swift in Sources */,
 				BF0BDE5622B456A600E1419D /* PasteboardItem+ActivityItemSource.swift in Sources */,
 				BFAD2C4A257AD4D600FF9532 /* PublishedPipeline.swift in Sources */,
