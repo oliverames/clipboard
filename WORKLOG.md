@@ -2,9 +2,8 @@
 
 ## 2026-12-26 - a banner by default, gone within seconds
 
-- Decision by Oliver: Show a Banner is the default and Save by Itself is experimental. A stored choice stays, and so does
-  the method of anyone whose shortcut has saved a copy. The method is now stored at first launch, so a later default can't
-  change it.
+- Decision by Oliver: Show a Banner is the default and Save by Itself is experimental. A stored choice stays, and
+  anyone who never chose gets the banner. The method is now stored at first launch, so a later default can't change it.
 - The notification leaves Notification Center by itself, and leaves when the phone locks. Rules and signals are in
   `docs/ios-pasteboard-background-access.md`.
 - Checked in the simulator by running the app's own copy handler from the debugger: an ignored banner left nothing behind,

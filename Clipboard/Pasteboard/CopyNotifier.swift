@@ -87,7 +87,6 @@ final class CopyNotifier
 
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
             guard self.pendingCopies.expire(copy) else { return }
-            if self.notifiedCopy == copy { self.removeNotification() }
             UserDefaults.shared.lastMissedCopyDate = copy.date
             self.recordMissedCopies(1)
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)

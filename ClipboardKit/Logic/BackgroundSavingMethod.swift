@@ -44,12 +44,11 @@ public extension UserDefaults
         }
     }
 
-    /// Stores a method if there's none yet, so a later change to the default can't change it. Someone whose shortcut
-    /// has been saving copies chose it by setting it up, even if they never touched the setting.
+    /// Stores the default if no method was ever chosen, so a later change to the default can't change it.
     func chooseBackgroundSavingMethodIfNeeded()
     {
         guard self.object(forKey: #keyPath(UserDefaults.usesCopyNotifications)) == nil else { return }
-        self.backgroundSavingMethod = (self.lastAutomaticSaveDate == nil) ? .banner : .automatic
+        self.backgroundSavingMethod = .banner
     }
 
     func allowsSaving(by route: SavingRoute) -> Bool
