@@ -60,4 +60,23 @@ struct BackgroundSavingMethodTests
             #expect(defaults.backgroundSavingMethod == .banner)
         }
     }
+
+    /// Holding one notification open while the next copy arrived used to remove the new copy's notification.
+    @Test func closingANotificationLeavesANewerOne()
+    {
+        self.withDefaults { defaults in
+            let firstOpenDate = Date(), secondOpenDate = firstOpenDate.addingTimeInterval(5)
+
+            defaults.notifiedCopyIdentifier = "first"
+            defaults.copyNotificationOpenDate = firstOpenDate
+            defaults.notifiedCopyIdentifier = "second"
+            defaults.copyNotificationOpenDate = secondOpenDate
+
+            #expect(!defaults.closeCopyNotification(for: "first", openedAt: firstOpenDate))
+            #expect(defaults.copyNotificationOpenDate == secondOpenDate)
+
+            #expect(defaults.closeCopyNotification(for: "second", openedAt: secondOpenDate))
+            #expect(defaults.copyNotificationOpenDate == nil)
+        }
+    }
 }

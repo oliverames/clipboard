@@ -94,6 +94,7 @@ final class CopyNotifier
 
         guard !self.lockMonitor.isLocked else { return Diagnostics.shared.log("Posted nothing, because the iPhone is locked.") }
         self.notifiedCopy = copy
+        UserDefaults.shared.notifiedCopyIdentifier = copy.identifier
 
         let content = UNMutableNotificationContent()
         content.title = NSLocalizedString("Clipboard Changed", comment: "")
@@ -101,6 +102,7 @@ final class CopyNotifier
         content.body = showsBanner ? NSLocalizedString("Swipe down to save it.", comment: "") : NSLocalizedString("Tap to save the copy.", comment: "")
         content.categoryIdentifier = Self.categoryIdentifier
         content.threadIdentifier = Self.categoryIdentifier
+        content.userInfo = [UserDefaults.copyIdentifierKey: copy.identifier]
         content.interruptionLevel = showsBanner ? .active : .passive
 
         let request = UNNotificationRequest(identifier: Self.notificationIdentifier, content: content, trigger: nil)

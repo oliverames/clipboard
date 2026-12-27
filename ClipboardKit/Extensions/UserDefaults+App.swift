@@ -80,6 +80,23 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Where a copy notification's `userInfo` says which copy it's for.
+    static let copyIdentifierKey = "copyIdentifier"
+
+    /// The copy the latest notification is for. Each notification replaces the last, under the same identifier.
+    @objc dynamic var notifiedCopyIdentifier: String? {
+        get { self.string(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// Clears the open date of a notification that's closing, and says whether to remove it.
+    /// If a newer copy's notification took its place meanwhile, both that notification and its open date stay.
+    func closeCopyNotification(for copyIdentifier: String?, openedAt openDate: Date) -> Bool
+    {
+        if self.copyNotificationOpenDate == openDate { self.copyNotificationOpenDate = nil }
+        return copyIdentifier == self.notifiedCopyIdentifier
+    }
+
     /// When the pasteboard was last read outside the app and its copy saved.
     @objc dynamic var lastBackgroundReadDate: Date? {
         get { self.object(forKey: #function) as? Date }

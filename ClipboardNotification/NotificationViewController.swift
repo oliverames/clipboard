@@ -20,7 +20,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private static let maximumAttempts = 4
 
     private let label = UILabel()
-    private var notificationIdentifier: String?
+    private var notification: UNNotification?
+    private var openDate = Date()
 
     override func viewDidLoad()
     {
@@ -47,8 +48,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         UserDefaults.shared.registerAppDefaults()
 
         // Keeps the app from removing the notification while it's being read.
-        UserDefaults.shared.copyNotificationOpenDate = Date()
-        self.notificationIdentifier = notification.request.identifier
+        self.openDate = Date()
+        self.notification = notification
+        UserDefaults.shared.copyNotificationOpenDate = self.openDate
 
         guard UserDefaults.shared.allowsSaving(by: .notification) else {
             self.label.text = UserDefaults.shared.isSavingPaused
@@ -68,9 +70,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     private func removeNotification()
     {
-        UserDefaults.shared.copyNotificationOpenDate = nil
-        guard let notificationIdentifier else { return }
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notificationIdentifier])
+        guard let request = self.notification?.request else { return }
+
+        let copyIdentifier = request.content.userInfo[UserDefaults.copyIdentifierKey] as? String
+        guard UserDefaults.shared.closeCopyNotification(for: copyIdentifier, openedAt: self.openDate) else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [request.identifier])
     }
 
     private func save(_ notification: UNNotification, attempt: Int)
@@ -78,7 +82,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let startDate = Date()
 
         PasteboardCapturer.shared.capture(for: .notification) { (error) in
-            guard error != nil else { return self.finish(startDate: startDate) }
+            guard error != nil else { return self.finish(notification, startDate: startDate) }
 
             guard attempt < Self.maximumAttempts else {
                 self.label.text = NSLocalizedString("Couldn't save this copy. Tap to open Clipboard and save it.", comment: "")
@@ -91,13 +95,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         }
     }
 
-    private func finish(startDate: Date)
+    private func finish(_ notification: UNNotification, startDate: Date)
     {
         // Lets the app remove the notifications for earlier copies as well.
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
         UserDefaults.shared.lastAutomaticSaveDate = startDate
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangePasteboard, nil, nil, true)
 
+        // A newer copy's notification may have arrived in this view during the save. It's saving its own copy.
+        guard notification === self.notification else { return }
         self.removeNotification()
         self.extensionContext?.dismissNotificationContentExtension()
     }
