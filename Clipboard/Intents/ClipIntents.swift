@@ -199,6 +199,10 @@ struct AddImageOrFormattedTextIntent: AppIntent
             ShortcutSaving.record("image")
             try await ShortcutSaving.save([type.identifier: data], startedAt: requestDate)
         }
+        else
+        {
+            ShortcutSaving.record("other file, not saved")
+        }
 
         return .result()
     }
@@ -246,7 +250,7 @@ private enum ShortcutSaving
         }
 
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
-        UserDefaults.shared.lastAutomaticSaveDate = startDate
+        UserDefaults.shared.lastAutomaticSaveDate = max(UserDefaults.shared.lastAutomaticSaveDate ?? .distantPast, startDate)
         await MainActor.run {
             CopyNotifier.shared.settle(readAt: startDate)
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
