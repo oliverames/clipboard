@@ -19,6 +19,7 @@
 		CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E4 /* HistoryStorageTests.swift */; };
 		CB9700000000000000000023 /* PendingCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000022 /* PendingCopies.swift */; };
 		CB9700000000000000000021 /* CopyNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000020 /* CopyNotifier.swift */; };
+		CB9800000000000000000021 /* LockMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000020 /* LockMonitor.swift */; };
 		D83BE9D0FC5BD251B8D08123 /* CrashReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F74DA4EB0D1D2E233D2B520 /* CrashReporting.swift */; };
 		CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */; };
 		D1E4B0A89C06E11B6A762E5E /* DiagnosticsScrubberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F816D0DD968FDE07256962C /* DiagnosticsScrubberTests.swift */; };
@@ -227,6 +228,7 @@
 		CB97000000000000000000E4 /* HistoryStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStorageTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
 		CB9700000000000000000020 /* CopyNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyNotifier.swift; sourceTree = "<group>"; };
+		CB9800000000000000000020 /* LockMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockMonitor.swift; sourceTree = "<group>"; };
 		C4537C902A4696ED25A5B9EB /* Diagnostics.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Diagnostics.xcconfig; sourceTree = "<group>"; };
 		4F74DA4EB0D1D2E233D2B520 /* CrashReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporting.swift; sourceTree = "<group>"; };
 		0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsScrubber.swift; sourceTree = "<group>"; };
@@ -494,6 +496,7 @@
 				CA9700000000000000000004 /* CaptureExtensionClient.m */,
 				BFF9E4922555F4F40052B1B2 /* LocationManager.swift */,
 				CB9700000000000000000020 /* CopyNotifier.swift */,
+				CB9800000000000000000020 /* LockMonitor.swift */,
 				CB970000000000000000002F /* BackgroundSavingStatus.swift */,
 				D1A2B3C4D5E6F708192A3B4D /* PasteboardDaemonReader.h */,
 				D1A2B3C4D5E6F708192A3B4E /* PasteboardDaemonReader.m */,
@@ -1065,6 +1068,7 @@
 				CB970000000000000000002E /* WidgetIntents.swift in Sources */,
 				BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */,
 				CB9700000000000000000021 /* CopyNotifier.swift in Sources */,
+				CB9800000000000000000021 /* LockMonitor.swift in Sources */,
 				CB9700000000000000000030 /* BackgroundSavingStatus.swift in Sources */,
 				BF8F76F3254CC0E0005AF18B /* SceneDelegate.swift in Sources */,
 				BF770E6522BC7688002A40FE /* UIDevice+Vibration.swift in Sources */,
@@ -1208,7 +1212,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				DEVELOPMENT_TEAM = 84M4ZF255G;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
@@ -1235,7 +1239,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				DEVELOPMENT_TEAM = 84M4ZF255G;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
@@ -1465,7 +1469,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1528,7 +1532,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

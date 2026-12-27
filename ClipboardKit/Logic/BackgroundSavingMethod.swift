@@ -10,10 +10,10 @@ import Foundation
 
 public enum BackgroundSavingMethod: String, CaseIterable
 {
-    /// A Shortcuts automation saves each copy, with nothing to do.
-    case automatic
     /// A banner appears for each copy, and swiping down on it saves the copy.
     case banner
+    /// A Shortcuts automation saves each copy, with nothing to do.
+    case automatic
     case off
 }
 
@@ -42,6 +42,14 @@ public extension UserDefaults
             self.usesCopyNotifications = (newValue != .off)
             self.showsCopyBanners = (newValue == .banner)
         }
+    }
+
+    /// Stores a method if there's none yet, so a later change to the default can't change it. Someone whose shortcut
+    /// has been saving copies chose it by setting it up, even if they never touched the setting.
+    func chooseBackgroundSavingMethodIfNeeded()
+    {
+        guard self.object(forKey: #keyPath(UserDefaults.usesCopyNotifications)) == nil else { return }
+        self.backgroundSavingMethod = (self.lastAutomaticSaveDate == nil) ? .banner : .automatic
     }
 
     func allowsSaving(by route: SavingRoute) -> Bool

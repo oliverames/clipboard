@@ -61,7 +61,7 @@ struct OnboardingView: View
                        opensSettings: true),
         OnboardingStep(id: 3, symbolName: "bell.badge.fill", tint: .red,
                        title: "Save copies from other apps",
-                       detail: "Allow notifications. iOS hides copies from a closed app, so Clipboard's notification has to start a shortcut that saves them. It never says what you copied. Then set up the shortcut in Clipboard's settings, where you can also choose a banner to swipe, or not to save. Without this, opening Clipboard saves the latest copy.",
+                       detail: "Allow notifications. iOS hides copies from a closed app, so a banner appears for each one. Swipe down on it to save the copy. It never says what you copied, and it goes away by itself. In Clipboard's settings you can choose an experimental shortcut that saves copies for you, or choose not to save. Without this, opening Clipboard saves the latest copy.",
                        opensSettings: false, allowsNotifications: true, isOptional: true),
         OnboardingStep(id: 4, symbolName: "square.grid.2x2.fill", tint: .orange,
                        title: "Add the Clipboard widget",

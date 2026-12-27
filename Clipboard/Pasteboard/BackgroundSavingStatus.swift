@@ -87,6 +87,23 @@ enum BackgroundSavingStatus: Equatable
         return false
     }
 
+    /// What in iOS's settings can make the notifications stay or show on the Lock Screen. The app can't change these.
+    static func notificationAdvice() async -> String?
+    {
+        guard UserDefaults.shared.backgroundSavingMethod != .off else { return nil }
+
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized else { return nil }
+
+        switch (settings.lockScreenSetting == .enabled, settings.alertStyle == .alert)
+        {
+        case (true, true): return NSLocalizedString("Clipboard removes its notifications when your iPhone locks. To make sure none ever show on the Lock Screen, turn off Lock Screen in its notification settings. Also set Banner Style to Temporary, so banners go away by themselves.", comment: "")
+        case (true, false): return NSLocalizedString("Clipboard removes its notifications when your iPhone locks. To make sure none ever show on the Lock Screen, turn off Lock Screen in its notification settings.", comment: "")
+        case (false, true): return NSLocalizedString("Clipboard's banners are set to stay on screen. Set Banner Style to Temporary in its notification settings, so they go away by themselves.", comment: "")
+        case (false, false): return nil
+        }
+    }
+
     /// Why nothing is being saved, when notifications are the reason.
     var notificationProblem: String? {
         switch self

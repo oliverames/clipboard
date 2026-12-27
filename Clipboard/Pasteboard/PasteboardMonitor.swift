@@ -60,6 +60,7 @@ extension PasteboardMonitor
         guard !self.isStarted else { return }
         self.isStarted = true
 
+        CopyNotifier.shared.start()
         self.registerForNotifications()
         completionHandler(.success(()))
     }
@@ -453,11 +454,12 @@ private extension PasteboardMonitor
 {
     func didChangePasteboard()
     {
-        DatabaseManager.shared.refresh()
-
+        // First, so the notification goes even if loading the change fails.
         if let date = UserDefaults.shared.lastBackgroundReadDate
         {
             CopyNotifier.shared.settle(readAt: date)
         }
+
+        DatabaseManager.shared.refresh()
     }
 }

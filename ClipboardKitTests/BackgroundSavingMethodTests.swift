@@ -50,9 +50,20 @@ struct BackgroundSavingMethodTests
         }
     }
 
-    @Test func savingByItselfIsTheDefault()
+    @Test func aBannerIsTheDefaultUnlessTheShortcutWorks()
     {
         self.withDefaults { defaults in
+            defaults.registerAppDefaults()
+            #expect(defaults.backgroundSavingMethod == .banner)
+
+            // A swiped banner sets this date too, and mustn't change the method.
+            defaults.lastAutomaticSaveDate = Date()
+            defaults.registerAppDefaults()
+            #expect(defaults.backgroundSavingMethod == .banner)
+        }
+
+        self.withDefaults { defaults in
+            defaults.lastAutomaticSaveDate = Date()
             defaults.registerAppDefaults()
             #expect(defaults.backgroundSavingMethod == .automatic)
         }

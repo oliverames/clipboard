@@ -50,11 +50,11 @@ taking the window's place still need testing on a phone.
 ## What the app does
 
 - **On screen:** it reads each copy itself, and saves the current one whenever it becomes active.
-- **Save by Itself, the default:** `CopyNotifier` posts a notification for each copy. A Shortcuts automation
-  runs when it arrives, gets the clipboard and passes it to `AddClippingIntent`. Without notification permission the app
-  tries its `ClipboardCapture` extension and then the widget, which the phone refuses.
-- **Show a Banner:** pulling the notification down saves the copy through the `ClipboardNotification` extension. The
-  automation still starts, but Add Clipping saves nothing.
+- **Show a Banner, the default:** `CopyNotifier` posts a notification for each copy, and pulling it down saves the copy
+  through the `ClipboardNotification` extension. An automation would still start, but Add Clipping saves nothing.
+- **Save by Itself, experimental:** a Shortcuts automation runs when the notification arrives, gets the clipboard and
+  passes it to `AddClippingIntent`. Without notification permission the app tries its `ClipboardCapture` extension and
+  then the widget, which the phone refuses.
 - **Don't Save:** nothing is saved until the app is opened.
 
 `UserDefaults.allowsSaving(by:)` holds these rules, and every route asks it before saving.
@@ -64,6 +64,13 @@ passive unless Show a Banner is chosen, and a passive one starts the automation 
 50 and 5 copies used ordinary notifications, so long runs with hidden ones are still to be measured. Turning banners
 off in iOS's own settings is not tested. The pasteboard holds one item, so when copies come close together a read only gets the newest.
 The app counts the others, and any copy not read within a minute, as possibly missed and says so in Settings.
+
+The notification goes once its copy is saved, 10 seconds after it arrives, when the phone locks, or, if it was pulled
+down, when it's closed. A banner stayed up for about 7.3 seconds in the simulator, and still has to be timed on a
+phone. `LockMonitor` listens to the lock screen's `com.apple.springboard.lockstate` signal, because the public one is
+about protected data, which needs a passcode and can come after the Lock Screen shows. Nothing is posted while the
+phone is locked, so copies that arrive then count as possibly missed. An app can read its Lock Screen and banner style
+settings but not change them, so Settings explains them and links there.
 
 The Picture in Picture window is on the `capture-window` branch.
 
