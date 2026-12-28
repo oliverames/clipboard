@@ -160,6 +160,13 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Forgets the copies that may be missing, so nothing says that one was missed until the next time.
+    func clearMissedCopies()
+    {
+        self.missedCopyCount = 0
+        self.lastMissedCopyDate = nil
+    }
+
     /// Skips text that looks like a password, a key or a sign-in code. See `PrivateCopy`.
     @objc dynamic var skipsLikelySecrets: Bool {
         get { self.bool(forKey: #function) }
@@ -184,8 +191,8 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
-    /// Records a content-free ledger of capture events into the App Group so the
-    /// background pipeline can be measured. See `CaptureLedger`.
+    /// Records a content-free ledger of capture events into the App Group, which the statistics in Diagnostics are
+    /// counted from, and the app's own log. See `CaptureLedger`.
     @objc dynamic var captureDiagnosticsEnabled: Bool {
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
@@ -246,21 +253,13 @@ public extension UserDefaults
 
     func registerAppDefaults()
     {
-        // Capture diagnostics default on for development and device measurement,
-        // off for a shipped release so a shipped build keeps no ledger.
-        #if DEBUG
-        let captureDiagnosticsDefault = true
-        #else
-        let captureDiagnosticsDefault = false
-        #endif
-
         self.register(defaults: [
             #keyPath(UserDefaults.historyLimit): HistoryLimit._100.rawValue,
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
             #keyPath(UserDefaults.generateLinkPreviews): true,
             #keyPath(UserDefaults.usesSmartCategories): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,
-            #keyPath(UserDefaults.captureDiagnosticsEnabled): captureDiagnosticsDefault
+            #keyPath(UserDefaults.captureDiagnosticsEnabled): true
         ])
 
         self.chooseBackgroundSavingMethodIfNeeded()

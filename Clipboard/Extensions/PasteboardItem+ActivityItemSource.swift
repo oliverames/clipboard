@@ -14,21 +14,41 @@ import ClipboardKit
 extension PasteboardItem
 {
     /// What to hand the share sheet. Documents and sets of images go as files, so each keeps its name.
-    var activityItems: [Any] {
+    @MainActor func activityItems() async -> [Any]
+    {
         let files = self.files
         guard files.count > 1 || files.contains(where: { $0.type == .document }) else { return [self] }
 
-        let urls = self.writeFiles()
+        let urls = await self.writeFiles()
         guard !urls.isEmpty else { return [self] }
 
         let hasText = self.preferredRepresentation?.type != .image && self.preferredRepresentation?.type != .document
         return (hasText ? [self] : []) + urls
     }
 
-    /// Writes the clipping's images and documents to temporary files, which iOS deletes when it needs the space.
-    func writeFiles() -> [URL]
+    /// Writes the clipping's images and documents to temporary files, away from the main thread because they can be large.
+    @MainActor func writeFiles() async -> [URL]
     {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "Clippings/\(UUID().uuidString)", directoryHint: .isDirectory)
+        let objectID = self.objectID
+        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+
+        return await context.perform {
+            (try? context.existingObject(with: objectID) as? PasteboardItem)?.writeTemporaryFiles() ?? []
+        }
+    }
+
+    private func writeTemporaryFiles() -> [URL]
+    {
+        let clippingsDirectory = FileManager.default.temporaryDirectory.appending(path: "Clippings", directoryHint: .isDirectory)
+
+        // A preview or a share that's still open needs its files, so only old ones go.
+        for url in (try? FileManager.default.contentsOfDirectory(at: clippingsDirectory, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        {
+            guard let date = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate, date.timeIntervalSinceNow < -60 * 60 else { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        let directory = clippingsDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         return self.files.enumerated().compactMap { (index, file) in

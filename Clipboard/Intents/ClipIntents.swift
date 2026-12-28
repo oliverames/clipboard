@@ -88,7 +88,7 @@ enum CopiedText
 struct AddClippingIntent: AppIntent
 {
     static let title: LocalizedStringResource = "Add Clipping"
-    static let description = IntentDescription("Saves text or a link to Clipboard without opening it. Use it after Get Clipboard. Images need Add Image or Formatted Text.")
+    static let description = IntentDescription("Saves text or a link to Clipboard without opening it. Use it after Get Clipboard. Images and documents need Add Image or Formatted Text.")
 
     static var supportedModes: IntentModes { .background }
 
@@ -134,7 +134,7 @@ struct AddClippingIntent: AppIntent
 struct IsImageOrFormattedTextIntent: AppIntent
 {
     static let title: LocalizedStringResource = "Is Image or Formatted Text"
-    static let description = IntentDescription("Checks whether a copy is an image or formatted text, rather than plain text or a link. It never opens a link.")
+    static let description = IntentDescription("Checks whether a copy is an image, a document or formatted text, rather than plain text or a link. It never opens a link.")
 
     static var supportedModes: IntentModes { .background }
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
@@ -163,15 +163,16 @@ struct IsImageOrFormattedTextIntent: AppIntent
 struct AddImageOrFormattedTextIntent: AppIntent
 {
     static let title: LocalizedStringResource = "Add Image or Formatted Text"
-    static let description = IntentDescription("Saves an image or formatted text to Clipboard. Use it only inside an If action that checks Is Image or Formatted Text. Anywhere else, Shortcuts opens the links you copy.")
+    static let description = IntentDescription("Saves images, documents or formatted text to Clipboard. Use it only inside an If action that checks Is Image or Formatted Text. Anywhere else, Shortcuts opens the links you copy.")
 
     static var supportedModes: IntentModes { .background }
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
     // Optional because a copy replaced while Shortcuts reads it arrives as nothing. A required one would stop to ask for
     // a file, and no later copy is saved until someone answers.
-    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image], inputConnectionBehavior: .connectToPreviousIntentResult)
-    var content: IntentFile?
+    // The documents match `PasteboardItemRepresentation.documentType(in:)`, but the list has to be written out here.
+    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent], inputConnectionBehavior: .connectToPreviousIntentResult)
+    var content: [IntentFile]?
 
     static var parameterSummary: some ParameterSummary { Summary("Add image or formatted text \(\.$content) to Clipboard") }
 
@@ -190,33 +191,39 @@ struct AddImageOrFormattedTextIntent: AppIntent
         case .notRequested: throw ClipIntentError.fileNotRequested
         }
 
-        guard let content = self.content else
+        guard let content = self.content, !content.isEmpty else
         {
             // As in Add Clipping, the app counts the copy as missed.
             ShortcutSaving.record("nothing, not saved")
             return .result()
         }
 
-        let data = content.data
-        let type = content.type ?? .data
+        let snapshots = try content.compactMap(Self.snapshot)
+        guard !snapshots.isEmpty else
+        {
+            ShortcutSaving.record("other file, not saved")
+            return .result()
+        }
+
+        ShortcutSaving.record(snapshots.count == 1 ? "image, document or formatted text" : "\(snapshots.count) files")
+        try await ShortcutSaving.save(snapshots, startedAt: requestDate)
+
+        return .result()
+    }
+
+    /// The formats to save a file with, or nil if it's a kind that isn't saved.
+    private static func snapshot(of file: IntentFile) throws -> [String: Data]?
+    {
+        let type = file.type ?? UTType(filenameExtension: (file.filename as NSString).pathExtension) ?? .data
 
         if type.conforms(to: .rtf)
         {
-            ShortcutSaving.record("formatted text")
-            let text = try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
-            try await ShortcutSaving.save([type.identifier: data, UTType.utf8PlainText.identifier: Data(text.utf8)], startedAt: requestDate)
-        }
-        else if type.conforms(to: .image)
-        {
-            ShortcutSaving.record("image")
-            try await ShortcutSaving.save([type.identifier: data], startedAt: requestDate)
-        }
-        else
-        {
-            ShortcutSaving.record("other file, not saved")
+            let text = try NSAttributedString(data: file.data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
+            return [type.identifier: file.data, UTType.utf8PlainText.identifier: Data(text.utf8)]
         }
 
-        return .result()
+        guard type.conforms(to: .image) || PasteboardItemRepresentation.documentType(in: [type.identifier]) != nil else { return nil }
+        return [type.identifier: file.data, UTI.suggestedName: Data(file.filename.utf8)]
     }
 }
 
@@ -241,12 +248,18 @@ private enum ShortcutSaving
 
     static func save(_ snapshot: [String: Data], startedAt startDate: Date) async throws
     {
+        try await self.save([snapshot], startedAt: startDate)
+    }
+
+    /// - Parameter snapshots: The formats of each thing in the copy, which stay one clipping.
+    static func save(_ snapshots: [[String: Data]], startedAt startDate: Date) async throws
+    {
         try await DatabaseManager.shared.prepareStore()
 
         do
         {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                DatabaseManager.shared.savePasteboard(snapshot: [snapshot], isFromShortcut: true) { (result) in
+                DatabaseManager.shared.savePasteboard(snapshot: snapshots, isFromShortcut: true) { (result) in
                     CaptureLedger.shared.recordSave(result, changeCount: 0)
                     continuation.resume(with: result)
                 }
@@ -258,7 +271,7 @@ private enum ShortcutSaving
         }
 
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
-        UserDefaults.shared.markShortcutRead(startedAt: startDate, isRich: snapshot.keys.contains(where: UTType.isRichFormat))
+        UserDefaults.shared.markShortcutRead(startedAt: startDate, isRich: snapshots.contains { $0.keys.contains(where: UTType.isRichFormat) })
         UserDefaults.shared.lastAutomaticSaveDate = max(UserDefaults.shared.lastAutomaticSaveDate ?? .distantPast, startDate)
         await MainActor.run {
             CopyNotifier.shared.settle(readAt: startDate)

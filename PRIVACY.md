@@ -12,7 +12,7 @@ Reports never include what you copied: no clipping text, rich text, images, link
 
 Share Crash Reports is on by default and can be turned off in Settings, next to Diagnostics. Turning it off stops the reporter at once. Reports may wait in a small local cache while the device is offline. Turning the switch off does not recall reports Sentry has already received, which it keeps under the project's retention limits. Builds made without the Sentry key, including forks, never send reports.
 
-The capture ledger behind Settings > Diagnostics is separate. It records only change counts, event kinds and times, and it never leaves the device.
+The capture ledger behind Settings > Diagnostics is separate. It is on unless you turn off Verbose Logging there. It records only change counts, event kinds and times, and it never leaves the device.
 
 Sentry handles the reports it receives under its [privacy policy](https://sentry.io/privacy/), and Ames Consulting controls the data submitted to its Sentry project. Contact [Ames Consulting](https://ames.consulting/contact/) with questions about received reports.
 

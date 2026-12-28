@@ -99,58 +99,55 @@ final class SmartCategorizer
 
 private extension SmartCategorizer
 {
+    /// What the model needs to know about a clipping.
+    enum Subject
+    {
+        case link(URL)
+        case image(Data)
+        case text(String)
+    }
+
+    /// Unsorted clippings, newest first: the ones that simple rules sort, and the ones left for the model.
+    struct Batch
+    {
+        var categories = [NSManagedObjectID: SmartCategory?]()
+        var subjects = [(objectID: NSManagedObjectID, subject: Subject)]()
+    }
+
+    private nonisolated static let batchSize = 50
+
+    /// How many clippings the model sorts between saves. Each takes it about a second.
+    private nonisolated static let modelBatchSize = 10
+
+    var canContinue: Bool { UIApplication.shared.applicationState == .active && UserDefaults.shared.usesSmartCategories }
+
     func sortAll() async
     {
-        let context = DatabaseManager.shared.persistentContainer.viewContext
+        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
 
         // Clippings the model couldn't take this time are left for a later pass.
         var skipped = Set<NSManagedObjectID>()
 
-        while UIApplication.shared.applicationState == .active, UserDefaults.shared.usesSmartCategories
+        while self.canContinue
         {
-            let request = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-            request.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND categoryName == nil AND NOT (SELF IN %@)", skipped)
-            request.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
-            request.fetchLimit = 1
-
-            guard let item = try? context.fetch(request).first else { return }
-
-            // Code has its own filter, and what it's about is rarely the point.
-            if ClippingKind(item).isCode
-            {
-                self.save(nil, on: item)
-                continue
-            }
-
-            if let text = item.contentText, item.linkURL == nil, let category = SmartCategory(wholeValue: text)
-            {
-                self.save(category, on: item)
-                continue
-            }
-
-            guard SystemLanguageModel.default.isAvailable else
-            {
-                skipped.insert(item.objectID)
-                continue
-            }
+            let usesModel = SystemLanguageModel.default.isAvailable
 
             do
             {
-                let category = try await self.category(for: item)
-                self.save(category, on: item)
-            }
-            catch let error as LanguageModelError
-            {
-                switch error
-                {
-                case .rateLimited, .timeout:
-                    Diagnostics.shared.log("Smart categories paused: \(error)")
-                    return
+                let batch = try await context.perform { [skipped] in try Self.nextBatch(in: context, skipping: skipped) }
+                guard !batch.categories.isEmpty || !batch.subjects.isEmpty else { return }
 
-                default:
-                    // The model won't take this one, and asking again would give the same answer.
-                    self.save(nil, on: item)
+                try await self.save(batch.categories, in: context)
+
+                guard usesModel else
+                {
+                    skipped.formUnion(batch.subjects.map(\.objectID))
+                    continue
                 }
+
+                let (categories, error) = await self.categories(for: batch.subjects.prefix(Self.modelBatchSize))
+                try await self.save(categories, in: context)
+                if let error { throw error }
             }
             catch
             {
@@ -160,15 +157,97 @@ private extension SmartCategorizer
         }
     }
 
-    func category(for item: PasteboardItem) async throws -> SmartCategory?
+    nonisolated static func nextBatch(in context: NSManagedObjectContext, skipping skipped: Set<NSManagedObjectID>) throws -> Batch
+    {
+        // Lets go of the images and text of the last batch.
+        context.reset()
+
+        let request = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        request.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND expiredDate == nil AND categoryName == nil AND NOT (SELF IN %@)", skipped)
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+        request.fetchLimit = Self.batchSize
+
+        var batch = Batch()
+
+        for item in try context.fetch(request)
+        {
+            autoreleasepool {
+                // Code has its own filter, and what it's about is rarely the point.
+                if ClippingKind(item).isCode
+                {
+                    batch.categories[item.objectID] = .some(nil)
+                }
+                else if let link = item.linkURL
+                {
+                    batch.subjects.append((item.objectID, .link(link)))
+                }
+                else if let text = item.contentText, let category = SmartCategory(wholeValue: text)
+                {
+                    batch.categories[item.objectID] = category
+                }
+                else if item.preferredRepresentation?.type == .image, let data = item.preferredRepresentation?.dataValue
+                {
+                    // Images are large, so only the ones the model takes next are kept.
+                    if batch.subjects.count < Self.modelBatchSize { batch.subjects.append((item.objectID, .image(data))) }
+                }
+                else if let text = item.contentText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                {
+                    // The start of a clipping says what it's about, and keeps long ones within the model's limit.
+                    batch.subjects.append((item.objectID, .text(String(text.prefix(1_500)))))
+                }
+                else
+                {
+                    batch.categories[item.objectID] = .some(nil)
+                }
+            }
+        }
+
+        return batch
+    }
+
+    /// Asks the model about each clipping, until it can't take more for now.
+    func categories(for subjects: some Sequence<(objectID: NSManagedObjectID, subject: Subject)>) async -> ([NSManagedObjectID: SmartCategory?], Error?)
+    {
+        var categories = [NSManagedObjectID: SmartCategory?]()
+
+        for (objectID, subject) in subjects
+        {
+            guard self.canContinue else { break }
+
+            do
+            {
+                categories[objectID] = .some(try await self.category(for: subject))
+            }
+            catch let error as LanguageModelError
+            {
+                switch error
+                {
+                case .rateLimited, .timeout: return (categories, error)
+
+                // The model won't take this one, and asking again would give the same answer.
+                default: categories[objectID] = .some(nil)
+                }
+            }
+            catch
+            {
+                return (categories, error)
+            }
+        }
+
+        return (categories, nil)
+    }
+
+    func category(for subject: Subject) async throws -> SmartCategory?
     {
         // A new session each time, so one clipping never colors the next.
         let session = LanguageModelSession(instructions: Self.instructions)
         let options = GenerationOptions(samplingMode: .greedy)
 
-        if item.linkURL == nil, let image = item.preferredRepresentation?.imageValue
+        switch subject
         {
-            guard let thumbnail = await image.byPreparingThumbnail(ofSize: image.size.fitting(1_024))?.cgImage else { return nil }
+        case .image(let data):
+            guard let image = UIImage(data: data),
+                  let thumbnail = await image.byPreparingThumbnail(ofSize: image.size.fitting(1_024))?.cgImage else { return nil }
 
             // With no words to go on, the model still picks a label, such as a note for an app icon.
             guard await thumbnail.hasReadableText else { return nil }
@@ -177,46 +256,24 @@ private extension SmartCategorizer
                 "Copied image:"
                 Attachment(thumbnail)
             }.content.category
-        }
 
-        var text = item.contentText ?? ""
-
-        if let link = item.linkURL
-        {
+        case .link(let link):
             let title = LinkPreviewStore.shared.preview(for: link)?.title
-            text = ["Web page", title, link.absoluteString].compactMap { $0 }.joined(separator: "\n")
+            let text = ["Web page", title, link.absoluteString].compactMap { $0 }.joined(separator: "\n")
+            let category = try await session.respond(to: "Copied item:\n\(text.prefix(1_500))", generating: CategoryChoice.self, options: options).content.category
+
+            // The model takes some ordinary web pages for places. Only a map link is one.
+            return category == .place && !link.isMapLink ? .reading : category
+
+        case .text(let text):
+            return try await session.respond(to: "Copied item:\n\(text)", generating: CategoryChoice.self, options: options).content.category
         }
-
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-
-        // The start of a clipping says what it's about, and keeps long ones within the model's limit.
-        let category = try await session.respond(to: "Copied item:\n\(text.prefix(1_500))", generating: CategoryChoice.self, options: options).content.category
-
-        // The model takes some ordinary web pages for places. Only a map link is one.
-        if let link = item.linkURL, category == .place, !link.isMapLink
-        {
-            return .reading
-        }
-
-        return category
     }
 
-    func save(_ category: SmartCategory?, on item: PasteboardItem)
+    func save(_ categories: [NSManagedObjectID: SmartCategory?], in context: NSManagedObjectContext) async throws
     {
-        // The clipping may have been deleted, or sorted by hand, while the model was thinking.
-        guard item.managedObjectContext != nil, !item.isDeleted, item.needsCategory else { return }
-
-        item.category = category
-
-        do
-        {
-            // Sorting isn't something the person did, so Undo shouldn't offer to reverse it.
-            try DatabaseManager.shared.saveViewContext(canUndo: false)
-        }
-        catch
-        {
-            Diagnostics.shared.log("Couldn't save a smart category: \(error)")
-        }
+        guard !categories.isEmpty else { return }
+        try await context.perform { try DatabaseManager.shared.setCategories(categories, in: context) }
     }
 }
 

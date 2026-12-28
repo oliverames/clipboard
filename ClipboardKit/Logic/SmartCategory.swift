@@ -75,6 +75,11 @@ public enum SmartCategory: String, CaseIterable, Identifiable
         }
     }
 
+    private static let detector: NSDataDetector? = {
+        let types: NSTextCheckingResult.CheckingType = [.phoneNumber, .address, .link]
+        return try? NSDataDetector(types: types.rawValue)
+    }()
+
     /// The category for a clipping that is nothing but one recognizable value, such as a phone number.
     /// These need no judgment, so they're settled without the model, and work where there isn't one.
     public init?(wholeValue text: String)
@@ -89,11 +94,9 @@ public enum SmartCategory: String, CaseIterable, Identifiable
             return
         }
 
-        let types: NSTextCheckingResult.CheckingType = [.phoneNumber, .address, .link]
         let range = NSRange(text.startIndex..., in: text)
 
-        guard let detector = try? NSDataDetector(types: types.rawValue),
-              let match = detector.firstMatch(in: text, options: [], range: range), match.range == range
+        guard let match = Self.detector?.firstMatch(in: text, options: [], range: range), match.range == range
         else { return nil }
 
         switch match.resultType

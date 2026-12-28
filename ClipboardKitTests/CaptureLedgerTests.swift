@@ -24,6 +24,14 @@ final class CaptureLedgerTests: XCTestCase
         try? FileManager.default.removeItem(at: self.directory)
     }
 
+    /// The phone test pulls the ledger before anything has been copied.
+    func testAnEmptyLedgerStillExports()
+    {
+        let url = self.directory.appendingPathComponent("export.jsonl")
+        XCTAssertTrue(CaptureLedger(directory: self.directory).exportCopy(to: url))
+        XCTAssertEqual(try? Data(contentsOf: url), Data())
+    }
+
     // MARK: Aggregation
 
     private let start = Date(timeIntervalSinceReferenceDate: 0)

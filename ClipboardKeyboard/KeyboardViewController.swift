@@ -20,7 +20,9 @@ class KeyboardViewController: UIInputViewController
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?)
     {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
-        
+
+        UserDefaults.shared.registerAppDefaults()
+
         if DatabaseManager.shared.persistentContainer.persistentStoreCoordinator.persistentStores.isEmpty
         {
             if !self.hasFullAccess
@@ -31,15 +33,13 @@ class KeyboardViewController: UIInputViewController
                 DatabaseManager.shared.persistentContainer.persistentStoreDescriptions = [inMemoryStoreDescription]
             }
             
-            DatabaseManager.shared.persistentContainer.shouldAddStoresAsynchronously = false
-            DatabaseManager.shared.prepare { (result) in
-                switch result
-                {
-                case .failure(let error): print("Failed to prepare database:", error)
-                case .success: break
-                }
-            }
+            DatabaseManager.shared.persistentContainer.shouldAddStoresAsynchronously = true
         }
+
+        // iOS keeps the keyboard running between uses, so it has to hear about copies saved meanwhile.
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DatabaseManager.shared.refresh()
+        }, CFNotificationName.didChangePasteboard.rawValue, nil, .deliverImmediately)
     }
     
     required init?(coder: NSCoder) {
@@ -52,10 +52,7 @@ class KeyboardViewController: UIInputViewController
         
         self.inputView?.allowsSelfSizing = true
         
-        let rootView = Keyboard(inputViewController: self)
-            .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)
-        
-        self.hostingViewController = UIHostingController(rootView: AnyView(rootView))
+        self.hostingViewController = UIHostingController(rootView: AnyView(Color.clear))
         self.hostingViewController.view.backgroundColor = .clear
         
         self.addChild(self.hostingViewController)
@@ -63,6 +60,23 @@ class KeyboardViewController: UIInputViewController
         self.hostingViewController.didMove(toParent: self)
         
         self.view.setNeedsUpdateConstraints()
+
+        // A fetch made before the store has loaded finds nothing, so the clippings wait for it.
+        DatabaseManager.shared.prepare { [weak self] (result) in
+            if case .failure(let error) = result { print("Failed to prepare database:", error) }
+
+            DispatchQueue.main.async { self?.showClippings() }
+        }
+
+        NotificationCenter.default.addObserver(self, selector: #selector(KeyboardViewController.showClippings), name: DatabaseManager.didLoseHistoryNotification, object: nil)
+    }
+
+    /// Shows the keyboard with a new fetch.
+    @objc private func showClippings()
+    {
+        self.hostingViewController.rootView = AnyView(Keyboard(inputViewController: self)
+            .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)
+            .id(UUID()))
     }
 
     private var keyboardHeight: CGFloat?
@@ -76,7 +90,10 @@ class KeyboardViewController: UIInputViewController
     override func viewWillAppear(_ animated: Bool)
     {
         super.viewWillAppear(animated)
-        
+
+        // Notifications don't arrive while iOS has the keyboard suspended.
+        if self.hasFullAccess { DatabaseManager.shared.refresh() }
+
         // The window scene isn't available until now, so create the height constraint if it was deferred.
         self.view.setNeedsUpdateConstraints()
     }

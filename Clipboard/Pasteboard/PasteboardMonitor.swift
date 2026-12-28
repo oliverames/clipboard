@@ -62,12 +62,11 @@ class PasteboardMonitor
     private var isReadingUponActivation = false
     private var activationHandlers = [() -> Void]()
 
-    /// Whether the current copy was left out because it might be from a pause. The history offers to save it.
-    var hasPossiblyPausedCopy = false
+    /// Whether the current copy was left out because it might be from a pause. The history offers to save it, and nothing
+    /// replaces it before the person has answered.
+    private(set) var hasPossiblyPausedCopy = false
     /// Whether a copy arrived while the app was on screen but not active.
     private var isWaitingForActivation = false
-
-    private let feedbackGenerator = UINotificationFeedbackGenerator()
 }
 
 extension PasteboardMonitor
@@ -206,6 +205,9 @@ extension PasteboardMonitor
 
         guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
 
+        // This is a newer copy than the one in question, made while the app was suspended.
+        self.forgetPossiblyPausedCopy(keepingHandlers: completionHandler == nil ? 0 : 1)
+
         // A copy made during a pause stays unsaved, even after the pause.
         switch UserDefaults.shared.pausedCopyAnswer(heardAt: self.lastChangeDate)
         {
@@ -245,6 +247,12 @@ extension PasteboardMonitor
         self.readUponActivation(changeCount: UIPasteboard.general.changeCount)
     }
 
+    func discardPossiblyPausedCopy()
+    {
+        self.hasPossiblyPausedCopy = false
+        self.finishActivation()
+    }
+
     /// Reads the current copy, asking the person for permission to paste if iOS wants that.
     func readUponActivation(changeCount: Int)
     {
@@ -276,9 +284,21 @@ extension PasteboardMonitor
 
 private extension PasteboardMonitor
 {
+    /// Call this when a newer copy has replaced the one in question. What waited for an answer about it would replace
+    /// the newer one, so it's dropped, except for the last few handlers.
+    func forgetPossiblyPausedCopy(keepingHandlers count: Int = 0)
+    {
+        guard self.hasPossiblyPausedCopy else { return }
+        self.hasPossiblyPausedCopy = false
+        self.activationHandlers = self.activationHandlers.suffix(count)
+
+        // Takes away the note that offers to save it.
+        NotificationCenter.default.post(name: .didSkipPossiblyPausedCopy, object: nil)
+    }
+
     func finishActivation()
     {
-        guard !self.isReadingUponActivation else { return }
+        guard !self.isReadingUponActivation, !self.hasPossiblyPausedCopy else { return }
         let handlers = self.activationHandlers
         self.activationHandlers.removeAll()
         handlers.forEach { $0() }
@@ -302,6 +322,9 @@ private extension PasteboardMonitor
         let center = CFNotificationCenterGetDarwinNotifyCenter()
         CFNotificationCenterAddObserver(center, nil, PasteboardMonitorDidChangePasteboard, CFNotificationName.didChangePasteboard.rawValue, nil, .deliverImmediately)
         CFNotificationCenterAddObserver(center, nil, PasteboardMonitorIgnoreNextPasteboardChange, CFNotificationName.ignoreNextPasteboardChange.rawValue, nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
+        }, CFNotificationName.didChangeSavingPause.rawValue, nil, .deliverImmediately)
 
         #if !targetEnvironment(simulator)
         let beginListeningSelector = ["Notifications", "Change", "Pasteboard", "To", "Listening", "begin"].reversed().joined()
@@ -327,7 +350,8 @@ private extension PasteboardMonitor
         let date = Date()
 
         self.lastChangeDate = date
-        self.hasPossiblyPausedCopy = false
+
+        self.forgetPossiblyPausedCopy()
 
         // In the background iOS reports a change count of 0.
         let changeCount = UIPasteboard.general.changeCount
@@ -336,6 +360,7 @@ private extension PasteboardMonitor
 
         guard !self.ignoreNextPasteboardChange else {
             self.ignoreNextPasteboardChange = false
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
             CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "made in Clipboard")
             return
         }

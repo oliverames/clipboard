@@ -76,7 +76,7 @@ public extension UserDefaults
     ///
     /// - Parameters:
     ///   - heardDate: When the app heard of the newest copy, or nil if it hasn't heard of one since it started.
-    ///   - offersRichFormats: Whether the pasteboard has an image or formatted text. Part of a web page can reach a
+    ///   - offersRichFormats: Whether the pasteboard has an image, a document or formatted text. Part of a web page can reach a
     ///     shortcut as its address alone, so the app still has to read the rest.
     func hasShortcutSavedCopy(heardAt heardDate: Date?, offersRichFormats: Bool) -> Bool
     {
@@ -90,10 +90,10 @@ public extension UserDefaults
 
 public extension UTType
 {
-    /// Whether a pasteboard type holds an image or formatted text.
+    /// Whether a pasteboard type holds an image, a document or formatted text.
     static func isRichFormat(_ identifier: String) -> Bool
     {
         guard let type = UTType(identifier) else { return false }
-        return [.image, .rtf, .html, .rtfd, .flatRTFD].contains { type.conforms(to: $0) }
+        return [.image, .rtf, .html, .rtfd, .flatRTFD].contains { type.conforms(to: $0) } || PasteboardItemRepresentation.documentType(in: [identifier]) != nil
     }
 }

@@ -1,4 +1,5 @@
 import CoreData
+import Roxas
 import XCTest
 
 @testable import ClipboardKit
@@ -48,6 +49,30 @@ final class HistoryStorageTests: XCTestCase
         try self.context.save()
         XCTAssertEqual(try self.expiredItems().map(\.date.timeIntervalSince1970), [13, 12])
         XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).count, 22)
+    }
+
+    /// They're never moved to Older Clippings, so nothing else would show them.
+    @MainActor func testFavoritesAndListedClippingsStayPastTheLimit() throws
+    {
+        let list = ClippingList(name: "List", context: self.context)
+        for index in 0 ..< 14
+        {
+            let item = PasteboardItem.make(item: "Clipping \(index)" as NSString, date: Date(timeIntervalSince1970: Double(index)), context: self.context)
+            if index == 0 { item.isFavorite = true }
+            if index == 1 { item.mutableSetValue(forKey: "lists").add(list) }
+            item.isPinned = (index == 13)
+        }
+        try self.context.save()
+        defer { self.context.delete(list) }
+
+        let expected = (3 ... 13).reversed().map { "Clipping \($0)" } + ["Clipping 1", "Clipping 0"]
+        XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit.map(\.contentText), expected)
+        XCTAssertEqual(try PasteboardItem.historyCount(in: self.context), expected.count)
+
+        _ = try self.manager.expiredObjectIDs(in: self.context)
+        try self.context.save()
+        XCTAssertEqual(try self.expiredItems().map(\.contentText), ["Clipping 2"])
+        XCTAssertEqual(try PasteboardItem.historyCount(in: self.context), expected.count)
     }
 
     @MainActor func testClippingsPastTheLimitCanComeBackForAWhile() throws
@@ -145,6 +170,112 @@ final class HistoryStorageTests: XCTestCase
     {
         try await self.save(["public.utf8-plain-text": Data("Hello".utf8), "com.adobe.pdf": Data("%PDF".utf8), "com.apple.webarchive": Data([1])])
         XCTAssertEqual(try self.items().first?.representations.map(\.type), [.text])
+    }
+
+    /// Some apps put a file's name or a thumbnail beside the file.
+    @MainActor func testADocumentBesideItsNameOrPictureIsSaved() async throws
+    {
+        let pdf = Data("%PDF".utf8)
+        try await self.save(["public.utf8-plain-text": Data("Report.pdf".utf8), "com.adobe.pdf": pdf])
+        XCTAssertEqual(try self.items().first?.preferredRepresentation?.type, .document)
+
+        try await self.save(["public.png": Data([1]), "com.adobe.pdf": pdf + [1], UTI.suggestedName: Data("Invoice".utf8)])
+        let item = try XCTUnwrap(self.items().max { $0.date < $1.date })
+        XCTAssertEqual(item.representations.map(\.type), [.document])
+        XCTAssertEqual(item.files.first?.documentName, "Invoice.pdf")
+    }
+
+    func testOnlyANameMakesADocumentTheCopy()
+    {
+        func isFile(_ type: String = "com.adobe.pdf", text: String? = nil, name: String? = nil) -> Bool
+        {
+            PasteboardItemRepresentation.isCopiedFile(type, text: text, name: name, fileURL: nil)
+        }
+
+        XCTAssertFalse(isFile(text: "See Report.pdf for\nthe details"))
+        XCTAssertFalse(isFile(text: "https://example.com/Report.pdf"))
+        XCTAssertFalse(isFile(text: "Hello", name: "Selection"))
+        XCTAssertFalse(isFile("com.apple.quicktime-movie", name: "IMG_0001"))
+        XCTAssertTrue(isFile(text: "Report", name: "Report"))
+    }
+
+    /// Text and links have no data of their own, and used to be left out.
+    @MainActor func testCopyingADocumentKeepsItsText() async throws
+    {
+        try await self.save(["public.utf8-plain-text": Data("Report.pdf".utf8), "com.adobe.pdf": Data("%PDF".utf8)])
+
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        pasteboard.copy(try XCTUnwrap(self.items().first))
+        XCTAssertEqual(pasteboard.string, "Report.pdf")
+        XCTAssertEqual(pasteboard.data(forPasteboardType: "com.adobe.pdf"), Data("%PDF".utf8))
+    }
+
+    @MainActor func testSortingLeavesCategoriesChosenByHand() async throws
+    {
+        try await self.save("First")
+        try await self.save("Second")
+        let items = try self.items()
+        items[0].category = .food
+        try self.context.save()
+
+        let context = self.manager.persistentContainer.newBackgroundContext()
+        let categories = Dictionary(uniqueKeysWithValues: items.map { ($0.objectID, SmartCategory?.some(.note)) })
+        try await context.perform { try self.manager.setCategories(categories, in: context) }
+
+        XCTAssertEqual(Set(try self.items().map(\.category)), [.food, .note])
+    }
+
+    /// Build 26 shipped with Model 4, whose store has no indexes.
+    func testAnOlderStoreOpensAndGetsIndexes() throws
+    {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Model.sqlite")
+
+        let modelURL = try XCTUnwrap(Bundle(for: DatabaseManager.self).url(forResource: "Model 4", withExtension: "mom", subdirectory: "Model.momd"))
+        let oldModel = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL))
+        // Two models can't both claim the app's classes.
+        oldModel.entities.forEach { $0.managedObjectClassName = "NSManagedObject" }
+
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: oldModel)
+        let store = try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: [NSPersistentHistoryTrackingKey: true])
+        let oldContext = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        oldContext.persistentStoreCoordinator = coordinator
+        try oldContext.performAndWait {
+            let item = NSManagedObject(entity: oldModel.entitiesByName["PasteboardItem"]!, insertInto: oldContext)
+            item.setValue(Date(timeIntervalSince1970: 1), forKey: "date")
+            item.setValue(true, forKey: "isFavorite")
+
+            // Text is saved before formatting, as `RepresentationType` orders them.
+            let representations = [(0, "public.utf8-plain-text", "Hello"), (1, "public.html", "<p>Hello</p>")].map { (type, uti, string) in
+                let representation = NSManagedObject(entity: oldModel.entitiesByName["PasteboardItemRepresentation"]!, insertInto: oldContext)
+                representation.setValuesForKeys(["type": type, "uti": uti, "string": string])
+                return representation
+            }
+            item.setValue(NSOrderedSet(array: representations), forKey: "representations")
+            try oldContext.save()
+        }
+        try coordinator.remove(store)
+
+        let container = RSTPersistentContainer(name: "Model", managedObjectModel: self.manager.persistentContainer.managedObjectModel)
+        let description = NSPersistentStoreDescription(url: url)
+        description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        container.persistentStoreDescriptions = [description]
+        container.shouldAddStoresAsynchronously = false
+        var loadError: Error?
+        container.loadPersistentStores { loadError = $1 }
+        XCTAssertNil(loadError)
+
+        let items = try container.viewContext.fetch(PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>)
+        XCTAssertEqual(items.map(\.isFavorite), [true])
+        XCTAssertEqual(items.first?.representations.map(\.uti), ["public.utf8-plain-text", "public.html"])
+        try container.persistentStoreCoordinator.persistentStores.forEach(container.persistentStoreCoordinator.remove)
+
+        // SQLite keeps each index's definition as text in the file.
+        let contents = [url, directory.appending(path: "Model.sqlite-wal")].map { (try? Data(contentsOf: $0)) ?? Data() }.reduce(Data(), +)
+        XCTAssertNotNil(contents.range(of: Data("byDateIndex".utf8)))
     }
 
     @MainActor func testKindsAreStored() async throws
@@ -361,7 +492,7 @@ final class HistoryStorageTests: XCTestCase
 
         let item = NSEntityDescription.insertNewObject(forEntityName: "PasteboardItem", into: context)
         item.setValue(date, forKey: "date")
-        item.setValue(NSOrderedSet(object: representation), forKey: "representations")
+        item.setValue(NSSet(object: representation), forKey: "representations")
         item.setValue(representation, forKey: "preferredRepresentation")
     }
 

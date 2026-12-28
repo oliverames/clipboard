@@ -53,6 +53,9 @@ final class CopyNotifier
     /// The copy the current notification is for.
     private var notifiedCopy: PendingCopies.Copy?
 
+    /// Goes up with each notification. A copy can have several, and each has its own time on screen.
+    private var notificationCount = 0
+
     private init()
     {
     }
@@ -116,6 +119,8 @@ final class CopyNotifier
     {
         guard !self.lockMonitor.isLocked else { return Diagnostics.shared.log("Posted nothing, because the iPhone is locked.") }
         self.notifiedCopy = copy
+        self.notificationCount += 1
+        let notificationCount = self.notificationCount
         UserDefaults.shared.notifiedCopyIdentifier = copy.identifier
 
         let content = UNMutableNotificationContent()
@@ -141,8 +146,8 @@ final class CopyNotifier
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.notificationLifetime) {
-            // A newer copy's notification has its own time, and one that's pulled down goes when it's closed.
-            guard self.notifiedCopy == copy, (UserDefaults.shared.copyNotificationOpenDate ?? .distantPast) < copy.date else { return }
+            // A newer notification has its own time, and one that's pulled down goes when it's closed.
+            guard notificationCount == self.notificationCount, (UserDefaults.shared.copyNotificationOpenDate ?? .distantPast) < copy.date else { return }
             self.removeNotification()
         }
     }

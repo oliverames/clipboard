@@ -86,9 +86,9 @@ opened and its page saved instead, which can also use up a one-time link.
 
 - `AddClippingIntent` takes a `@UnionValue` of a link, text or formatted text, and Shortcuts passes a link on without
   opening it. An image arrives as nothing, and formatted text arrives without its formatting.
-- `IsImageOrFormattedTextIntent` takes the same value and answers yes for those two. Anything else, links to other apps
-  included, is a no.
-- `AddImageOrFormattedTextIntent` takes files, so it belongs inside an If that checks that answer.
+- `IsImageOrFormattedTextIntent` takes the same value and answers yes for those two, and for documents. Anything else,
+  links to other apps included, is a no.
+- `AddImageOrFormattedTextIntent` takes files, documents included and several at once, so it belongs inside an If that checks that answer.
 
 All three get the result of one Get Clipboard, so a newer copy can't send a link to the action that takes files. That
 action saves nothing without a recent yes, but it can't stop Shortcuts from opening a link if it's placed outside the If.

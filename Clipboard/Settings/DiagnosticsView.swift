@@ -14,7 +14,7 @@ import ClipboardKit
 
 struct DiagnosticsView: View
 {
-    @AppStorage("captureDiagnosticsEnabled", store: UserDefaults.shared) private var isEnabled = false
+    @AppStorage("captureDiagnosticsEnabled", store: UserDefaults.shared) private var isEnabled = true
 
     @State private var stats = CaptureStats()
     @State private var recent: [CaptureLedgerEntry] = []
@@ -22,7 +22,7 @@ struct DiagnosticsView: View
     @State private var hasCopiedLogs = false
     @State private var isConfirmingClear = false
 
-    private static let recentLimit = 150
+    private nonisolated static let recentLimit = 150
 
     var body: some View
     {
@@ -124,7 +124,8 @@ struct DiagnosticsView: View
     private func resetStatistics()
     {
         UserDefaults.shared.statisticsStartDate = Date()
-        UserDefaults.shared.missedCopyCount = 0
+        UserDefaults.shared.clearMissedCopies()
+        NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
         self.startDate = UserDefaults.shared.statisticsStartDate
         Haptics.selection()
         Task { await self.reload() }
@@ -156,7 +157,8 @@ struct DiagnosticsView: View
     {
         let startDate = self.startDate
         (self.stats, self.recent) = await Task.detached {
-            (CaptureLedger.shared.loadStats(since: startDate), CaptureLedger.shared.recentEntries(limit: Self.recentLimit))
+            let entries = CaptureLedger.shared.loadEntries()
+            return (CaptureLedger.stats(from: entries, since: startDate), entries.suffix(Self.recentLimit).reversed())
         }.value
     }
 }
@@ -194,7 +196,7 @@ struct DiagnosticsReport: Transferable
 
         return await Task.detached {
             let entries = CaptureLedger.shared.loadEntries()
-            let stats = CaptureLedger.shared.loadStats(since: defaults.statisticsStartDate)
+            let stats = CaptureLedger.stats(from: entries, since: defaults.statisticsStartDate)
             let date = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
             var lines = [

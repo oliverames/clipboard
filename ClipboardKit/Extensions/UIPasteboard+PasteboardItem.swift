@@ -45,11 +45,24 @@ public extension UIPasteboard
 
             for representation in representations
             {
-                guard let data = representation.dataValue else { continue }
+                guard let data = representation.itemProviderData else { continue }
                 itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); return nil }
             }
             itemProvider.registerDataRepresentation(forTypeIdentifier: UTI.clipping, visibility: .all) { $0(Data(), nil); return nil }
             return itemProvider
+        }
+    }
+}
+
+private extension PasteboardItemRepresentation
+{
+    /// Text and links aren't stored as data, and an item provider only takes data.
+    var itemProviderData: Data? {
+        switch self.type
+        {
+        case .text: return self.stringValue.map { Data($0.utf8) }
+        case .url: return self.urlValue?.dataRepresentation
+        case .attributedText, .image, .document: return self.dataValue
         }
     }
 }

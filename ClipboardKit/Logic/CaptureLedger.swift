@@ -2,7 +2,7 @@
 //  CaptureLedger.swift
 //  ClipboardKit
 //
-//  A small, shared, debug-only ledger of background-capture events, written into
+//  A small, shared ledger of background-capture events, written into
 //  the App Group so the app, the widget extension, and the keyboard all append to
 //  the same file. It records what happened and when — a pasteboard change was
 //  heard, a widget reload was asked for, the widget ran, a clipping was saved, or
@@ -227,8 +227,7 @@ public final class CaptureLedger
         return try (try? Self.dateFormat.parse(string)) ?? Date.ISO8601FormatStyle().parse(string)
     }
 
-    /// Whether capture logging is on. Off by default in release builds so a shipped
-    /// build keeps nothing; on by default for development and device measurement.
+    /// Whether capture logging is on, which it is until the person turns it off. The statistics need it.
     public var isEnabled: Bool
     {
         if let isEnabledOverride = self.isEnabledOverride { return isEnabledOverride }
@@ -264,14 +263,12 @@ public final class CaptureLedger
     }
 
     /// Copies the ledger to `destination`, overwriting it. Used by the device test to
-    /// stage the ledger where `devicectl` can copy it off the phone.
+    /// stage the ledger where `devicectl` can copy it off the phone. Before the first event the copy is empty.
     @discardableResult
     public func exportCopy(to destination: URL) -> Bool
     {
-        guard let fileURL = self.ledgerFileURL else { return false }
         self.queue.sync {}
-        try? FileManager.default.removeItem(at: destination)
-        do { try FileManager.default.copyItem(at: fileURL, to: destination); return true }
+        do { try (self.ledgerFileURL.map { try Data(contentsOf: $0) } ?? Data()).write(to: destination, options: .atomic); return true }
         catch { return false }
     }
 
@@ -325,18 +322,19 @@ public final class CaptureLedger
 
         var coordinationError: NSError?
         self.coordinator.coordinate(writingItemAt: fileURL, options: [], error: &coordinationError) { (url) in
-            var existing = (try? Data(contentsOf: url)) ?? Data()
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
 
-            // Keep the file bounded by dropping whole lines from the front.
-            if existing.count + line.count + 1 > self.maximumSize
+            if size > 0, size + line.count + 1 <= self.maximumSize, let handle = try? FileHandle(forWritingTo: url)
             {
-                existing = self.trimmed(existing, toAtMost: self.maximumSize / 2)
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: line + newline)
+                return
             }
 
-            existing.append(line)
-            existing.append(newline)
-
-            try? existing.write(to: url, options: .atomic)
+            // Keep the file bounded by dropping whole lines from the front.
+            let existing = self.trimmed((try? Data(contentsOf: url)) ?? Data(), toAtMost: self.maximumSize / 2)
+            try? (existing + line + newline).write(to: url, options: .atomic)
         }
     }
 
@@ -382,12 +380,6 @@ public final class CaptureLedger
         return entries
     }
 
-    /// Compute aggregate statistics from the current ledger.
-    public func loadStats(since startDate: Date? = nil) -> CaptureStats
-    {
-        return Self.stats(from: self.loadEntries().filter { $0.date >= startDate ?? .distantPast })
-    }
-
     /// How long a copy can go unsaved before it counts as missed. Matches the time `CopyNotifier` waits.
     private static let missInterval: TimeInterval = 60
 
@@ -395,8 +387,9 @@ public final class CaptureLedger
     ///
     /// Copies are followed one by one, because in the background iOS reports a change count of 0 for all of them. One read
     /// only gets the newest copy, so a save settles that one, and older ones that are still waiting were missed.
-    public static func stats(from entries: [CaptureLedgerEntry], now: Date = Date()) -> CaptureStats
+    public static func stats(from entries: [CaptureLedgerEntry], since startDate: Date? = nil, now: Date = Date()) -> CaptureStats
     {
+        let entries = entries.filter { $0.date >= startDate ?? .distantPast }
         enum Outcome { case waiting, saved, skipped }
 
         struct Copy
@@ -479,13 +472,6 @@ public final class CaptureLedger
             }
         }
         return stats
-    }
-
-    /// The most recent `limit` entries, newest first, for display.
-    public func recentEntries(limit: Int = 200) -> [CaptureLedgerEntry]
-    {
-        let entries = self.loadEntries()
-        return Array(entries.suffix(limit).reversed())
     }
 
     public func clear()

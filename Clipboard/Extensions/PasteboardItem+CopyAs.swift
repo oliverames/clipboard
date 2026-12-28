@@ -4,6 +4,7 @@
 //
 
 import UIKit
+import UniformTypeIdentifiers
 
 import ClipboardKit
 
@@ -57,45 +58,67 @@ extension ClippingTransform
     }
 }
 
+private extension ClippingTransform
+{
+    /// Whether it can refuse some text. Only the whole text says whether it does: the start of valid JSON isn't valid.
+    var canFail: Bool {
+        switch self
+        {
+        case .prettyJSON, .minifiedJSON, .urlDecode, .base64Decode: return true
+        default: return false
+        }
+    }
+
+    /// The start of the result, or nil if the transform can't apply to the text.
+    func preview(of text: String) -> String?
+    {
+        guard let result = self.apply(to: self.canFail ? text : String(text.prefix(2_000))) else { return nil }
+        let line = result.split(maxSplits: 1, whereSeparator: \.isNewline).first.map(String.init) ?? result
+        return String(line.prefix(40))
+    }
+}
+
 extension PasteboardItem
 {
     /// A "Copy As" menu that copies the clipping's text after a transformation. Each action previews its result,
     /// and transformations that can't apply to the text stay visible but disabled.
     func makeCopyAsMenu(onCopy: (() -> Void)? = nil) -> UIMenu?
     {
-        guard let text = self.contentText else { return nil }
+        switch self.preferredRepresentation?.type
+        {
+        case .text, .attributedText, .url: break
+        case .image, .document, nil: return nil
+        }
 
-        // Long clippings would make every subtitle the same truncated line, and transforming them all is wasted work.
-        let sample = String(text.prefix(2_000))
+        // The previews are only worked out when the menu opens, and off the main thread.
+        let actions = UIDeferredMenuElement.uncached { [weak self] (completionHandler) in
+            guard let text = self?.contentText else { return completionHandler([]) }
 
-        let groups: [UIMenuElement] = ClippingTransform.Group.allCases.map { group in
-            let actions: [UIMenuElement] = ClippingTransform.allCases.filter { $0.group == group }.map { transform in
-                let preview = transform.apply(to: sample)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let previews = Dictionary(uniqueKeysWithValues: ClippingTransform.allCases.map { ($0, $0.preview(of: text)) })
+                DispatchQueue.main.async { completionHandler(Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
+            }
+        }
 
-                let subtitle = preview.map { result -> String in
-                    let line = result.split(whereSeparator: \.isNewline).first.map(String.init) ?? result
-                    return String(line.prefix(40))
-                }
+        return UIMenu(title: NSLocalizedString("Copy As", comment: ""), image: UIImage(systemName: "wand.and.sparkles"), children: [actions])
+    }
 
-                return UIAction(title: transform.title, subtitle: subtitle, image: UIImage(systemName: transform.symbolName), attributes: preview == nil ? .disabled : []) { _ in
+    private static func makeTransformMenus(for text: String, previews: [ClippingTransform: String?], onCopy: (() -> Void)?) -> [UIMenuElement]
+    {
+        ClippingTransform.Group.allCases.map { (group) in
+            let actions = ClippingTransform.allCases.filter { $0.group == group }.map { (transform) in
+                let preview = previews[transform] ?? nil
+
+                return UIAction(title: transform.title, subtitle: preview, image: UIImage(systemName: transform.symbolName), attributes: preview == nil ? .disabled : []) { _ in
                     guard let result = transform.apply(to: text) else { return }
-                    copyTransformedText(result)
+
+                    // The marker keeps the result out of the history, now and the next time the app opens.
+                    UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: result, UTI.clipping: [:]]])
                     onCopy?()
                 }
             }
 
             return UIMenu(title: group.title, options: .displayInline, children: actions)
         }
-
-        return UIMenu(title: NSLocalizedString("Copy As", comment: ""), image: UIImage(systemName: "wand.and.sparkles"), children: groups)
     }
-}
-
-/// Copies a transformed string, flagging the change so the clipboard monitor doesn't save it as a new clipping.
-private func copyTransformedText(_ text: String)
-{
-    let center = CFNotificationCenterGetDarwinNotifyCenter()
-    CFNotificationCenterPostNotification(center, .ignoreNextPasteboardChange, nil, nil, true)
-
-    UIPasteboard.general.string = text
 }

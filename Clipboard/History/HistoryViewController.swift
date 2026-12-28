@@ -115,7 +115,21 @@ class HistoryViewController: UIViewController
     private var listedFilter: ContentFilter?
     private var layoutMode = HistoryLayout.saved
     private var searchText: String?
-    private var matches = [NSManagedObjectID: FuzzyMatch]()
+
+    /// What a search found, and the text it was found in.
+    private var matches = [NSManagedObjectID: (text: String, match: FuzzyMatch)]()
+
+    /// The text search looks through. Reading it out of formatted clippings is slow, so each is only read once.
+    private var searchTexts = [NSManagedObjectID: String]()
+    private var isLoadingSearchTexts = false
+
+    /// Clippings that changed since their text was read. Search goes by the old text until the new one is there, so that
+    /// starring a result doesn't make it leave the list for a moment.
+    private var staleSearchTexts = Set<NSManagedObjectID>()
+
+    /// The clippings that changed since the list was last updated.
+    private var changedObjectIDs = Set<NSManagedObjectID>()
+    private var imageSizes = [NSManagedObjectID: CGSize]()
 
     private let thumbnailCache = NSCache<NSManagedObjectID, UIImage>()
     private var pendingThumbnails = Set<NSManagedObjectID>()
@@ -123,6 +137,7 @@ class HistoryViewController: UIViewController
     private var defaultTitle: String?
     private var isEmpty = false
     private var note: HistoryNote?
+    private var shownPauseEndDate: Date?
 
     private let _undoManager = UndoManager()
 
@@ -183,6 +198,7 @@ class HistoryViewController: UIViewController
             DispatchQueue.main.async {
                 // Clippings go past the new limit, or come back within it.
                 DatabaseManager.shared.purge(returnsOlderClippings: true)
+                DatabaseManager.shared.reloadWidget()
                 self?.applySnapshot(animated: true)
             }
         }
@@ -417,22 +433,7 @@ private extension HistoryViewController
         }
 
         let headerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: HistoryLayout.filterBarKind) { [weak self] (header, kind, indexPath) in
-            guard let self else { return }
-
-            header.contentConfiguration = UIHostingConfiguration {
-                VStack(spacing: 0) {
-                    if let note = self.note { HistoryNoteView(note: note) }
-
-                    FilterBar(selection: self.contentFilter,
-                              categories: self.availableCategories,
-                              selectedCategory: self.category,
-                              onSelect: { [weak self] filter in self?.setContentFilter(filter) },
-                              onSelectCategory: { [weak self] category in self?.toggleCategory(category) })
-                }
-            }
-            // The bar spans the full width and insets its own content, so chips scroll off at the list's edge.
-            .margins(.all, 0)
-            header.backgroundConfiguration = .clear()
+            self?.configure(header)
         }
 
         let dataSource = UICollectionViewDiffableDataSource<Section, NSManagedObjectID>(collectionView: self.collectionView) { [weak self] (collectionView, indexPath, objectID) in
@@ -479,7 +480,7 @@ private extension HistoryViewController
             print("Failed to fetch clippings.", error)
         }
 
-        self.applySnapshot(animated: false)
+        self.applySnapshot(animated: false, reconfiguresAll: true)
         self.updateNavigationItems()
     }
 
@@ -531,14 +532,19 @@ private extension HistoryViewController
 
         guard let searchText = self.searchText?.trimmingCharacters(in: .whitespacesAndNewlines), !searchText.isEmpty else { return items }
 
+        self.loadSearchTexts(for: items)
+
         var scoredItems = [(item: PasteboardItem, score: Int)]()
 
         for item in items
         {
-            guard let text = self.displayText(for: item), let match = FuzzyMatcher.match(searchText, in: text) else { continue }
+            // A link can be found by its page's title, which is what its row shows, or by its address.
+            let texts = [item.linkURL.flatMap { LinkPreviewStore.shared.preview(for: $0)?.title }, self.searchTexts[item.objectID]].compactMap { $0 }
+            let matches = texts.compactMap { (text) in FuzzyMatcher.match(searchText, in: text).map { (text: text, match: $0) } }
+            guard let match = matches.max(by: { $0.match.score < $1.match.score }) else { continue }
 
             self.matches[item.objectID] = match
-            scoredItems.append((item, match.score))
+            scoredItems.append((item, match.match.score))
         }
 
         return scoredItems.sorted { $0.score > $1.score }.map { $0.item }
@@ -550,17 +556,41 @@ private extension HistoryViewController
         return ClippingKind(item, detectsCode: false)
     }
 
-    /// The text a row shows before any link preview arrives, which is also what search matches.
-    func displayText(for item: PasteboardItem) -> String?
+    /// Reads the text of clippings that search hasn't looked through yet, then searches again.
+    func loadSearchTexts(for items: [PasteboardItem])
     {
-        return item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle
+        let objectIDs = items.map(\.objectID).filter { self.searchTexts[$0] == nil || self.staleSearchTexts.contains($0) }
+        guard !objectIDs.isEmpty, !self.isLoadingSearchTexts else { return }
+        self.isLoadingSearchTexts = true
+        self.staleSearchTexts.subtract(objectIDs)
+
+        DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
+            var searchTexts = [NSManagedObjectID: String]()
+            for objectID in objectIDs
+            {
+                autoreleasepool {
+                    let item = try? context.existingObject(with: objectID) as? PasteboardItem
+                    searchTexts[objectID] = item.flatMap { $0.linkURL?.absoluteString ?? $0.contentText ?? $0.filesTitle } ?? ""
+                }
+            }
+
+            DispatchQueue.main.async {
+                self.searchTexts.merge(searchTexts) { $1 }
+                self.isLoadingSearchTexts = false
+                if self.searchText?.isEmpty == false { self.applySnapshot(animated: false) }
+            }
+        }
     }
 
-    func applySnapshot(animated: Bool)
+    /// - Parameter reconfiguresAll: Whether to redraw every row, rather than only those that changed.
+    func applySnapshot(animated: Bool, reconfiguresAll: Bool = false)
     {
         let previousCategories = self.availableCategories
+        var changedObjectIDs = self.changedObjectIDs.union(self.matches.keys)
+        self.changedObjectIDs.removeAll()
         let items = self.visibleItems()
         let objectIDs = items.map { $0.objectID }
+        changedObjectIDs.formUnion(self.matches.keys)
 
         var snapshot = NSDiffableDataSourceSnapshot<Section, NSManagedObjectID>()
         snapshot.appendSections([.main])
@@ -569,11 +599,12 @@ private extension HistoryViewController
         // Items keep their identity when their contents change, so reconfigure the ones that already exist.
         let previousObjectIDs = self.dataSource.snapshot().itemIdentifiers
         let existingObjectIDs = Set(previousObjectIDs)
-        snapshot.reconfigureItems(objectIDs.filter { existingObjectIDs.contains($0) })
+        snapshot.reconfigureItems(objectIDs.filter { existingObjectIDs.contains($0) && (reconfiguresAll || changedObjectIDs.contains($0)) })
 
         self.dataSource.apply(snapshot, animatingDifferences: animated && !UIAccessibility.isReduceMotionEnabled)
 
-        self.isEmpty = objectIDs.isEmpty
+        // While search is still reading the clippings, there's nothing to say yet.
+        self.isEmpty = objectIDs.isEmpty && !(self.isLoadingSearchTexts && self.searchText?.isEmpty == false)
         self.setNeedsUpdateContentUnavailableConfiguration()
 
         if previousCategories != self.availableCategories
@@ -713,15 +744,15 @@ private extension HistoryViewController
 
             if kind == .image, item.files.count == 1
             {
-                subtitle = item.preferredRepresentation?.imageValue.map { "\(Int($0.size.width * $0.scale)) × \(Int($0.size.height * $0.scale))" }
+                subtitle = self.imageSize(for: item).map { "\(Int($0.width)) × \(Int($0.height))" }
             }
         }
 
         // Search hits are bolded only where the shown text is the text that was searched.
         let attributedTitle: AttributedString
-        if let match, !match.ranges.isEmpty, title == self.displayText(for: item)
+        if let match, !match.match.ranges.isEmpty, title == match.text
         {
-            attributedTitle = self.attributedText(for: title, match: match)
+            attributedTitle = self.attributedText(for: match.text, match: match.match)
         }
         else
         {
@@ -760,6 +791,15 @@ private extension HistoryViewController
         }
 
         return result
+    }
+
+    func imageSize(for item: PasteboardItem) -> CGSize?
+    {
+        if let size = self.imageSizes[item.objectID] { return size }
+
+        let size = item.preferredRepresentation?.imagePixelSize
+        self.imageSizes[item.objectID] = size
+        return size
     }
 
     /// Returns a cached thumbnail, or decodes one in the background and reconfigures the item when it's ready.
@@ -808,14 +848,31 @@ private extension HistoryViewController
         self.reconfigureItems(objectIDs)
     }
 
+    /// Updates the note and the filters above the clippings, and leaves the clippings alone.
     func refreshFilterBar()
     {
-        var snapshot = self.dataSource.snapshot()
-        guard !snapshot.sectionIdentifiers.isEmpty else { return }
+        for case let header as UICollectionViewListCell in self.collectionView.visibleSupplementaryViews(ofKind: HistoryLayout.filterBarKind)
+        {
+            self.configure(header)
+        }
+    }
 
-        snapshot.reloadSections([.main])
-        self.dataSource.apply(snapshot, animatingDifferences: false)
-        self.updateSelection()
+    func configure(_ header: UICollectionViewListCell)
+    {
+        header.contentConfiguration = UIHostingConfiguration {
+            VStack(spacing: 0) {
+                if let note = self.note { HistoryNoteView(note: note) }
+
+                FilterBar(selection: self.contentFilter,
+                          categories: self.availableCategories,
+                          selectedCategory: self.category,
+                          onSelect: { [weak self] filter in self?.setContentFilter(filter) },
+                          onSelectCategory: { [weak self] category in self?.toggleCategory(category) })
+            }
+        }
+        // The bar spans the full width and insets its own content, so chips scroll off at the list's edge.
+        .margins(.all, 0)
+        header.backgroundConfiguration = .clear()
     }
 
     func setContentFilter(_ filter: ContentFilter)
@@ -866,10 +923,12 @@ private extension HistoryViewController
 
     func share(_ item: PasteboardItem, from sourceView: UIView?)
     {
-        let activityViewController = UIActivityViewController(activityItems: item.activityItems, applicationActivities: nil)
-        activityViewController.popoverPresentationController?.sourceView = sourceView ?? self.view
-        activityViewController.popoverPresentationController?.sourceRect = sourceView?.bounds ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
-        self.present(activityViewController, animated: true, completion: nil)
+        Task {
+            let activityViewController = UIActivityViewController(activityItems: await item.activityItems(), applicationActivities: nil)
+            activityViewController.popoverPresentationController?.sourceView = sourceView ?? self.view
+            activityViewController.popoverPresentationController?.sourceRect = sourceView?.bounds ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
+            self.present(activityViewController, animated: true, completion: nil)
+        }
     }
 
     func startUpdating()
@@ -925,7 +984,7 @@ private extension HistoryViewController
                                detail: NSLocalizedString("You may have copied it while saving was paused, so Clipboard left it out.", comment: ""),
                                actionTitle: NSLocalizedString("Save Copy", comment: ""),
                                action: { ApplicationMonitor.shared.pasteboardMonitor.savePossiblyPausedCopy(); update() },
-                               onDismiss: { ApplicationMonitor.shared.pasteboardMonitor.hasPossiblyPausedCopy = false; update() })
+                               onDismiss: { ApplicationMonitor.shared.pasteboardMonitor.discardPossiblyPausedCopy(); update() })
         }
 
         switch status
@@ -966,6 +1025,7 @@ private extension HistoryViewController
     func updateNavigationItems()
     {
         self.updateBackgroundSavingStatus()
+        self.shownPauseEndDate = UserDefaults.shared.savingPauseEndDate
 
         // Each item has a title as well as a symbol: the title appears in the overflow menu when the bar runs out of
         // room, as on iPhone Duo's outer display, and VoiceOver reads it.
@@ -1602,12 +1662,22 @@ private extension HistoryViewController
 
     @objc func backgroundSavingDidChange(_ notification: Notification)
     {
+        // New buttons close an open menu, so they only change along with the pause.
+        guard UserDefaults.shared.savingPauseEndDate == self.shownPauseEndDate else { return self.updateNavigationItems() }
         self.updateBackgroundSavingStatus()
     }
 
     @objc func settingsDidChange(_ notification: Notification)
     {
-        self.applySnapshot(animated: false)
+        // With smart categories off, nothing would show that one still filters the history.
+        if self.category != nil, !UserDefaults.shared.usesSmartCategories
+        {
+            self.category = nil
+            self.navigationItem.title = self.title(for: self.collection)
+            self.onFilterChange?()
+        }
+
+        self.applySnapshot(animated: false, reconfiguresAll: true)
     }
 
     @IBAction func unwindToHistoryViewController(_ segue: UIStoryboardSegue)
@@ -1651,6 +1721,13 @@ extension HistoryViewController: UICollectionViewDelegate
 
 extension HistoryViewController: NSFetchedResultsControllerDelegate
 {
+    func controller(_ controller: NSFetchedResultsController<NSFetchRequestResult>, didChange anObject: Any, at indexPath: IndexPath?, for type: NSFetchedResultsChangeType, newIndexPath: IndexPath?)
+    {
+        guard let objectID = (anObject as? NSManagedObject)?.objectID else { return }
+        self.changedObjectIDs.insert(objectID)
+        if self.searchTexts[objectID] != nil || self.isLoadingSearchTexts { self.staleSearchTexts.insert(objectID) }
+    }
+
     func controllerDidChangeContent(_ controller: NSFetchedResultsController<NSFetchRequestResult>)
     {
         self.applySnapshot(animated: true)
