@@ -106,7 +106,7 @@ final class HistoryStorageTests: XCTestCase
         shelf.isShelf = true
 
         let item = PasteboardItem(text: "Old", context: self.context)
-        item.date = Date(timeIntervalSinceNow: -60 * 60)
+        item.setValue(Date(timeIntervalSinceNow: -60 * 60), forKey: "date")
         item.mutableSetValue(forKey: "lists").add(shelf)
         for index in 0 ..< UserDefaults.shared.historyLimit.rawValue { _ = PasteboardItem(text: "New \(index)", context: self.context) }
 
