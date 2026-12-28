@@ -241,7 +241,7 @@ private extension ClippingDetailViewController
     @objc func shareItem(_ sender: UIBarButtonItem)
     {
         Task {
-            let activityViewController = UIActivityViewController(activityItems: await self.pasteboardItem.activityItems(), applicationActivities: nil)
+            let activityViewController = await UIActivityViewController.sharing([self.pasteboardItem])
             activityViewController.popoverPresentationController?.sourceItem = sender
             self.present(activityViewController, animated: true)
         }

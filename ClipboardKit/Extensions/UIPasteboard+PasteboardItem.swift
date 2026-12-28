@@ -41,15 +41,16 @@ public extension UIPasteboard
         self.setItems([item])
     }
 
-    func copy(_ pasteboardItem: PasteboardItem)
+    func copy(_ pasteboardItem: PasteboardItem) { self.copy([pasteboardItem]) }
+
+    /// Copies everything in the clippings, one after another, in every format they have.
+    func copy(_ pasteboardItems: [PasteboardItem])
     {
-        defer { DatabaseManager.shared.deleteAfterCopying(pasteboardItem) }
+        defer { pasteboardItems.forEach { DatabaseManager.shared.deleteAfterCopying($0) } }
 
-        let items = Dictionary(grouping: pasteboardItem.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
-
-        guard pasteboardItem.representations.contains(where: { $0.type == .document }) else
+        guard pasteboardItems.contains(where: { $0.representations.contains { $0.type == .document } }) else
         {
-            return self.setItems(items.map { (representations) in
+            return self.setItems(pasteboardItems.flatMap(\.representationsByItem).map { (representations) in
                 var item = representations.reduce(into: [:]) { $0[$1.uti] = $1.pasteboardValue }
                 item[UTI.clipping] = [:]
                 return item
@@ -57,25 +58,29 @@ public extension UIPasteboard
         }
 
         // Only an item provider can carry a file name.
-        self.itemProviders = pasteboardItem.itemProviders()
+        self.itemProviders = pasteboardItems.flatMap { $0.itemProviders() }
     }
 }
 
 public extension PasteboardItem
 {
-    /// The clipping in every format it has, with one provider for each thing that was copied.
-    func itemProviders() -> [NSItemProvider]
-    {
-        let items = Dictionary(grouping: self.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
+    /// The formats of each thing that was copied, in order.
+    var representationsByItem: [[PasteboardItemRepresentation]] {
+        Dictionary(grouping: self.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
+    }
 
-        return items.map { (representations) in
+    /// The clipping in every format it has, with one provider for each thing that was copied.
+    /// `onLoad` is called on any thread, each time something reads one of the formats.
+    func itemProviders(onLoad: (@Sendable () -> Void)? = nil) -> [NSItemProvider]
+    {
+        return self.representationsByItem.map { (representations) in
             let itemProvider = NSItemProvider()
             itemProvider.suggestedName = representations.lazy.compactMap(\.name).first
 
             for representation in representations
             {
                 guard let data = representation.itemProviderData else { continue }
-                itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); return nil }
+                itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); onLoad?(); return nil }
             }
             itemProvider.registerDataRepresentation(forTypeIdentifier: UTI.clipping, visibility: .all) { $0(Data(), nil); return nil }
             return itemProvider

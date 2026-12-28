@@ -192,6 +192,7 @@ class HistoryViewController: UIViewController
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.searchResultsUpdater = self
         searchController.searchBar.placeholder = NSLocalizedString("Search Clippings", comment: "")
+        searchController.searchBar.searchTextField.textDropDelegate = self
         self.navigationItem.searchController = searchController
         self.navigationItem.hidesSearchBarWhenScrolling = false
         // At the bottom, the field would cover the last clippings.
@@ -434,6 +435,8 @@ extension HistoryViewController
         self.setLayoutMode(HistoryLayout.saved)
         self.applySnapshot(animated: false)
         self.refreshFilterBar()
+        // The list may have been edited in the other layout.
+        self.updateNavigationItems()
     }
 
     func presentSettings(from sender: UIBarButtonItem)
@@ -1033,10 +1036,10 @@ extension HistoryViewController
         self.updateSelection()
     }
 
-    func share(_ item: PasteboardItem, from sourceView: UIView?)
+    func share(_ items: [PasteboardItem], from sourceView: UIView? = nil)
     {
         Task {
-            let activityViewController = UIActivityViewController(activityItems: await item.activityItems(), applicationActivities: nil)
+            let activityViewController = await UIActivityViewController.sharing(items)
             activityViewController.popoverPresentationController?.sourceView = sourceView ?? self.view
             activityViewController.popoverPresentationController?.sourceRect = sourceView?.bounds ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
             self.present(activityViewController, animated: true, completion: nil)
@@ -1254,7 +1257,18 @@ extension HistoryViewController
             let colorMenu: [UIMenuElement] = [
                 UIMenu(title: NSLocalizedString("Color", comment: ""), options: [.displayInline, .displayAsPalette], children: colorActions),
             ]
-            let listMenu = UIMenu(children: colorMenu + lockActions + [
+            // Not offered for every list, because a long one would mean writing all its files.
+            let shelfActions = [
+                UIAction(title: NSLocalizedString("Select All", comment: ""), image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in self?.selectAll() },
+                UIAction(title: NSLocalizedString("Share All…", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+                    guard let self else { return }
+                    let items = self.dataSource.snapshot().itemIdentifiers.compactMap(self.item(withObjectID:))
+                    if !items.isEmpty { self.share(items) }
+                }
+            ]
+            let shelfMenu = list?.emptiesWithUse == true ? [UIMenu(options: .displayInline, children: shelfActions)] : []
+
+            let listMenu = UIMenu(children: colorMenu + shelfMenu + lockActions + [
                 UIAction(title: NSLocalizedString("Edit List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
                     if let list { self?.presentListEditor(for: list, isSmart: list.isSmart) }
                 },
@@ -1472,7 +1486,7 @@ extension HistoryViewController
     /// Makes a list, or changes one.
     func presentListEditor(for list: ClippingList?, isSmart: Bool, adding item: PasteboardItem? = nil)
     {
-        let view = EditListView(isNew: list == nil, isSmart: isSmart, onSave: { [weak self] (name, icon, color, rule, isLocked) in
+        let view = EditListView(isNew: list == nil, isSmart: isSmart, onSave: { [weak self] (name, icon, color, rule, isLocked, isShelf) in
             let savedList = list ?? ClippingList(name: name, context: DatabaseManager.shared.persistentContainer.viewContext)
             guard !savedList.isDeleted, savedList.managedObjectContext != nil else { return }
 
@@ -1484,6 +1498,7 @@ extension HistoryViewController
 
             let changesLock = (savedList.isLocked != isLocked)
             savedList.isLocked = isLocked
+            savedList.isShelf = isShelf && !isLocked
 
             // Save before showing the list, so the list has the permanent object ID its collection needs.
             // Undo mustn't open a lock.
@@ -1505,7 +1520,7 @@ extension HistoryViewController
                 self?.navigationItem.title = name
                 self?.updateNavigationItems()
             }
-        }, name: list?.name ?? "", icon: list?.icon, color: list?.color, rule: list?.rule ?? ListRule(), isLocked: list?.isLocked ?? false)
+        }, name: list?.name ?? "", icon: list?.icon, color: list?.color, rule: list?.rule ?? ListRule(), isLocked: list?.isLocked ?? false, isShelf: list?.isShelf ?? false)
         self.present(UIHostingController(rootView: view), animated: true)
     }
 
@@ -1728,7 +1743,7 @@ extension HistoryViewController
         }
 
         copyActions.append(UIAction(title: NSLocalizedString("Share…", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
-            self?.share(item, from: sourceView)
+            self?.share([item], from: sourceView)
         })
 
         let favoriteAction = UIAction(title: item.isFavorite ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: ""),
@@ -2155,6 +2170,11 @@ private extension HistoryViewController
         case "locked-list":
             let list = self.fetchLists().first { !$0.isSmart }
             list?.isLocked = true
+            self.saveChanges(canUndo: false)
+            if let list { self.select(collection: .list(list.objectID)) }
+        case "shelf":
+            let list = self.fetchLists().first { !$0.isSmart }
+            list?.isShelf = true
             self.saveChanges(canUndo: false)
             if let list { self.select(collection: .list(list.objectID)) }
         case "new-list": self.presentNewList(adding: nil)

@@ -40,6 +40,20 @@ extension HistoryViewController
         }
     }
 
+    /// Everything shown, ready to drag out together.
+    func selectAll()
+    {
+        self.setSelecting(true)
+
+        // The collection view gives its selection in no particular order.
+        self.chosenObjectIDs = self.dataSource.snapshot().itemIdentifiers
+        for objectID in self.chosenObjectIDs
+        {
+            self.collectionView.selectItem(at: self.dataSource.indexPath(for: objectID), animated: false, scrollPosition: [])
+        }
+        self.didChangeChosenItems()
+    }
+
     /// Hears about each change to what's chosen.
     func didChangeChosenItems()
     {
@@ -165,18 +179,49 @@ extension PasteboardItem
     }
 }
 
+extension DatabaseManager
+{
+    @MainActor func takeOffShelves(_ items: [PasteboardItem])
+    {
+        guard items.filter({ !$0.isGone && $0.takeOffShelves() }).count > 0 else { return }
+        // It happens by itself, so it isn't the next thing Undo should reverse.
+        try? self.saveViewContext(canUndo: false)
+    }
+}
+
 // MARK: - Drag and drop
 
 extension PasteboardItem
 {
-    func dragItems() -> [UIDragItem]
+    /// Whether the last drag ended in the app's own search field, which reads a clipping as another app would.
+    @MainActor static var wasDroppedInApp = false
+
+    @MainActor func dragItems() -> [UIDragItem]
     {
+        Self.wasDroppedInApp = false
         let itemURL = self.objectID.uriRepresentation()
-        return self.itemProviders().map { (itemProvider) in
+
+        // Another app can only read what's dragged once it's dropped there. Lists in the sidebar read just the identifier below.
+        let itemProviders = self.itemProviders(onLoad: {
+            DispatchQueue.main.async {
+                guard !PasteboardItem.wasDroppedInApp else { return }
+                DatabaseManager.shared.clipping(at: itemURL).map { DatabaseManager.shared.takeOffShelves([$0]) }
+            }
+        })
+
+        return itemProviders.map { (itemProvider) in
             // Tells a list in the sidebar which clipping it is. Other apps can't see it.
             itemProvider.registerDataRepresentation(forTypeIdentifier: PasteboardItem.dragIdentifier, visibility: .ownProcess) { $0(itemURL.dataRepresentation, nil); return nil }
             return UIDragItem(itemProvider: itemProvider)
         }
+    }
+}
+
+extension HistoryViewController: UITextDropDelegate
+{
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest)
+    {
+        PasteboardItem.wasDroppedInApp = drop.dropSession.localDragSession != nil
     }
 }
 

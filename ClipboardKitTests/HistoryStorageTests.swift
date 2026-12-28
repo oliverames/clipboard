@@ -83,6 +83,37 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).count, 22)
     }
 
+    /// Leaving a locked list would show the clipping in the history.
+    @MainActor func testUseTakesAClippingOffShelvesOnly() throws
+    {
+        let lists = ["Shelf", "Locked", "Plain"].map { ClippingList(name: $0, context: self.context) }
+        lists[0].isShelf = true
+        lists[1].isShelf = true
+        lists[1].isLocked = true
+
+        let item = PasteboardItem(text: "Held", context: self.context)
+        item.mutableSetValue(forKey: "lists").addObjects(from: lists)
+
+        XCTAssertTrue(item.takeOffShelves())
+        XCTAssertEqual(item.lists, [lists[1], lists[2]])
+        XCTAssertFalse(item.takeOffShelves())
+    }
+
+    /// The shelf's footer promises that a used clipping stays in the history.
+    @MainActor func testAnOldClippingStaysInTheHistoryAfterItsShelf() throws
+    {
+        let shelf = ClippingList(name: "Shelf", context: self.context)
+        shelf.isShelf = true
+
+        let item = PasteboardItem(text: "Old", context: self.context)
+        item.setValue(Date(timeIntervalSinceNow: -60 * 60), forKey: "date")
+        item.mutableSetValue(forKey: "lists").add(shelf)
+        for index in 0 ..< UserDefaults.shared.historyLimit.rawValue { _ = PasteboardItem(text: "New \(index)", context: self.context) }
+
+        XCTAssertTrue(item.takeOffShelves())
+        XCTAssertGreaterThan(item.date.timeIntervalSinceNow, -60)
+    }
+
     /// A clipping trashed after it was lined up is skipped.
     @MainActor func testThePasteStackKeepsItsOrder() throws
     {

@@ -14,6 +14,8 @@ public class ClippingList: NSManagedObject
     @NSManaged public private(set) var date: Date?
     /// Whether the list's clippings stay out of sight everywhere until it's unlocked.
     @NSManaged public var isLocked: Bool
+    /// Whether clippings leave the list once they've been dragged or shared somewhere.
+    @NSManaged public var isShelf: Bool
     @NSManaged private var colorName: String?
     @NSManaged private var iconName: String?
     @NSManaged private var ruleData: Data?
@@ -87,6 +89,9 @@ public extension ClippingList
 
     var isSmart: Bool { self.ruleData != nil }
 
+    /// A locked list never lets go of a clipping by itself, because that would show it in the history.
+    var emptiesWithUse: Bool { self.isShelf && !self.isLocked && !self.isSmart }
+
     /// The symbols to choose from.
     static let icons = [
         "bookmark", "tag", "flag", "heart", "bolt", "lightbulb", "folder", "tray", "archivebox", "paperclip",
@@ -114,5 +119,21 @@ public extension ClippingList
     @nonobjc class func fetchRequest() -> NSFetchRequest<ClippingList>
     {
         return NSFetchRequest<ClippingList>(entityName: "ClippingList")
+    }
+}
+
+public extension PasteboardItem
+{
+    /// Takes the clipping off any shelf it's on. It stays in the history. Returns whether it was on one.
+    @discardableResult
+    func takeOffShelves() -> Bool
+    {
+        let shelves = self.lists.filter(\.emptiesWithUse)
+        guard !shelves.isEmpty else { return false }
+
+        shelves.forEach { self.mutableSetValue(forKey: "lists").remove($0) }
+        // The shelf may have been all that kept it.
+        if self.isPastHistoryLimit { self.returnToHistory() }
+        return true
     }
 }
