@@ -11,7 +11,7 @@
 <p align="center">
   <code>iOS 27.2+</code> &bull;
   <code>History stays on device</code> &bull;
-  <code>36 Copy As formats</code>
+  <code>39 Copy As formats</code>
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
 - **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.
 - **My Filters.** Save several changes under one name, such as a find and replace followed by a trim, and use them from Copy As and the keyboard.
-- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Escape for JSON, Strip Markdown, Markdown Quote, Smart Punctuation, Single Line, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, the text of HTML, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
+- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Escape for JSON, Strip Markdown, Markdown Quote, Rich Text and HTML from Markdown, Smart Punctuation, Single Line, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown from formatted text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, the text of HTML, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
 - **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard, or touch and hold it for Insert As. To search, type a word with another keyboard, switch to this one, and tap the word. Tap an image, or a clipping's copy button, to copy it.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping, and Get Next from Paste Stack takes the next one. Those two are off until you turn on Allow Shortcuts Access, and they require an unlocked device.
 - **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.

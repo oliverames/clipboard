@@ -42,6 +42,7 @@ public enum ClippingTransform: String, CaseIterable, Codable
     case jsonEscape
     case stripHTML
     case markdownQuote
+    case markdownToHTML
 
     /// A localized, human-readable name for menus and buttons.
     public var title: String
@@ -78,6 +79,7 @@ public enum ClippingTransform: String, CaseIterable, Codable
         case .jsonEscape: return NSLocalizedString("Escape for JSON", comment: "")
         case .stripHTML: return NSLocalizedString("Strip HTML", comment: "")
         case .markdownQuote: return NSLocalizedString("Markdown Quote", comment: "")
+        case .markdownToHTML: return NSLocalizedString("HTML from Markdown", comment: "")
         }
     }
 
@@ -99,7 +101,7 @@ public enum ClippingTransform: String, CaseIterable, Codable
         case .urlDecode: return text.removingPercentEncoding
         case .base64Encode: return Data(text.utf8).base64EncodedString()
         case .base64Decode: return Self.base64Decoded(text)
-        case .stripMarkdown: return Self.markdownStripped(text)
+        case .stripMarkdown: return MarkdownDocument(text).map { $0.isFormatted ? $0.plainText : text } ?? text
         case .trimWhitespace: return text.trimmingCharacters(in: .whitespacesAndNewlines)
         case .sortLines: return Self.mapLines(of: text) { $0.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         case .removeDuplicateLines:
@@ -130,6 +132,7 @@ public enum ClippingTransform: String, CaseIterable, Codable
             return (try? encoder.encode(text)).flatMap { String(data: $0, encoding: .utf8) }.map { String($0.dropFirst().dropLast()) }
         case .stripHTML: return Self.htmlStripped(text)
         case .markdownQuote: return Self.mapLines(of: text) { $0.map { $0.isEmpty ? ">" : "> " + $0 } }
+        case .markdownToHTML: return MarkdownDocument(text).flatMap { $0.isFormatted ? $0.html : nil }
         }
     }
 }
@@ -312,26 +315,6 @@ private extension ClippingTransform
         let compact = text.filter { !$0.isWhitespace }
         guard let data = Data(base64Encoded: compact) else { return nil }
         return String(data: data, encoding: .utf8)
-    }
-
-    /// Strips common Markdown syntax with regular expressions: heading hashes, code fences, backticks,
-    /// `*`/`_`/`~~` emphasis, and `[text](url)` links and images (keeping the text).
-    /// It does not parse Markdown. Lists, blockquotes, tables, HTML, reference-style links, and emphasis spanning lines are left as written.
-    static func markdownStripped(_ text: String) -> String
-    {
-        let rules: [(pattern: String, template: String)] = [
-            ("(?m)^[ \\t]*(```|~~~)[^\\n]*\\n?", ""),
-            ("!?\\[([^\\]]*)\\]\\([^)]*\\)", "$1"),
-            ("(?m)^[ \\t]{0,3}#{1,6}[ \\t]+", ""),
-            ("(`+)(.+?)\\1", "$2"),
-            ("(\\*{1,3})(?=\\S)(.+?)(?<=\\S)\\1", "$2"),
-            ("(?<!\\w)(_{1,3})(?=\\S)(.+?)(?<=\\S)\\1(?!\\w)", "$2"),
-            ("~~(?=\\S)(.+?)(?<=\\S)~~", "$1"),
-        ]
-
-        return rules.reduce(text) { result, rule in
-            result.replacingOccurrences(of: rule.pattern, with: rule.template, options: .regularExpression)
-        }
     }
 
     /// Applies `transform` to the lines of `text`, joining them with the text's first line ending

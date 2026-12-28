@@ -35,7 +35,7 @@ extension ClippingTransform
         switch self
         {
         case .uppercase, .lowercase, .titleCase, .camelCase, .snakeCase, .kebabCase: return .letterCase
-        case .prettyJSON, .minifiedJSON, .stripMarkdown, .stripHTML, .markdownQuote, .fillPlaceholders: return .format
+        case .prettyJSON, .minifiedJSON, .stripMarkdown, .stripHTML, .markdownQuote, .markdownToHTML, .fillPlaceholders: return .format
         case .urlEncode, .urlDecode, .base64Encode, .base64Decode, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .sha256, .jsonEscape: return .encoding
         case .trimWhitespace, .singleLine, .smartPunctuation, .sortLines, .removeDuplicateLines: return .lines
         case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers: return .contents
@@ -70,6 +70,7 @@ extension ClippingTransform
         case .jsonEscape: return "curlybraces"
         case .stripHTML: return "chevron.left.forwardslash.chevron.right"
         case .markdownQuote: return "text.quote"
+        case .markdownToHTML: return "chevron.left.forwardslash.chevron.right"
         }
     }
 }
@@ -89,7 +90,7 @@ private extension ClippingTransform
     var isHiddenWhenUnavailable: Bool {
         switch self
         {
-        case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .fillPlaceholders, .stripHTML: return true
+        case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .fillPlaceholders, .stripHTML, .markdownToHTML: return true
         default: return false
         }
     }
@@ -126,13 +127,26 @@ extension PasteboardItem
             guard let self, let text = self.contentText else { return completionHandler([]) }
             let formatActions = self.makeFormatActions(for: text, onCopy: onCopy)
 
+            // Code has marks and indents that only look like Markdown.
+            let isCode = if case .code = ClippingKind(self) { true } else { false }
+
             DispatchQueue.global(qos: .userInitiated).async {
-                let previews = Dictionary(uniqueKeysWithValues: ClippingTransform.allCases.map { ($0, $0.preview(of: text)) })
-                DispatchQueue.main.async { completionHandler(formatActions + Self.makeCustomFilterMenu(for: text, onCopy: onCopy) + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
+                let document = isCode ? nil : MarkdownDocument(text).flatMap { $0.isFormatted ? $0 : nil }
+                let previews = Dictionary(uniqueKeysWithValues: ClippingTransform.allCases.map { ($0, $0 == .markdownToHTML && document == nil ? nil : $0.preview(of: text)) })
+                DispatchQueue.main.async { completionHandler(Self.makeRichTextAction(for: document, onCopy: onCopy) + formatActions + Self.makeCustomFilterMenu(for: text, onCopy: onCopy) + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
             }
         }
 
         return UIMenu(title: NSLocalizedString("Copy As", comment: ""), image: UIImage(systemName: "wand.and.sparkles"), children: [actions])
+    }
+
+    @MainActor private static func makeRichTextAction(for document: MarkdownDocument?, onCopy: (() -> Void)?) -> [UIMenuElement]
+    {
+        guard let document else { return [] }
+        return [UIAction(title: NSLocalizedString("Rich Text", comment: ""), subtitle: NSLocalizedString("Formatted from Markdown", comment: ""), image: UIImage(systemName: "textformat")) { _ in
+            UIPasteboard.general.copyResult(document)
+            onCopy?()
+        }]
     }
 
     /// Copies that depend on what the clipping is, not only on its text.
@@ -148,9 +162,13 @@ extension PasteboardItem
 
         var actions = [UIAction]()
 
-        if self.representations.contains(where: { $0.type == .attributedText })
+        if let representation = self.representations.first(where: { $0.type == .attributedText })
         {
             actions.append(action(NSLocalizedString("Plain Text", comment: ""), "text.alignleft", text))
+            if text.utf8.count <= 500_000, let markdown = representation.attributedStringValue?.markdown, !markdown.isEmpty
+            {
+                actions.append(action(NSLocalizedString("Markdown", comment: ""), "number", markdown))
+            }
         }
 
         if let color = self.color
