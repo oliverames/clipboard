@@ -184,7 +184,8 @@ extension DatabaseManager
     @MainActor func takeOffShelves(_ items: [PasteboardItem])
     {
         guard items.filter({ !$0.isGone && $0.takeOffShelves() }).count > 0 else { return }
-        try? self.saveViewContext()
+        // It happens by itself, so it isn't the next thing Undo should reverse.
+        try? self.saveViewContext(canUndo: false)
     }
 }
 
@@ -192,13 +193,20 @@ extension DatabaseManager
 
 extension PasteboardItem
 {
-    func dragItems() -> [UIDragItem]
+    /// Whether the last drag ended in the app's own search field, which reads a clipping as another app would.
+    @MainActor static var wasDroppedInApp = false
+
+    @MainActor func dragItems() -> [UIDragItem]
     {
+        Self.wasDroppedInApp = false
         let itemURL = self.objectID.uriRepresentation()
 
         // Another app can only read what's dragged once it's dropped there. Lists in the sidebar read just the identifier below.
         let itemProviders = self.itemProviders(onLoad: {
-            DispatchQueue.main.async { DatabaseManager.shared.clipping(at: itemURL).map { DatabaseManager.shared.takeOffShelves([$0]) } }
+            DispatchQueue.main.async {
+                guard !PasteboardItem.wasDroppedInApp else { return }
+                DatabaseManager.shared.clipping(at: itemURL).map { DatabaseManager.shared.takeOffShelves([$0]) }
+            }
         })
 
         return itemProviders.map { (itemProvider) in
@@ -206,6 +214,14 @@ extension PasteboardItem
             itemProvider.registerDataRepresentation(forTypeIdentifier: PasteboardItem.dragIdentifier, visibility: .ownProcess) { $0(itemURL.dataRepresentation, nil); return nil }
             return UIDragItem(itemProvider: itemProvider)
         }
+    }
+}
+
+extension HistoryViewController: UITextDropDelegate
+{
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest)
+    {
+        PasteboardItem.wasDroppedInApp = drop.dropSession.localDragSession != nil
     }
 }
 

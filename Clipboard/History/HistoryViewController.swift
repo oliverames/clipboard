@@ -192,6 +192,7 @@ class HistoryViewController: UIViewController
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.searchResultsUpdater = self
         searchController.searchBar.placeholder = NSLocalizedString("Search Clippings", comment: "")
+        searchController.searchBar.searchTextField.textDropDelegate = self
         self.navigationItem.searchController = searchController
         self.navigationItem.hidesSearchBarWhenScrolling = false
         // At the bottom, the field would cover the last clippings.
@@ -434,6 +435,8 @@ extension HistoryViewController
         self.setLayoutMode(HistoryLayout.saved)
         self.applySnapshot(animated: false)
         self.refreshFilterBar()
+        // The list may have been edited in the other layout.
+        self.updateNavigationItems()
     }
 
     func presentSettings(from sender: UIBarButtonItem)
@@ -1036,13 +1039,7 @@ extension HistoryViewController
     func share(_ items: [PasteboardItem], from sourceView: UIView? = nil)
     {
         Task {
-            var activityItems = [Any]()
-            for item in items where !item.isGone { activityItems += await item.activityItems() }
-
-            let activityViewController = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
-            activityViewController.completionWithItemsHandler = { (_, isCompleted, _, _) in
-                if isCompleted { DatabaseManager.shared.takeOffShelves(items) }
-            }
+            let activityViewController = await UIActivityViewController.sharing(items)
             activityViewController.popoverPresentationController?.sourceView = sourceView ?? self.view
             activityViewController.popoverPresentationController?.sourceRect = sourceView?.bounds ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
             self.present(activityViewController, animated: true, completion: nil)

@@ -129,7 +129,11 @@ public extension PasteboardItem
     func takeOffShelves() -> Bool
     {
         let shelves = self.lists.filter(\.emptiesWithUse)
+        guard !shelves.isEmpty else { return false }
+
         shelves.forEach { self.mutableSetValue(forKey: "lists").remove($0) }
-        return !shelves.isEmpty
+        // The shelf may have been all that kept it.
+        if self.isPastHistoryLimit { self.returnToHistory() }
+        return true
     }
 }
