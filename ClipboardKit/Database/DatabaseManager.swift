@@ -846,6 +846,18 @@ extension DatabaseManager
                     }
                 }
                 
+                // Copies collected for the Paste Stack each need a clipping of their own, even when two are the same.
+                var repeatedItem: PasteboardItem?
+                if !isAddedToPreviousItem, UserDefaults.shared.movesRepeatedCopies, !PasteStack.current.isCollecting,
+                   let item = try pasteboardItem.earlierCopy(isFromShortcut: isFromShortcut, in: context)
+                {
+                    item.date = pasteboardItem.date
+                    if let listID, let list = try? context.existingObject(with: listID) { item.mutableSetValue(forKey: "lists").add(list) }
+                    context.delete(pasteboardItem)
+                    repeatedItem = item
+                    isAddedToPreviousItem = true
+                }
+
                 guard isAddedToPreviousItem || pasteboardItem.preferredRepresentation != nil else { throw PasteboardError.unsupportedItem }
 
                 if !isAddedToPreviousItem, UserDefaults.shared.skipsLikelySecrets || UserDefaults.shared.deletesSignInCodes, let text = pasteboardItem.contentText
@@ -868,7 +880,7 @@ extension DatabaseManager
                 try context.save()
                 if !isAddedToPreviousItem, PasteStack.current.isCollecting { PasteStack.insert(pasteboardItem, at: stackIndex) }
                 UserDefaults.shared.deletedCopyDigests = []
-                if isFromShortcut, !isAddedToPreviousItem { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
+                if isFromShortcut, let item = isAddedToPreviousItem ? repeatedItem : pasteboardItem { UserDefaults.shared.lastShortcutClippingDate = item.date }
                 
                 let center = CFNotificationCenterGetDarwinNotifyCenter()
                 CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)

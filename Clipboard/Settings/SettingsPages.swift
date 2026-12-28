@@ -252,6 +252,7 @@ struct LinkSettingsView: View
 struct HistorySettingsView: View
 {
     @State private var historyLimit = UserDefaults.shared.historyLimit
+    @State private var movesRepeatedCopies = UserDefaults.shared.movesRepeatedCopies
     @State private var isClearingRecent = false
 
     var body: some View {
@@ -267,6 +268,12 @@ struct HistorySettingsView: View
             }
 
             Section {
+                Toggle("Combine Repeated Copies", isOn: self.$movesRepeatedCopies)
+            } footer: {
+                Text("When you copy text or a link that's already in the history, it moves to the top instead of appearing twice. It keeps its title, note, pin and lists.")
+            }
+
+            Section {
                 Button("Clear Last 15 Minutes", role: .destructive) { self.isClearingRecent = true }
                     .confirmationDialog("Delete What You Copied in the Last 15 Minutes?", isPresented: self.$isClearingRecent, titleVisibility: .visible) {
                         Button("Delete", role: .destructive, action: self.clearRecentClippings)
@@ -277,6 +284,7 @@ struct HistorySettingsView: View
 
             HistoryFilesSection()
         }
+        .onChange(of: self.movesRepeatedCopies) { _, value in UserDefaults.shared.movesRepeatedCopies = value }
         .onChange(of: self.historyLimit) { _, value in
             UserDefaults.shared.historyLimit = value
             Haptics.selection()
