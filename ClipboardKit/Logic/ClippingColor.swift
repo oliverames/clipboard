@@ -25,7 +25,7 @@ public struct ClippingColor: Equatable
         {
             self.init(hex: String(text.dropFirst()))
         }
-        else if let match = text.wholeMatch(of: #/(rgb|hsl)a?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%?[\s,]+([\d.]+)%?(?:[\s,/]+([\d.]+)(%?))?\s*\)/#)
+        else if let match = text.wholeMatch(of: #/(rgb|hsl)a?\(\s*([\d.]+)(?:deg|%)?[\s,]+([\d.]+)%?[\s,]+([\d.]+)%?(?:[\s,/]+([\d.]+)(%?))?\s*\)/#)
         {
             guard let first = Double(match.2), let second = Double(match.3), let third = Double(match.4) else { return nil }
             let opacity = match.5.flatMap { Double($0) }.map { match.6 == "%" ? $0 / 100 : $0 } ?? 1

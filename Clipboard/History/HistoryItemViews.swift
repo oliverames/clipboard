@@ -456,6 +456,29 @@ struct FilterBar: View
     }
 }
 
+/// Ways to narrow a search, above its results.
+struct SearchSuggestionBar: View
+{
+    var suggestions: [SearchToken]
+    var onSelect: (SearchToken) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(self.suggestions, id: \.self) { (token) in
+                    Button { self.onSelect(token) } label: { FilterLabel(title: token.title, symbolName: token.symbolName) }
+                        .filterStyle(tint: .accentColor, isSelected: true)
+                        .accessibilityRemoveTraits(.isSelected)
+                        .accessibilityHint(Text("Narrows the search."))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
 private struct FilterLabel: View
 {
     var title: String

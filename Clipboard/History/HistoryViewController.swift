@@ -120,6 +120,7 @@ class HistoryViewController: UIViewController
     private var layoutMode = HistoryLayout.saved
     private var searchText: String?
     private var searchTokens = [SearchToken]()
+    private var searchSuggestions = [SearchToken]()
 
     private var isSearching: Bool { self.searchText?.isEmpty == false || !self.searchTokens.isEmpty }
 
@@ -951,7 +952,11 @@ extension HistoryViewController
     {
         header.contentConfiguration = UIHostingConfiguration {
             VStack(spacing: 0) {
-                if let note = self.note { HistoryNoteView(note: note) }
+                // A search needs the room for its results.
+                if let note = self.note, self.navigationItem.searchController?.isActive != true { HistoryNoteView(note: note) }
+
+                // The system's list of suggestions would cover the results.
+                if !self.searchSuggestions.isEmpty { SearchSuggestionBar(suggestions: self.searchSuggestions) { [weak self] token in self?.addSearchToken(token) } }
 
                 FilterBar(selection: self.contentFilter,
                           categories: self.availableCategories,
@@ -1967,18 +1972,15 @@ extension HistoryViewController: UISearchResultsUpdating
         self.searchText = searchBar.text
         self.searchTokens = searchBar.searchTextField.tokens.compactMap { $0.representedObject as? SearchToken }
 
-        searchController.searchSuggestions = SearchToken.suggestions(for: searchBar.text ?? "", excluding: self.searchTokens).map { (token) in
-            let item = UISearchSuggestionItem(localizedSuggestion: token.title, localizedDescription: nil, iconImage: UIImage(systemName: token.symbolName))
-            item.representedObject = token
-            return item
-        }
-
+        self.searchSuggestions = searchController.isActive ? SearchToken.suggestions(for: searchBar.text ?? "", excluding: self.searchTokens) : []
         self.applySnapshot(animated: false)
+        self.refreshFilterBar()
     }
 
-    func updateSearchResults(for searchController: UISearchController, selecting searchSuggestion: any UISearchSuggestion)
+    /// Puts a suggestion in the search field, in place of the words that brought it up.
+    func addSearchToken(_ token: SearchToken)
     {
-        guard let token = searchSuggestion.representedObject as? SearchToken else { return }
+        guard let searchController = self.navigationItem.searchController else { return }
 
         let textField = searchController.searchBar.searchTextField
         let searchToken = UISearchToken(icon: UIImage(systemName: token.symbolName), text: token.title)
@@ -1987,6 +1989,7 @@ extension HistoryViewController: UISearchResultsUpdating
         let text = token.removed(from: textField.text ?? "")
         textField.tokens = textField.tokens.filter { ($0.representedObject as? SearchToken).map(token.replaces) != true } + [searchToken]
         searchController.searchBar.text = text
+        Haptics.selection()
         self.updateSearchResults(for: searchController)
     }
 }

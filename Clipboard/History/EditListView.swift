@@ -29,7 +29,7 @@ struct EditListView: View
                 Section {
                     HStack(spacing: 14) {
                         Image(systemName: self.icon ?? ClippingList.defaultSymbolName(isSmart: self.isSmart))
-                            .font(.title2)
+                            .font(.system(size: 22)) // The tile has one size.
                             .foregroundStyle(.white)
                             .frame(width: 48, height: 48)
                             .background(self.tint, in: .rect(cornerRadius: 12, style: .continuous))
@@ -56,6 +56,7 @@ struct EditListView: View
                 Section("Symbol") {
                     self.grid(ClippingList.icons, selection: self.$icon, title: Self.title(forSymbol:)) { (icon, isSelected) in
                         Image(systemName: icon)
+                            .font(.system(size: 17))
                             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(self.tint))
                             .frame(width: 40, height: 40)
                             .background(isSelected ? AnyShapeStyle(self.tint) : AnyShapeStyle(.quaternary.opacity(0.5)), in: .rect(cornerRadius: 10, style: .continuous))

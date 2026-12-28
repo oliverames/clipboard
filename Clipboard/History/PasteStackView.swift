@@ -82,12 +82,13 @@ struct PasteStackView: View
     private func label(for item: PasteboardItem, number: Int) -> some View
     {
         let kind = ClippingKind(item, detectsCode: false)
+        let title = item.customTitle ?? item.linkURL.flatMap { LinkPreviewStore.shared.preview(for: $0)?.title } ?? item.listTitle ?? kind.title
 
         return HStack(spacing: 12) {
             NumberBadge(number: number)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text((item.listTitle ?? kind.title).prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "))
+                Text(title.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "))
                     .lineLimit(2)
 
                 // A Label would line its symbol up with a list's icon column.

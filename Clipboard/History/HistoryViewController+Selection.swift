@@ -87,7 +87,9 @@ extension HistoryViewController
             self?.merge(items)
         }
 
-        let stackButton = UIBarButtonItem(primaryAction: UIAction(title: NSLocalizedString("Paste Stack", comment: "")) { [weak self] _ in
+        // A column has no room for the words, and would drop the button.
+        let stackImage = self.isColumn ? UIImage(systemName: "square.stack.3d.up.fill") : nil
+        let stackButton = UIBarButtonItem(primaryAction: UIAction(title: NSLocalizedString("Paste Stack", comment: ""), image: stackImage) { [weak self] _ in
             PasteStack.load(items)
             self?.setSelecting(false)
             self?.confirm(NSLocalizedString("Ready to Paste in Order", comment: ""), systemImage: "square.stack.3d.up.fill")
