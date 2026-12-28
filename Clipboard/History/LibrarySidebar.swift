@@ -131,6 +131,9 @@ struct LibrarySidebar: View
                 self.row(.collection(.trash), title: NSLocalizedString("Trash", comment: ""), symbolName: "trash", count: counts.trash)
             }
 
+            self.section("Lists", self.lists.filter { !$0.isSmart }, counts: counts)
+            self.section("Smart Lists", self.lists.filter(\.isSmart), counts: counts)
+
             if !counts.categories.isEmpty
             {
                 Section("Smart Categories") {
@@ -139,9 +142,6 @@ struct LibrarySidebar: View
                     }
                 }
             }
-
-            self.section("Lists", self.lists.filter { !$0.isSmart }, counts: counts)
-            self.section("Smart Lists", self.lists.filter(\.isSmart), counts: counts)
         }
         .listStyle(.sidebar)
         .onAppear { self.model.startCounting() }

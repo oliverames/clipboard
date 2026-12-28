@@ -304,8 +304,11 @@ struct ClippingDetailView: View
         let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
 
         layout {
-            ClippingTile(kind: kind, icon: self.item.linkURL.flatMap { self.linkPreviews.preview(for: $0)?.icon }, color: self.item.color)
+            let tile = ClippingTile(kind: kind, icon: self.item.linkURL.flatMap { self.linkPreviews.preview(for: $0)?.icon }, color: self.item.color)
                 .frame(width: self.tileSize, height: self.tileSize)
+
+            // The text below can be selected, so the whole clipping is dragged by its tile.
+            tile.overlay { ClippingDragSource(item: self.item, preview: tile) }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(self.item.customTitle ?? (self.item.files.count > 1 ? self.item.filesTitle ?? kind.title : kind.title))
@@ -538,6 +541,49 @@ struct ClippingDetailView: View
         }
 
         return details
+    }
+}
+
+/// Drags a clipping with everything it holds. SwiftUI's own drag carries only one thing.
+private struct ClippingDragSource<Preview: View>: UIViewRepresentable
+{
+    var item: PasteboardItem
+    var preview: Preview
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView
+    {
+        let view = UIView()
+        let interaction = UIDragInteraction(delegate: context.coordinator)
+        interaction.isEnabled = true // It's off on iPhone.
+        view.addInteraction(interaction)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context)
+    {
+        context.coordinator.dragItems = { [item] in item.isGone || item.trashedDate != nil ? [] : item.dragItems() }
+        context.coordinator.previewView = { [preview] in UIHostingConfiguration { preview }.margins(.all, 0).makeContentView() }
+    }
+
+    final class Coordinator: NSObject, UIDragInteractionDelegate
+    {
+        var dragItems: () -> [UIDragItem] = { [] }
+        var previewView: () -> UIView = { UIView() }
+
+        func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession) -> [UIDragItem] { self.dragItems() }
+
+        func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: any UIDragSession) -> UITargetedDragPreview?
+        {
+            guard let view = interaction.view, view.window != nil else { return nil }
+
+            let preview = self.previewView()
+            preview.frame = view.bounds
+            let parameters = UIDragPreviewParameters()
+            parameters.visiblePath = UIBezierPath(roundedRect: view.bounds, cornerRadius: view.bounds.width * 0.22)
+            return UITargetedDragPreview(view: preview, parameters: parameters, target: UIDragPreviewTarget(container: view, center: CGPoint(x: view.bounds.midX, y: view.bounds.midY)))
+        }
     }
 }
 

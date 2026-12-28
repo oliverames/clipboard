@@ -38,7 +38,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 ### Capture
 - Saves text, rich text, images, links, code, contacts, calendar events, documents and media files, and keeps formats it doesn't recognize so they can be pasted again. Several things copied together stay one clipping. Empty text isn't saved. See [How capture works](#how-capture-works) for when it can.
 - Detects code snippets and colors so you can filter for them.
-- **Share sheet and drag and drop.** Share a link, text, images or documents to Clipboard from another app, and pick a list for them. Beside another app, drag clippings in and out.
+- **Share sheet and drag and drop.** Share a link, text, images or documents to Clipboard from another app, and pick a list for them. Beside another app, drag clippings in and out, or drag one from its detail screen by its icon.
 - Shows link previews with the page's photo and its sharpest icon, or the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
 
 ### Browse

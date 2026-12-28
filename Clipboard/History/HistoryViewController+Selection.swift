@@ -166,6 +166,19 @@ extension PasteboardItem
 
 // MARK: - Drag and drop
 
+extension PasteboardItem
+{
+    func dragItems() -> [UIDragItem]
+    {
+        let itemURL = self.objectID.uriRepresentation()
+        return self.itemProviders().map { (itemProvider) in
+            // Tells a list in the sidebar which clipping it is. Other apps can't see it.
+            itemProvider.registerDataRepresentation(forTypeIdentifier: PasteboardItem.dragIdentifier, visibility: .ownProcess) { $0(itemURL.dataRepresentation, nil); return nil }
+            return UIDragItem(itemProvider: itemProvider)
+        }
+    }
+}
+
 extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewDropDelegate
 {
     func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem]
@@ -173,22 +186,12 @@ extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewD
         // Several chosen clippings go together.
         guard let item = self.item(at: indexPath), !self.collection.isForRecovery else { return [] }
         let items = self.chosenObjectIDs.contains(item.objectID) ? self.chosenItems : [item]
-        return items.flatMap(self.dragItems)
+        return items.flatMap { $0.dragItems() }
     }
 
     func collectionView(_ collectionView: UICollectionView, itemsForAddingTo session: UIDragSession, at indexPath: IndexPath, point: CGPoint) -> [UIDragItem]
     {
-        return self.item(at: indexPath).map(self.dragItems) ?? []
-    }
-
-    private func dragItems(for item: PasteboardItem) -> [UIDragItem]
-    {
-        let itemURL = item.objectID.uriRepresentation()
-        return item.itemProviders().map { (itemProvider) in
-            // Tells a list in the sidebar which clipping it is. Other apps can't see it.
-            itemProvider.registerDataRepresentation(forTypeIdentifier: PasteboardItem.dragIdentifier, visibility: .ownProcess) { $0(itemURL.dataRepresentation, nil); return nil }
-            return UIDragItem(itemProvider: itemProvider)
-        }
+        return self.item(at: indexPath)?.dragItems() ?? []
     }
 
     func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool
@@ -198,6 +201,8 @@ extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewD
 
     func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession, withDestinationIndexPath destinationIndexPath: IndexPath?) -> UICollectionViewDropProposal
     {
+        (self.splitViewController as? LibrarySplitViewController)?.revealSidebar(for: session)
+
         // The newest clipping goes on top wherever it's dropped.
         return UICollectionViewDropProposal(operation: .copy, intent: .unspecified)
     }
