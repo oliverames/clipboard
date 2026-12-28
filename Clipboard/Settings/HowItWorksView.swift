@@ -71,6 +71,8 @@ struct HowItWorksView: View
                      detail: "Meant for apps that use your location. Clipboard uses it to keep running, which App Review also wouldn't accept.")
                 Fact(symbolName: "square.2.layers.3d.fill", tint: .gray, title: "Notifications and Shortcuts",
                      detail: "Both are used as Apple allows. Together they get around a closed app not seeing copies.")
+                Fact(symbolName: "square.text.square.fill", tint: .gray, title: "The widget",
+                     detail: "It also tries to read the copy whenever it runs, and Clipboard asks it to when its own extension fails. iPhones have refused that so far.")
             } header: {
                 Text("Public Features, Used Differently")
             }

@@ -241,6 +241,17 @@ final class HistoryStorageTests: XCTestCase
         }
     }
 
+    /// Only the app a file came from can open its location, so that can't stand in for the file.
+    @MainActor func testAFileOfAnUnknownTypeIsKeptInsteadOfItsLocation() async throws
+    {
+        let data = Data("?".utf8)
+        try await self.save(["com.example.unheard-of": data, "public.file-url": Data("file:///tmp/a.unheard".utf8)])
+
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(item.representations.map(\.uti), ["com.example.unheard-of"])
+        XCTAssertEqual(item.files.first?.dataValue, data)
+    }
+
     /// The background reader and the drop both go by data alone, and item providers are what the app reads.
     @MainActor func testItemProvidersKeepAnAppsOwnFormat() async throws
     {

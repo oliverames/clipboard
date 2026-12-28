@@ -228,10 +228,13 @@ struct ClipboardWidgetView: View
         switch self.family
         {
         case .systemSmall: return 0
-        case .systemLarge: return self.dynamicTypeSize.isAccessibilitySize ? 2 : (isLarge ? 3 : 4)
+        case .systemLarge: return (self.dynamicTypeSize.isAccessibilitySize ? 2 : (isLarge ? 3 : 4)) + (self.hasTallCard ? 0 : 1)
         default: return self.dynamicTypeSize.isAccessibilitySize ? 0 : (isLarge ? 2 : 3)
         }
     }
+
+    /// Words need less room than a picture, so in the large size another row takes it.
+    private var hasTallCard: Bool { self.entry.clippings.first?.image != nil }
 
     @ViewBuilder private var clippings: some View
     {
@@ -247,7 +250,8 @@ struct ClipboardWidgetView: View
         case .systemLarge:
             VStack(spacing: 8) {
                 self.link(to: newest) { WidgetCard(clipping: newest) }
-                if !others.isEmpty { self.rows(others) }
+                    .containerRelativeFrame(.vertical) { (height, _) in height * (self.hasTallCard ? 0.4 : 0.27) }
+                self.rows(others)
             }
 
         default:
@@ -279,7 +283,7 @@ struct ClipboardWidgetView: View
 
     private func link(to clipping: WidgetClipping, @ViewBuilder label: () -> some View) -> some View
     {
-        Link(destination: clipping.copyURL, label: label)
+        Link(destination: clipping.copyURL) { label() }
             .accessibilityHint(Text("Copies this clipping."))
     }
 
@@ -425,6 +429,7 @@ struct WidgetCard: View
                 Text(self.clipping.title)
                     .font(self.clipping.kind.isCode ? .caption.monospaced() : .subheadline.weight(.medium))
                     .lineLimit(hasImage ? 2 : nil)
+                    .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.leading)
                     // Hides what was copied while the phone is locked.
                     .privacySensitive()
@@ -503,7 +508,7 @@ struct ClipboardWidget: Widget
 enum ClipboardStore
 {
     /// As many as the large size shows.
-    private static let maximumClippings = 5
+    private static let maximumClippings = 6
 
     /// Enough for the widest card.
     private static let maximumPixelSize = 480
@@ -529,6 +534,8 @@ enum ClipboardStore
                 let clippings = ((try? context.fetch(fetchRequest)) ?? []).map { (item) -> WidgetClipping in
                     // Pictures are read one at a time, and only the small version stays.
                     autoreleasepool {
+                        defer { context.refresh(item, mergeChanges: false) }
+
                         let kind = ClippingKind(item, detectsCode: false)
                         var text = item.linkURL?.absoluteString ?? item.listTitle ?? kind.title
                         var image: UIImage?

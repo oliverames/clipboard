@@ -44,6 +44,6 @@ public struct ListRule: Codable, Equatable
 
         // Last, because it reads the clipping's text.
         guard !self.text.isEmpty else { return true }
-        return [item.customTitle, item.note, item.contentText, item.linkURL?.absoluteString, item.recognizedText].contains { $0?.localizedStandardContains(self.text) == true }
+        return [item.customTitle, item.note, item.searchableText, item.linkURL?.absoluteString, item.recognizedText].contains { $0?.localizedStandardContains(self.text) == true }
     }
 }

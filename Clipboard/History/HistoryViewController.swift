@@ -344,7 +344,8 @@ class HistoryViewController: UIViewController
             case .list:
                 configuration.image = UIImage(systemName: "list.bullet.rectangle")
                 configuration.text = NSLocalizedString("Empty List", comment: "")
-                configuration.secondaryText = NSLocalizedString("Touch and hold a clipping, then choose Add to List.", comment: "")
+                configuration.secondaryText = self.currentList()?.isSmart == true ? NSLocalizedString("Clippings that match its rules appear here.", comment: "")
+                    : NSLocalizedString("Touch and hold a clipping, then choose Add to List.", comment: "")
             }
         }
 
@@ -441,7 +442,13 @@ extension HistoryViewController
             guard let self, let content = self.content(for: objectID) else { return }
 
             cell.configurationUpdateHandler = { [weak self] (cell, state) in
-                cell.contentConfiguration = UIHostingConfiguration { HistoryRow(content: content, isSelecting: state.isEditing, selectionNumber: state.isEditing ? self?.selectionNumber(of: objectID) : nil) }
+                // A cell can be drawn once more after its clipping is deleted.
+                guard !content.item.isGone else { return }
+
+                let number = state.isEditing ? self?.selectionNumber(of: objectID) : nil
+                cell.accessibilityValue = number.map { String(format: NSLocalizedString("Number %d", comment: "Place in the order chosen"), $0) }
+                cell.accessibilityHint = state.isEditing ? nil : NSLocalizedString("Opens the clipping.", comment: "")
+                cell.contentConfiguration = UIHostingConfiguration { HistoryRow(content: content, isSelecting: state.isEditing, selectionNumber: number) }
                     .margins(.horizontal, 16)
                     .margins(.vertical, 8)
 
@@ -456,7 +463,13 @@ extension HistoryViewController
             guard let self, let content = self.content(for: objectID) else { return }
 
             cell.configurationUpdateHandler = { [weak self] (cell, state) in
-                cell.contentConfiguration = UIHostingConfiguration { HistoryCard(content: content, isSelected: state.isSelected, selectionNumber: state.isEditing ? self?.selectionNumber(of: objectID) : nil) }
+                // A cell can be drawn once more after its clipping is deleted.
+                guard !content.item.isGone else { return }
+
+                let number = state.isEditing ? self?.selectionNumber(of: objectID) : nil
+                cell.accessibilityValue = number.map { String(format: NSLocalizedString("Number %d", comment: "Place in the order chosen"), $0) }
+                cell.accessibilityHint = state.isEditing ? nil : NSLocalizedString("Opens the clipping.", comment: "")
+                cell.contentConfiguration = UIHostingConfiguration { HistoryCard(content: content, isSelected: state.isSelected, selectionNumber: number) }
                     .margins(.all, 0)
             }
             self.configureAccessibility(of: cell, content: content)
@@ -486,7 +499,6 @@ extension HistoryViewController
         let plainTitle = String(content.title.characters)
         cell.isAccessibilityElement = true
         cell.accessibilityLabel = content.item.accessibilityDescription(kind: content.kind, title: content.subtitle.map { plainTitle + ", " + $0 } ?? plainTitle)
-        cell.accessibilityHint = NSLocalizedString("Opens the clipping.", comment: "")
         cell.accessibilityCustomActions = self.accessibilityActions(for: content.item)
     }
 
@@ -830,7 +842,7 @@ extension HistoryViewController
             return Int64(item.files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) }).formatted(.byteCount(style: .file))
         case .text, .richText, .code:
             // Counting characters in a very long text would hold up scrolling.
-            guard let text = item.contentText else { return nil }
+            guard let text = item.searchableText else { return nil }
             let count = text.utf16.count
             guard count <= 100_000 else { return Int64(text.utf8.count).formatted(.byteCount(style: .file)) }
             let characterCount = text.count
@@ -1594,7 +1606,7 @@ extension HistoryViewController
 
     func makeAddToListMenu(for item: PasteboardItem) -> UIMenu
     {
-        var actions: [UIMenuElement] = self.fetchLists().map { list in
+        var actions: [UIMenuElement] = self.fetchLists().filter { !$0.isSmart }.map { list in
             UIAction(title: list.name, image: list.menuImage, state: item.lists.contains(list) ? .on : .off) { [weak self] _ in
                 self?.toggleMembership(of: item, in: list)
             }
@@ -1694,7 +1706,7 @@ extension HistoryViewController
             organizeActions.append(self.makeCategoryMenu(for: item))
         }
 
-        if let list = self.currentList()
+        if let list = self.currentList(), !list.isSmart
         {
             organizeActions.append(UIAction(title: String(format: NSLocalizedString("Remove from “%@”", comment: ""), list.name), image: UIImage(systemName: "minus.circle")) { [weak self] _ in
                 item.mutableSetValue(forKey: "lists").remove(list)
@@ -1972,7 +1984,7 @@ extension HistoryViewController: UISearchResultsUpdating
         let searchToken = UISearchToken(icon: UIImage(systemName: token.symbolName), text: token.title)
         searchToken.representedObject = token
 
-        let text = SearchToken.removingLastWord(from: textField.text ?? "")
+        let text = token.removed(from: textField.text ?? "")
         textField.tokens = textField.tokens.filter { ($0.representedObject as? SearchToken).map(token.replaces) != true } + [searchToken]
         searchController.searchBar.text = text
         self.updateSearchResults(for: searchController)

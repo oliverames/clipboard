@@ -74,9 +74,21 @@ enum SearchToken: Hashable
         }.prefix(3).map { $0 }
     }
 
-    /// The text without the word that became a token.
-    static func removingLastWord(from text: String) -> String
+    /// The text without the words at its end that became this token, such as "last we" for Last Week.
+    func removed(from text: String) -> String
     {
-        text.split(separator: " ", omittingEmptySubsequences: false).dropLast().joined(separator: " ")
+        let words = text.split(separator: " ").map(String.init)
+        let titleWords = self.title.split(separator: " ").map(String.init)
+
+        func matches(_ count: Int) -> Bool
+        {
+            titleWords.indices.contains { (start) in
+                let part = titleWords[start...].prefix(count)
+                return part.count == count && zip(part, words.suffix(count)).allSatisfy { $0.range(of: $1, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }
+            }
+        }
+
+        let count = (1 ... titleWords.count).last { $0 <= words.count && matches($0) } ?? 0
+        return words.dropLast(count).joined(separator: " ")
     }
 }

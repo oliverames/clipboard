@@ -321,6 +321,12 @@ public class PasteboardItemRepresentation: NSManagedObject
             representations.append(PasteboardItemRepresentation(uti: uti, url: url, context: context))
         }
 
+        if self.isOnlyFileLocation(representations), let uti = PasteboardFormats.additionalTypes(in: typeIdentifiers, loaded: []).first, let data = snapshot[uti]
+        {
+            let files = self.files(uti, data: data, name: suggestedName, in: context)
+            guard files.isEmpty else { representations.forEach(context.delete); return files }
+        }
+
         let additionalTypes = PasteboardFormats.additionalTypes(in: typeIdentifiers, loaded: representations.map(\.uti))
         guard !representations.isEmpty else
         {
@@ -331,6 +337,12 @@ public class PasteboardItemRepresentation: NSManagedObject
             guard !usedTypeIdentifiers.contains(uti), let data = snapshot[uti], data.count <= PasteboardFormats.maximumAdditionalSize else { return nil }
             return PasteboardItemRepresentation(uti: uti, data: data, type: .other, context: context)
         }
+    }
+
+    /// Only the app a file came from can open its location, so a file of a type iOS doesn't know is worth more than that.
+    private static func isOnlyFileLocation(_ representations: [PasteboardItemRepresentation]) -> Bool
+    {
+        !representations.isEmpty && representations.allSatisfy { $0.type == .url && $0.urlValue?.isFileURL == true }
     }
 
     /// A document takes the place of its picture, which would count as a second file.
@@ -405,7 +417,7 @@ public class PasteboardItemRepresentation: NSManagedObject
         for (index, itemProvider) in itemProviders.enumerated()
         {
             let types = itemProvider.registeredTypeIdentifiers
-            if let name = itemProvider.suggestedName { snapshots[index][UTI.suggestedName] = Data(name.utf8) }
+            if let name = itemProvider.suggestedName { lock.withLock { snapshots[index][UTI.suggestedName] = Data(name.utf8) } }
 
             for type in PasteboardFormats.wantedTypes(in: types, isNamed: itemProvider.suggestedName != nil || types.contains(UTType.fileURL.identifier))
             {
@@ -572,7 +584,8 @@ public class PasteboardItemRepresentation: NSManagedObject
         /// Reads the formats that only matter for pasting. The copy doesn't wait long for them.
         func loadAdditionalTypes(besides representations: [PasteboardItemRepresentation])
         {
-            let additionalTypes = PasteboardFormats.additionalTypes(in: typeIdentifiers, loaded: representations.map(\.uti))
+            let needsFile = representations.isEmpty || self.isOnlyFileLocation(representations)
+            let additionalTypes = PasteboardFormats.additionalTypes(in: typeIdentifiers, loaded: needsFile ? [] : representations.map(\.uti))
             guard !additionalTypes.isEmpty else { return completionHandler(representations) }
 
             var additional = [String: Data]()
@@ -583,9 +596,12 @@ public class PasteboardItemRepresentation: NSManagedObject
                 guard !isFinished else { return }
                 isFinished = true
 
-                guard !representations.isEmpty else
+                guard !needsFile else
                 {
-                    return completionHandler(additional.first.map { self.files($0.key, data: $0.value, name: itemProvider.suggestedName, in: context) } ?? [])
+                    let files = additional.first.map { self.files($0.key, data: $0.value, name: itemProvider.suggestedName, in: context) } ?? []
+                    guard !files.isEmpty else { return completionHandler(representations) }
+                    representations.forEach(context.delete)
+                    return completionHandler(files)
                 }
 
                 completionHandler(representations + additionalTypes.compactMap { (uti) in

@@ -46,6 +46,7 @@ struct ClippingColorTests
         let saved = try JSONDecoder().decode(CustomFilter.self, from: JSONEncoder().encode(filter))
         #expect(saved.apply(to: "  Ames, Oliver ") == "“Oliver Ames”")
         #expect(CustomFilter(name: "", steps: [.transform(.prettyJSON), .transform(.uppercase)]).apply(to: "not JSON") == nil)
+        #expect(CustomFilter(name: "", steps: [.transform(.stripHTML), .transform(.uppercase)]).apply(to: "plain") == "PLAIN")
         #expect(!CustomFilter.Step.replace(find: "(", replacement: "", isPattern: true).isValid)
     }
 

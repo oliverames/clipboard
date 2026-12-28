@@ -46,9 +46,6 @@ extension HistoryViewController
         let selected = (self.collectionView.indexPathsForSelectedItems ?? []).compactMap { self.dataSource.itemIdentifier(for: $0) }
         self.chosenObjectIDs = self.chosenObjectIDs.filter(selected.contains) + selected.filter { !self.chosenObjectIDs.contains($0) }
         self.updateSelectionItems()
-
-        // Taking one out moves the rest up.
-        self.collectionView.visibleCells.forEach { $0.setNeedsUpdateConfiguration() }
     }
 
     /// A clipping's place in the order chosen, counting from 1.
@@ -64,6 +61,9 @@ extension HistoryViewController
             self.navigationItem.title = self.title(for: self.collection)
             return self.setToolbarItems(nil, animated: false)
         }
+
+        // Taking one out moves the rest up.
+        self.collectionView.visibleCells.forEach { $0.setNeedsUpdateConfiguration() }
 
         let items = self.chosenItems
         self.navigationItem.title = items.isEmpty ? NSLocalizedString("Select Clippings", comment: "") : String(format: NSLocalizedString("%d Selected", comment: ""), items.count)

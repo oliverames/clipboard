@@ -55,6 +55,8 @@ public extension CustomFilter.Step
     {
         switch self
         {
+        // With nothing to clean up, the text is already what these make.
+        case .transform(let transform) where [.cleanLinks, .fillPlaceholders, .stripHTML].contains(transform): return transform.apply(to: text) ?? text
         case .transform(let transform): return transform.apply(to: text)
         case .surround(let before, let after): return before + text + after
         case .replace(let find, _, _) where find.isEmpty: return text

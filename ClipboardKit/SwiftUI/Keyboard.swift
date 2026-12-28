@@ -197,7 +197,7 @@ private extension Keyboard
             return items.filter { $0.lists.contains { $0.objectID == objectID } }
         case .search:
             return items.filter { (item) in
-                [item.customTitle, item.contentText, item.recognizedText].contains { $0?.localizedStandardContains(self.typedWord) == true }
+                [item.customTitle, item.searchableText, item.recognizedText].contains { $0?.localizedStandardContains(self.typedWord) == true }
             }
         }
     }

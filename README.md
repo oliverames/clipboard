@@ -101,7 +101,7 @@ App Review's rules allow only public interfaces ([guideline 2.5.1](https://devel
 | `PBServerConnection` and the `com.apple.pasteboard.changed` notification | Hearing that something was copied while another app is in front. It says that there was a copy, not what it was | No copy is noticed in the background | [PasteboardMonitor.swift](Clipboard/Pasteboard/PasteboardMonitor.swift) |
 | `PBServerConnection` and `PBItem` | Reading a copy, in every format it has, while Clipboard is on screen | `UIPasteboard`, the public way, reads it | [PasteboardDaemonReader.m](Clipboard/Pasteboard/PasteboardDaemonReader.m) |
 | `com.apple.springboard.lockstate` | Knowing that the iPhone locked, to take the notification off the Lock Screen | The public signal is used, which needs a passcode and can come later | [LockMonitor.swift](Clipboard/Pasteboard/LockMonitor.swift) |
-| `NSExtension`'s host methods | Starting Clipboard's own extension to read a copy. It's only tried with Save by Itself chosen and notifications off, and iPhones have refused the read so far | Nothing changes | [CaptureExtensionClient.m](Clipboard/Pasteboard/CaptureExtensionClient.m) |
+| `NSExtension`'s host methods | Starting Clipboard's own extension to read a copy. It's only tried with Save by Itself chosen and notifications off, and iPhones have refused the read so far | The widget is asked to try instead | [CaptureExtensionClient.m](Clipboard/Pasteboard/CaptureExtensionClient.m) |
 | `UIApplication.sharedApplication` from the keyboard | Opening Clipboard from its keyboard, which extensions aren't allowed to do | Open the app from the Home Screen | [Keyboard.swift](ClipboardKit/SwiftUI/Keyboard.swift) |
 
 The app looks these up by name while it runs, and the first is assembled from pieces, as in Clip. They're all named here so nobody has to find them in the code.
@@ -110,6 +110,7 @@ The app looks these up by name while it runs, and the first is assembled from pi
 
 - **Location.** Always access and the `location` background mode keep the app running. It asks for updates only for that, and drops them. Apple allows background modes only for what they're meant for ([guideline 2.5.4](https://developer.apple.com/app-store/review/guidelines/#software-requirements)), so this alone would fail App Review.
 - **Notifications and Shortcuts.** iOS shows a copy to a notification that's pulled down and to a Shortcuts automation, but not to a closed app. Clipboard's notification is there to start one or the other. Both use public interfaces.
+- **The widget.** It tries to read the clipboard whenever it runs, and Clipboard reloads it for that when its own extension fails. iPhones have refused that read too.
 
 ### What it doesn't do
 
@@ -128,7 +129,7 @@ The guide starts by saying what the app does behind the scenes, then:
 
 ### Adding the widget
 
-The widget is optional. It shows your latest clippings as cards, with pictures for images and links: one in the small size, three in the medium, six in the large. Tap a card in the medium or large size, and Clipboard opens and copies it. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
+The widget is optional. It shows your newest clipping as a card, with a picture for an image or a link, and older ones in rows: one clipping in the small size, four in the medium, five or six in the large. Tap one in the medium or large size, and Clipboard opens and copies it. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
 
 ## Privacy
 

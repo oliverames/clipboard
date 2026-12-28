@@ -483,7 +483,7 @@ public class DatabaseManager
             if item.expiredDate == nil
             {
                 item.expiredDate = now
-                item.expiredSize = autoreleasepool { Int64(item.files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) }) }
+                item.expiredSize = autoreleasepool { Int64(item.representations.reduce(0) { $0 + ($1.dataValue?.count ?? 0) }) }
             }
 
             if now.timeIntervalSince(item.expiredDate ?? now) > Self.recoveryPeriod
@@ -798,10 +798,15 @@ extension DatabaseManager
                 {
                     if pasteboardItem.isIdentical(to: previousItem)
                     {
-                        // It's here already, but not in the list it was saved to.
-                        guard let listID, let list = try? context.existingObject(with: listID) as? ClippingList, !previousItem.lists.contains(list) else { throw PasteboardError.duplicateItem }
+                        // A shortcut saves the words without the formats of the app they came from.
+                        let hasNewFormats = previousItem.date == UserDefaults.shared.lastShortcutClippingDate && !previousItem.isMarkedForDeletion
+                            && previousItem.trashedDate == nil && previousItem.addContent(from: pasteboardItem)
 
-                        previousItem.mutableSetValue(forKey: "lists").add(list)
+                        // It's here already, but maybe not in the list it was saved to.
+                        let list = listID.flatMap { try? context.existingObject(with: $0) as? ClippingList }.flatMap { previousItem.lists.contains($0) ? nil : $0 }
+                        guard hasNewFormats || list != nil else { throw PasteboardError.duplicateItem }
+
+                        if let list { previousItem.mutableSetValue(forKey: "lists").add(list) }
                         context.delete(pasteboardItem)
                         isAddedToPreviousItem = true
                     }

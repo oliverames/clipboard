@@ -90,7 +90,8 @@ struct PasteStackView: View
                 Text((item.listTitle ?? kind.title).prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "))
                     .lineLimit(2)
 
-                Label(kind.title, systemImage: kind.symbolName)
+                // A Label would line its symbol up with a list's icon column.
+                Text("\(Image(systemName: kind.symbolName)) \(kind.title)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

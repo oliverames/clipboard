@@ -24,6 +24,11 @@ public extension PasteboardItem
         return representation.stringValue ?? representation.attributedStringValue?.string ?? representation.urlValue?.absoluteString
     }
 
+    /// The text to search or measure. It takes the copy's plain text when there is one, because reading formatted text is slow.
+    var searchableText: String? {
+        self.combinedText ?? self.representations.first { $0.type == .text && $0.itemIndex == 0 }?.stringValue ?? self.contentText
+    }
+
     /// What to call the clipping when it has no text: a document's name, or how many images or documents there are.
     var filesTitle: String? {
         guard let type = self.preferredRepresentation?.type, type == .image || type == .document else { return nil }
