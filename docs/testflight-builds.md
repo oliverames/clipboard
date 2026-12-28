@@ -8,6 +8,7 @@ Also run `scripts/sign-shortcut.sh`, which needs a Mac signed in to iCloud. With
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (26) | 2026-12-27 | a325947 | Saves documents and sets of images, runs the shortcut again after a missed copy, keeps older clippings for up to 30 days, catches more passwords, copies from the widget, finishes the iPhone Duo layout and the wider icon, and asks about copies that may be from a pause. Crash reporting is on again. |
 | 1.2 (25) | 2026-12-27 | 92e6595 | Opening the app doesn't paste a copy the shortcut already saved. Formatting is kept when an older shortcut saves the words first, late answers get their own message, and missed copies are reported more accurately. Crash reporting is off. |
 | 1.2 (24) | 2026-12-27 | 3e6bf6b | The shortcut saves a copied link without opening it, and ships in the app with its trigger. A note tells people with an older shortcut that images need the new one. Links stored in iOS's own format keep their address. Crash reporting is off. |
 | 1.2 (23) | 2026-12-27 | 409ac7e | Stops the history sliding sideways on a closed iPhone Duo. A banner is the default way to save, and its notification goes within about 10 seconds and when the phone locks. Save by Itself is marked experimental. Crash reporting is off. |
@@ -25,6 +26,12 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 26 delivery
+
+Archived December 27 from clean main `a325947`, and uploaded after the tests passed on that commit. The app and its four extensions report 1.2 (26), share the App Group, and pass strict signature checks. The exported app holds the signed shortcut, unchanged since build 25, and `--verify-app` passes, so crash reporting is on for the first time since build 19. Apple's validation and upload succeeded (delivery `dc65735d-99d4-4add-98df-484b52368a34`). IPA SHA-256: `b1c17c2cabdf20ac06644e71dc1600506001bdc311b551967ecd4d4e683c1476`.
+
+App Store Connect confirms the build is `VALID`, for the internal group only, with its testing notes saved. It shipped without a phone test, and the notes say so. The phone checks are in #20.
 
 ## Build 25 delivery
 
