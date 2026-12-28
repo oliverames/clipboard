@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CB9700000000000000000437 /* ClippingArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000337 /* ClippingArchiveTests.swift */; };
+		CB9700000000000000000436 /* HistoryFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000336 /* HistoryFiles.swift */; };
+		CB9700000000000000000435 /* ClippingArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000335 /* ClippingArchive.swift */; };
 		CC9700000000000000000020 /* ClipboardKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BFC9E65022B1A22700974663 /* ClipboardKit.framework */; };
 		CB9700000000000000000030 /* BackgroundSavingStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002F /* BackgroundSavingStatus.swift */; };
 		CB9700000000000000000201 /* SavingGap.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000101 /* SavingGap.swift */; };
@@ -267,6 +270,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CB9700000000000000000337 /* ClippingArchiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingArchiveTests.swift; sourceTree = "<group>"; };
+		CB9700000000000000000336 /* HistoryFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFiles.swift; sourceTree = "<group>"; };
+		CB9700000000000000000335 /* ClippingArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingArchive.swift; sourceTree = "<group>"; };
 		CB970000000000000000002F /* BackgroundSavingStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingStatus.swift; sourceTree = "<group>"; };
 		CB9700000000000000000101 /* SavingGap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavingGap.swift; sourceTree = "<group>"; };
 		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
@@ -518,6 +524,7 @@
 				CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */,
 				CB97000000000000000000E4 /* HistoryStorageTests.swift */,
 				CB9700000000000000000333 /* SyncTests.swift */,
+				CB9700000000000000000337 /* ClippingArchiveTests.swift */,
 				CB9800000000000000000032 /* HTMLReaderTests.swift */,
 				CB9800000000000000000040 /* HistoryLayoutTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
@@ -829,6 +836,7 @@
 				BFEF44AB2398693300095A92 /* ForwardingNavigationController.swift */,
 				94A4F19F830E721034BA7139 /* ReservedRegion.swift */,
 				BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */,
+				CB9700000000000000000336 /* HistoryFiles.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -870,6 +878,7 @@
 				CB9700000000000000000301 /* LinkCleaner.swift */,
 				CB9700000000000000000318 /* PasteboardFormats.swift */,
 				CB9700000000000000000315 /* CustomFilter.swift */,
+				CB9700000000000000000335 /* ClippingArchive.swift */,
 				CB9700000000000000000314 /* ListRule.swift */,
 				CB9700000000000000000307 /* ClippingColor.swift */,
 				CB9700000000000000000306 /* PasteStack.swift */,
@@ -1206,6 +1215,7 @@
 				CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */,
 				CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */,
 				CB9700000000000000000433 /* SyncTests.swift in Sources */,
+				CB9700000000000000000437 /* ClippingArchiveTests.swift in Sources */,
 				CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */,
 				CB9800000000000000000041 /* HistoryLayoutTests.swift in Sources */,
 				CB9800000000000000000042 /* HistoryLayout.swift in Sources */,
@@ -1286,6 +1296,7 @@
 				BF0BDE5A22B4771300E1419D /* SettingsViewController.swift in Sources */,
 				CB9700000000000000000417 /* CustomFiltersView.swift in Sources */,
 				CB9700000000000000000434 /* SettingsPages.swift in Sources */,
+				CB9700000000000000000436 /* HistoryFiles.swift in Sources */,
 				CB9700000000000000000420 /* HowItWorksView.swift in Sources */,
 				0F0B9A58B8CE46769A608FF3 /* OnboardingViewController.swift in Sources */,
 			);
@@ -1303,6 +1314,7 @@
 				CB9700000000000000000401 /* LinkCleaner.swift in Sources */,
 				CB9700000000000000000418 /* PasteboardFormats.swift in Sources */,
 				CB9700000000000000000415 /* CustomFilter.swift in Sources */,
+				CB9700000000000000000435 /* ClippingArchive.swift in Sources */,
 				CB9700000000000000000414 /* ListRule.swift in Sources */,
 				CB9700000000000000000407 /* ClippingColor.swift in Sources */,
 				CB9700000000000000000406 /* PasteStack.swift in Sources */,

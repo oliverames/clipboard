@@ -274,6 +274,8 @@ struct HistorySettingsView: View
                         Text("Pinned clippings, favorites and clippings in a list stay. You can't undo this.")
                     }
             }
+
+            HistoryFilesSection()
         }
         .onChange(of: self.historyLimit) { _, value in
             UserDefaults.shared.historyLimit = value

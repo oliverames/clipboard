@@ -1290,7 +1290,10 @@ extension HistoryViewController
             ]
             let shelfMenu = list?.emptiesWithUse == true ? [UIMenu(options: .displayInline, children: shelfActions)] : []
 
-            let listMenu = UIMenu(children: colorMenu + shelfMenu + lockActions + [
+            // A locked list stays on this device.
+            let exportActions = list?.isLocked == false ? [UIAction(title: NSLocalizedString("Export List…", comment: ""), image: UIImage(systemName: "square.and.arrow.up.on.square")) { [weak self] _ in self?.exportCurrentList() }] : []
+
+            let listMenu = UIMenu(children: colorMenu + shelfMenu + lockActions + exportActions + [
                 UIAction(title: NSLocalizedString("Edit List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
                     if let list { self?.presentListEditor(for: list, isSmart: list.isSmart) }
                 },
@@ -1544,6 +1547,30 @@ extension HistoryViewController
             }
         }, name: list?.name ?? "", icon: list?.icon, color: list?.color, rule: list?.rule ?? ListRule(), isLocked: list?.isLocked ?? false, isShelf: list?.isShelf ?? false)
         self.present(UIHostingController(rootView: view), animated: true)
+    }
+
+    func exportCurrentList()
+    {
+        guard let list = self.currentList(), !list.isLocked else { return }
+        let clippings = (self.fetchedResultsController.fetchedObjects ?? []).map(\.objectID)
+
+        Task {
+            do
+            {
+                let url = try await HistoryFiles.export(listID: list.objectID, named: list.name, clippings: clippings)
+                let activityViewController = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                activityViewController.completionWithItemsHandler = { (_, _, _, _) in HistoryFiles.deleteExports() }
+                activityViewController.popoverPresentationController?.sourceItem = self.navigationItem.leftBarButtonItems?.last
+                self.present(activityViewController, animated: true)
+            }
+            catch
+            {
+                Diagnostics.shared.log("Failed to export a list: \((error as NSError).domain) \((error as NSError).code)")
+                let alertController = UIAlertController(title: NSLocalizedString("Couldn't Export the List", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
+                alertController.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))
+                self.present(alertController, animated: true)
+            }
+        }
     }
 
     func deleteCurrentList()
