@@ -412,7 +412,7 @@ struct SystemSettingsView: View
             Section {
                 Toggle("Allow Shortcuts Access", isOn: self.$allowsShortcutsHistory)
             } footer: {
-                Text("Lets shortcuts get your newest text clipping, or the next one from the Paste Stack. It only works while your iPhone is unlocked.")
+                Text("Lets shortcuts search your clippings, get the newest one, or take the next one from the Paste Stack. It only works while your iPhone is unlocked.")
             }
         }
         .onChange(of: self.showsInSpotlight) { _, value in

@@ -34,6 +34,17 @@ final class HistoryStorageTests: XCTestCase
         UserDefaults.shared.deletedCopyDigests = []
     }
 
+    @MainActor func testAShortcutFindsClippingsByEveryWord() throws
+    {
+        let item = PasteboardItem.make(item: "Café order for Tuesday" as NSString, date: Date(), context: self.context)
+        item.note = "Paid"
+
+        XCTAssertTrue(item.contains(words: ""))
+        XCTAssertTrue(item.contains(words: "tuesday cafe paid"))
+        XCTAssertFalse(item.contains(words: "tuesday lunch"))
+        XCTAssertFalse(item.contains(words: "ordr"), "The app's search would match this")
+    }
+
     @MainActor func testALockedListHidesItsClippingsAndKeepsThem() throws
     {
         let list = ClippingList(name: "Locked", context: self.context)

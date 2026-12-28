@@ -359,6 +359,18 @@ public extension PasteboardItem
         self.representations.filter(\.type.isFile).sorted { $0.itemIndex < $1.itemIndex }
     }
 
+    /// What a search looks through: the text or file names, the words in images, the title and the note.
+    var searchableText: String {
+        [self.linkURL?.absoluteString ?? self.contentText ?? self.filesTitle, self.recognizedText, self.customTitle, self.note].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    /// Whether every word is somewhere in the clipping, as typed. A shortcut runs unseen, so it doesn't get the app's looser matches.
+    func contains(words: String) -> Bool
+    {
+        let text = self.searchableText
+        return words.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains($0) }
+    }
+
     @nonobjc class func fetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         return NSFetchRequest<PasteboardItem>(entityName: "PasteboardItem")

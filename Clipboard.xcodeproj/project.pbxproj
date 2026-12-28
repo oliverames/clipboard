@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CB9700000000000000000439 /* ClippingSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000329 /* ClippingSource.swift */; };
+		CB9700000000000000000438 /* ClippingIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000338 /* ClippingIntents.swift */; };
 		CB9700000000000000000437 /* ClippingArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000337 /* ClippingArchiveTests.swift */; };
 		CB9700000000000000000436 /* HistoryFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000336 /* HistoryFiles.swift */; };
 		CB9700000000000000000435 /* ClippingArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000335 /* ClippingArchive.swift */; };
@@ -270,6 +272,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CB9700000000000000000338 /* ClippingIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingIntents.swift; sourceTree = "<group>"; };
 		CB9700000000000000000337 /* ClippingArchiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingArchiveTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000336 /* HistoryFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFiles.swift; sourceTree = "<group>"; };
 		CB9700000000000000000335 /* ClippingArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingArchive.swift; sourceTree = "<group>"; };
@@ -845,6 +848,7 @@
 			isa = PBXGroup;
 			children = (
 				A6B89B7FCC129DFBDADB003A /* ClipIntents.swift */,
+				CB9700000000000000000338 /* ClippingIntents.swift */,
 			);
 			path = Intents;
 			sourceTree = "<group>";
@@ -1279,6 +1283,8 @@
 				FE3D0E4E8567A67E142FE4F8 /* DemoClippings.swift in Sources */,
 				66F0BC5BEC0EE57370CE1096 /* ClippingDetailViewController.swift in Sources */,
 				4759DDA5D0700B3E5AA0CC63 /* ClipIntents.swift in Sources */,
+				CB9700000000000000000438 /* ClippingIntents.swift in Sources */,
+				CB9700000000000000000439 /* ClippingSource.swift in Sources */,
 				CB970000000000000000002E /* WidgetIntents.swift in Sources */,
 				BFF9E4932555F4F40052B1B2 /* LocationManager.swift in Sources */,
 				CB9700000000000000000021 /* CopyNotifier.swift in Sources */,

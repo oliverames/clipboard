@@ -2,7 +2,7 @@
 //  ClippingSource.swift
 //  ClipboardReader
 //
-//  What a widget shows: the newest clippings, or those in one place.
+//  What a widget shows and a shortcut searches: the newest clippings, or those in one place.
 //
 
 import AppIntents
