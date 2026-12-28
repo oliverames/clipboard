@@ -32,6 +32,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DispatchQueue.main.async { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
         }, CFNotificationName.didChangePasteStack.rawValue, nil, .deliverImmediately)
         
+        PasteStackActivityController.shared.start()
+
         UserDefaults.shared.registerAppDefaults()
         SavingGap.startTracking()
         

@@ -5,6 +5,7 @@
 //  The widget's buttons, which also work as Shortcuts actions. The app and the widget both compile this file.
 //
 
+import ActivityKit
 import AppIntents
 import CoreData
 import WidgetKit
@@ -103,6 +104,22 @@ struct TrashLatestClippingIntent: AppIntent
 
         DatabaseManager.shared.reloadWidget()
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangePasteboard, nil, nil, true)
+        return .result()
+    }
+}
+
+/// The button in the Paste Stack's Live Activity. iOS runs this kind of intent in the app, which it starts if it has to.
+struct ClearPasteStackIntent: LiveActivityIntent
+{
+    static let title: LocalizedStringResource = "Clear Paste Stack"
+    static let isDiscoverable = false
+
+    static var supportedModes: IntentModes { .background }
+
+    func perform() async throws -> some IntentResult
+    {
+        PasteStack.clear()
+        for activity in Activity<PasteStackAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
         return .result()
     }
 }

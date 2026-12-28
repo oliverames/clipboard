@@ -486,6 +486,7 @@ struct ClipboardWidgetBundle: WidgetBundle
         ClipboardWidget()
         PauseSavingControl()
         SaveCopyControl()
+        PasteStackLiveActivity()
     }
 }
 
