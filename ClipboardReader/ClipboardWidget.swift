@@ -82,6 +82,10 @@ struct WidgetClipping: Identifiable
     var date: Date
     var image: UIImage?
     var color: ClippingColor?
+    var category: SmartCategory?
+
+    var symbolName: String { self.category?.symbolName ?? self.kind.symbolName }
+    var tint: Color { self.category?.color ?? self.kind.color }
 
     /// Opens the app, which copies the clipping. A widget can't write to the pasteboard itself.
     var copyURL: URL {
@@ -101,18 +105,18 @@ struct WidgetClipping: Identifiable
     }
 
     static let samples: [WidgetClipping] = {
-        func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil, color: ClippingColor? = nil) -> WidgetClipping
+        func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil, color: ClippingColor? = nil, category: SmartCategory? = nil) -> WidgetClipping
         {
-            WidgetClipping(id: URL(string: "sample:\(index)")!, title: title, kind: kind, date: Date().addingTimeInterval(Double(index) * -420), image: image, color: color)
+            WidgetClipping(id: URL(string: "sample:\(index)")!, title: title, kind: kind, date: Date().addingTimeInterval(Double(index) * -420), image: image, color: color, category: category)
         }
 
         return [
-            sample(1, "128 Church Street, Burlington, VT 05401", .text),
+            sample(1, "128 Church Street, Burlington, VT 05401", .text, category: .place),
             sample(2, "", .image, image: Self.sampleImage),
             sample(3, "Human Interface Guidelines", .link),
             sample(4, "#F5A542", .color, color: ClippingColor("#F5A542")),
             sample(5, "Trip Itinerary.pdf", .document),
-            sample(6, "Meeting moved to Thursday at 3 PM. Bring the Q4 numbers.", .text)
+            sample(6, "Meeting moved to Thursday at 3 PM. Bring the Q4 numbers.", .text, category: .event)
         ]
     }()
 
@@ -441,9 +445,9 @@ struct WidgetRow: View
         }
         else
         {
-            Image(systemName: self.clipping.kind.symbolName)
+            Image(systemName: self.clipping.symbolName)
                 .font(.system(size: self.iconSize * 0.6, weight: .semibold))
-                .foregroundStyle(self.renderingMode == .fullColor ? AnyShapeStyle(self.clipping.kind.color) : AnyShapeStyle(.primary))
+                .foregroundStyle(self.renderingMode == .fullColor ? AnyShapeStyle(self.clipping.tint) : AnyShapeStyle(.primary))
         }
     }
 }
@@ -458,6 +462,13 @@ struct WidgetCard: View
 
     /// A link's photo has the page's title over it. An image speaks for itself.
     private var showsTitle: Bool { self.clipping.image == nil || self.clipping.kind != .image }
+
+    /// A few words on a card of their own get larger type, unless one is long enough to break.
+    private var titleFont: Font {
+        if self.clipping.kind.isCode { return .caption.monospaced() }
+        let isShort = self.clipping.title.count <= 40 && self.clipping.title.split(separator: " ").allSatisfy { $0.count <= 10 }
+        return (isShort && self.clipping.image == nil) ? .headline : .subheadline.weight(.medium)
+    }
 
     /// A color fills its card, except where the system replaces every color with its own.
     private var color: ClippingColor? { self.renderingMode == .fullColor ? self.clipping.color : nil }
@@ -478,7 +489,7 @@ struct WidgetCard: View
             if self.showsTitle
             {
                 Text(self.clipping.title)
-                    .font(self.clipping.kind.isCode ? .caption.monospaced() : .subheadline.weight(.medium))
+                    .font(self.titleFont)
                     .lineLimit(hasImage ? 2 : nil)
                     .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.leading)
@@ -489,8 +500,8 @@ struct WidgetCard: View
             if !hasImage { Spacer(minLength: 0) }
 
             HStack(spacing: 4) {
-                Image(systemName: self.clipping.kind.symbolName)
-                    .foregroundStyle(isFilled || self.renderingMode != .fullColor ? AnyShapeStyle(.primary) : AnyShapeStyle(self.clipping.kind.color))
+                Image(systemName: self.clipping.symbolName)
+                    .foregroundStyle(isFilled || self.renderingMode != .fullColor ? AnyShapeStyle(.primary) : AnyShapeStyle(self.clipping.tint))
 
                 Text(self.clipping.dateText)
                     .foregroundStyle(isFilled ? .primary : .secondary)
@@ -598,7 +609,7 @@ enum ClipboardStore
                         if let link = item.linkURL
                         {
                             let preview = LinkPreviewStore.savedPreview(for: link, maximumPixelSize: maximumPixelSize)
-                            text = preview.title ?? text
+                            text = item.customTitle ?? preview.title ?? text
                             image = preview.image
                         }
                         else if kind == .image, let data = item.preferredRepresentation?.dataValue
@@ -607,7 +618,7 @@ enum ClipboardStore
                         }
 
                         let title = text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                        return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind, date: item.date, image: image, color: kind == .color ? item.color : nil)
+                        return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind, date: item.date, image: image, color: kind == .color ? item.color : nil, category: item.shownCategory(as: kind))
                     }
                 }
 

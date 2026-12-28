@@ -137,7 +137,7 @@ struct ClippingKey: View
             .font(.caption)
             .imageScale(.small)
         }
-        .padding(10)
+        .padding(12)
         .background(Color(uiColor: Self.fillColor), in: .rect(cornerRadius: 12))
         .contentShape(.rect(cornerRadius: 12))
         .accessibilityElement(children: .ignore)

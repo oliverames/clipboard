@@ -55,9 +55,6 @@ public struct Keyboard: View
     @Environment(\.managedObjectContext)
     private var context
 
-    @Environment(\.horizontalSizeClass)
-    private var horizontalSizeClass
-
     @ScaledMetric(relativeTo: .title2)
     private var switchKeyboardButtonSize = 44.0
 
@@ -66,7 +63,7 @@ public struct Keyboard: View
     private var keyWidth = 140.0
 
     @ScaledMetric(relativeTo: .subheadline)
-    private var keyHeight = 84.0
+    private var keyHeight = 90.0
 
     @State
     private var feedbackTrigger = 0
@@ -87,7 +84,7 @@ public struct Keyboard: View
     }
 
     public var body: some View {
-        ZStack(alignment: .bottomLeading) {
+        ZStack {
             if !self.hasFullAccess
             {
                 ContentUnavailableView {
@@ -116,14 +113,13 @@ public struct Keyboard: View
                 let items = self.visibleItems
 
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: self.keyWidth), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: self.keyWidth), spacing: 10)], spacing: 10) {
                         ForEach(items, id: \.objectID) { self.key(for: $0) }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 16)
                 }
-                // Keeps the last row clear of the floating globe button.
-                .contentMargins(.bottom, self.needsInputModeSwitchKey ? self.switchKeyboardButtonSize + 16 : 0, for: .scrollContent)
                 // Only the scrolling list extends under the bottom edge. Horizontal safe area stays honored
                 // so row content (including the trailing Copy button) clears any reserved region on iPhone Duo.
                 .ignoresSafeArea(.container, edges: .bottom)
@@ -131,27 +127,22 @@ public struct Keyboard: View
                     if items.isEmpty { ContentUnavailableView("No Clippings Here", systemImage: "tray") }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 12) {
                         if !self.stack.isEmpty { self.stackBar }
-                        self.tabBar
+
+                        HStack(spacing: 0) {
+                            // Beside the tabs, where it covers no clipping.
+                            if self.needsInputModeSwitchKey { self.switchKeyboardButton.padding(.leading, 12) }
+                            self.tabBar
+                        }
                     }
+                    .padding(.top, 16)
+                    .padding(.bottom, 12)
                 }
             }
-
-            if self.needsInputModeSwitchKey
-            {
-                let margin = (self.horizontalSizeClass == .regular) ? 16.0 : 8.0
-
-                // Floating control over scrolling content, so Liquid Glass applies. Placed with padding inside
-                // the safe area (not offset from the container edge) so it clears leading/bottom reserved regions.
-                SwitchKeyboardButton(inputViewController: self.inputViewController,
-                                     configuration: .init(textStyle: .title2))
-                    .frame(width: self.switchKeyboardButtonSize, height: self.switchKeyboardButtonSize)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityLabel("Next Keyboard")
-                    .padding(.leading, margin)
-                    .padding(.bottom, margin)
-            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if self.needsInputModeSwitchKey, !self.hasFullAccess || self.pasteboardItems.isEmpty { self.switchKeyboardButton.padding(12) }
         }
         .sensoryFeedback(.success, trigger: self.feedbackTrigger)
         .onReceive(NotificationCenter.default.publisher(for: Self.didAppearNotification)) { _ in
@@ -237,25 +228,28 @@ private extension Keyboard
             HStack(spacing: 8) {
                 if !self.typedWord.isEmpty { self.tabButton("“\(self.typedWord)”", systemImage: "magnifyingglass", tab: .search) }
                 self.tabButton("Recent", systemImage: "clock", tab: .recent)
-                self.tabButton("Pinned", systemImage: "pin", tab: .pinned)
-                self.tabButton("Favorites", systemImage: "star", tab: .favorites)
+                self.tabButton("Pinned", systemImage: "pin", tab: .pinned, isCompact: true)
+                self.tabButton("Favorites", systemImage: "star", tab: .favorites, isCompact: true)
 
                 ForEach(self.lists.filter { !$0.isLocked }, id: \.objectID) { list in
                     self.tabButton(list.name, systemImage: list.symbolName, tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
     }
 
-    private func tabButton(_ title: String, systemImage: String, tab: Tab, color: Color? = nil) -> some View
+    private func tabButton(_ title: String, systemImage: String, tab: Tab, color: Color? = nil, isCompact: Bool = false) -> some View
     {
         let isSelected = (self.tab == tab)
 
         return Button { self.tab = tab } label: {
-            Label { Text(LocalizedStringKey(title)) } icon: { Image(systemName: systemImage).foregroundStyle(isSelected ? .white : color ?? .primary) }
+            HStack(spacing: 6) {
+                Image(systemName: systemImage).foregroundStyle(isSelected ? .white : color ?? .primary)
+                // Its symbol says enough until it's chosen, which leaves more room for lists.
+                if isSelected || !isCompact { Text(LocalizedStringKey(title)) }
+            }
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .lineLimit(1)
                 .padding(.horizontal, 12)
@@ -265,7 +259,14 @@ private extension Keyboard
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(title)))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    var switchKeyboardButton: some View {
+        SwitchKeyboardButton(inputViewController: self.inputViewController, configuration: .init(textStyle: .title3))
+            .frame(width: self.switchKeyboardButtonSize, height: self.switchKeyboardButtonSize)
+            .accessibilityLabel("Next Keyboard")
     }
 
     /// Pastes the lined-up clippings one after another. The keyboard stays until the last one.
@@ -296,7 +297,6 @@ private extension Keyboard
         }
         .labelStyle(.iconOnly)
         .padding(.horizontal, 16)
-        .padding(.top, 6)
     }
 
     func pasteNext()
