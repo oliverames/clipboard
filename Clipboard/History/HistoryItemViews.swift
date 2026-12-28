@@ -57,6 +57,8 @@ struct HistoryRow: View
             layout { self.contents(isAccessibilitySize: isAccessibilitySize) }
         }
         .padding(.vertical, 4)
+        // On an iPad with a keyboard, the selected row's text would turn white for a dark background it doesn't have.
+        .foregroundStyle(Color(uiColor: .label))
     }
 
     @ViewBuilder

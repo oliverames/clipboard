@@ -65,12 +65,20 @@ final class LibrarySplitViewController: UISplitViewController
         NotificationCenter.default.addObserver(self, selector: #selector(LibrarySplitViewController.hideLockedClippings), name: .willHideLockedClippings, object: nil)
     }
 
+    override func viewDidAppear(_ animated: Bool)
+    {
+        super.viewDidAppear(animated)
+
+        // Keyboard shortcuts only arrive once something in the window accepts keys.
+        self.becomeFirstResponder()
+    }
+
     override func viewWillLayoutSubviews()
     {
         super.viewWillLayoutSubviews()
 
-        // Three columns don't fit beside each other on an open iPhone Duo. There the sidebar starts hidden, and its
-        // button slides it in. Only a change of size sets this, so it never overrides that button.
+        // Three columns don't fit beside each other on an open iPhone Duo, or with the largest text. There the sidebar
+        // starts hidden, and its button slides it in. Only a change of either sets this, so it never overrides that button.
         let width = self.view.bounds.width
         let displayMode = self.displayMode(forWidth: width)
 
@@ -80,8 +88,9 @@ final class LibrarySplitViewController: UISplitViewController
             self.preferredDisplayMode = displayMode
         }
 
-        let sidebarWidth = (displayMode == .oneBesideSecondary) ? 270 : min(max(width * 0.22, 240), 300)
-        let historyWidth = min(max(width * 0.33, 300), 420)
+        let coveringWidth: CGFloat = self.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? min(400, width * 0.6) : 270
+        let sidebarWidth = (displayMode == .oneBesideSecondary) ? coveringWidth : min(max(width * 0.22, 240), 300)
+        let historyWidth = min(max(width * 0.33, 320), 420)
 
         if self.preferredPrimaryColumnWidth != sidebarWidth { self.preferredPrimaryColumnWidth = sidebarWidth }
         if self.preferredSupplementaryColumnWidth != historyWidth { self.preferredSupplementaryColumnWidth = historyWidth }
@@ -128,8 +137,94 @@ extension LibrarySplitViewController
     }
 }
 
+// MARK: - Keyboard shortcuts
+
+extension LibrarySplitViewController
+{
+    override var canBecomeFirstResponder: Bool { true }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard let history = self.frontHistory else { return super.keyCommands }
+
+        func command(_ title: String, _ input: String, _ modifiers: UIKeyModifierFlags = .command, _ action: Selector) -> UIKeyCommand
+        {
+            let command = UIKeyCommand(title: title, action: action, input: input, modifierFlags: modifiers)
+            // iPadOS has uses of its own for some of these, such as arrows for moving its focus.
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+
+        var commands = [
+            command(NSLocalizedString("Search", comment: ""), "f", .command, #selector(self.searchWithKeyboard)),
+            command(NSLocalizedString("New Clipping", comment: ""), "n", .command, #selector(self.addWithKeyboard)),
+            command(NSLocalizedString("Settings", comment: ""), ",", .command, #selector(self.openSettingsWithKeyboard))
+        ]
+
+        if history.selectedItem != nil
+        {
+            commands.append(command(NSLocalizedString("Previous Clipping", comment: ""), UIKeyCommand.inputUpArrow, [], #selector(self.selectPreviousWithKeyboard)))
+            commands.append(command(NSLocalizedString("Next Clipping", comment: ""), UIKeyCommand.inputDownArrow, [], #selector(self.selectNextWithKeyboard)))
+
+            // Typing in the search field keeps its own use of this.
+            commands.append(UIKeyCommand(title: NSLocalizedString("Move to Trash", comment: ""), action: #selector(self.trashWithKeyboard), input: UIKeyCommand.inputDelete, modifierFlags: .command))
+        }
+
+        commands += (1 ... 9).map { (number) in
+            command(String(format: NSLocalizedString("Copy Clipping %d", comment: "Place in the list"), number), "\(number)", .command, #selector(self.copyNumberWithKeyboard(_:)))
+        }
+        return commands
+    }
+
+    // Selected text and text fields come first for this, as they're nearer to the keyboard.
+    override func copy(_ sender: Any?)
+    {
+        guard let history = self.frontHistory, let item = history.selectedItem else { return }
+        history.copy(item)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool
+    {
+        if action == #selector(self.copy(_:)) { return self.frontHistory?.selectedItem != nil }
+        return super.canPerformAction(action, withSender: sender)
+    }
+}
+
 private extension LibrarySplitViewController
 {
+    /// The history that shortcuts act on, unless something covers it or clippings are being picked.
+    var frontHistory: HistoryViewController? {
+        let history = self.isCollapsed ? self.compactHistoryViewController : self.historyViewController
+        guard let history, history.isViewLoaded, !history.isSelecting else { return nil }
+        guard !self.isCollapsed || self.compactNavigationController.topViewController === history else { return nil }
+
+        // An active search counts as presented.
+        guard self.presentedViewController == nil || self.presentedViewController is UISearchController else { return nil }
+        return history
+    }
+
+    @objc func searchWithKeyboard() { self.frontHistory?.startSearching() }
+    @objc func addWithKeyboard() { self.frontHistory?.presentNewClipping() }
+    @objc func selectPreviousWithKeyboard() { self.frontHistory?.moveSelection(by: -1) }
+    @objc func selectNextWithKeyboard() { self.frontHistory?.moveSelection(by: 1) }
+
+    @objc func openSettingsWithKeyboard()
+    {
+        guard let history = self.frontHistory, let button = history.navigationItem.rightBarButtonItems?.first else { return }
+        history.presentSettings(from: button)
+    }
+
+    @objc func trashWithKeyboard()
+    {
+        guard let history = self.frontHistory, let item = history.selectedItem, item.trashedDate == nil else { return }
+        history.moveToTrash(item)
+    }
+
+    @objc func copyNumberWithKeyboard(_ command: UIKeyCommand)
+    {
+        guard let history = self.frontHistory, let number = command.input.flatMap(Int.init), let item = history.listedItem(at: number - 1) else { return }
+        history.copy(item)
+    }
+
     /// Closes an open clipping of a list that has just been locked, along with anything in front of it.
     @objc func hideLockedClippings()
     {
@@ -152,7 +247,9 @@ private extension LibrarySplitViewController
 
     func displayMode(forWidth width: CGFloat) -> DisplayMode
     {
-        return width < 1_100 ? .oneBesideSecondary : .twoBesideSecondary
+        // The largest text needs a wider sidebar than fits beside the other columns.
+        let hasRoom = width >= 1_100 && !self.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        return hasRoom ? .twoBesideSecondary : .oneBesideSecondary
     }
 
     func show(_ item: SidebarItem)
