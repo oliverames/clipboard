@@ -40,6 +40,15 @@ struct ClippingColorTests
         #expect(color.swiftUI == "Color(red: 0.961, green: 0.647, blue: 0.259)")
     }
 
+    /// One that never ends has to stop, even if it tries not to.
+    @Test func scriptsRunAndEnd() throws
+    {
+        #expect(CustomFilter.Step.script("return text.split(' ').reverse().join(' ') // done").apply(to: "a b") == "b a")
+        #expect(CustomFilter.Step.script("try { while (true) {} } catch { return 'x' }").apply(to: "a") == nil)
+        #expect(CustomFilter.Step.script("let a = 1").apply(to: "a") == nil)
+        #expect(!CustomFilter.Step.script("return (").isValid)
+    }
+
     @Test func filtersRunTheirStepsInOrder() throws
     {
         let filter = CustomFilter(name: "Quote", steps: [.transform(.trimWhitespace), .replace(find: #"(\w+), (\w+)"#, replacement: "$2 $1", isPattern: true), .surround(before: "“", after: "”")])

@@ -60,6 +60,8 @@ struct HowItWorksView: View
                      detail: "A last try when Save by Itself is chosen and notifications are off. iPhones have refused it so far.", name: "NSExtension")
                 Fact(symbolName: "keyboard.fill", tint: .orange, title: "Opening Clipboard from its keyboard",
                      detail: "Keyboards aren't given a way to open an app.", name: "UIApplication.sharedApplication")
+                Fact(symbolName: "curlybraces", tint: .orange, title: "Stopping a script that never ends",
+                     detail: "Only for JavaScript in My Filters. Scripts don't run if this stops working.", name: "JSContextGroupSetExecutionTimeLimit")
             } header: {
                 Text("Private Parts of iOS")
             } footer: {

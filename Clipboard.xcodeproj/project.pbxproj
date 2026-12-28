@@ -112,6 +112,7 @@
 		9DA9A948508CB9DFF316FE3E /* SmartCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA49676AB7A34033062198A /* SmartCategory.swift */; };
 		F421D2E806BF401687EAC324 /* ClippingTransform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */; };
 		CB9700000000000000000424 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000324 /* MarkdownDocument.swift */; };
+		CB9700000000000000000425 /* FilterScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000325 /* FilterScript.swift */; };
 		BFC9E66322B1B03C00974663 /* PasteboardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1D5D4A22B094DB0062F474 /* PasteboardItem.swift */; };
 		C1A55E0100000000000000A1 /* ClippingList.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A55E0100000000000000A2 /* ClippingList.swift */; };
 		BFC9E66422B1B03C00974663 /* PasteboardItemRepresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1D5D4822B088F40062F474 /* PasteboardItemRepresentation.swift */; };
@@ -320,6 +321,7 @@
 		7EA49676AB7A34033062198A /* SmartCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCategory.swift; sourceTree = "<group>"; };
 		4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingTransform.swift; sourceTree = "<group>"; };
 		CB9700000000000000000324 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
+		CB9700000000000000000325 /* FilterScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterScript.swift; sourceTree = "<group>"; };
 		BF1D5D4A22B094DB0062F474 /* PasteboardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardItem.swift; sourceTree = "<group>"; };
 		C1A55E0100000000000000A2 /* ClippingList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingList.swift; sourceTree = "<group>"; };
 		BF235BC0247D8B5300CCFCB0 /* UIPasteboard+PasteboardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIPasteboard+PasteboardItem.swift"; sourceTree = "<group>"; };
@@ -833,6 +835,7 @@
 				7EA49676AB7A34033062198A /* SmartCategory.swift */,
 				4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */,
 				CB9700000000000000000324 /* MarkdownDocument.swift */,
+				CB9700000000000000000325 /* FilterScript.swift */,
 				A87694482FE90DB2AD392F02 /* CaptureLedger.swift */,
 				CA9700000000000000000006 /* PasteboardCapturer.swift */,
 				CB9700000000000000000022 /* PendingCopies.swift */,
@@ -1294,6 +1297,7 @@
 				9DA9A948508CB9DFF316FE3E /* SmartCategory.swift in Sources */,
 				F421D2E806BF401687EAC324 /* ClippingTransform.swift in Sources */,
 				CB9700000000000000000424 /* MarkdownDocument.swift in Sources */,
+				CB9700000000000000000425 /* FilterScript.swift in Sources */,
 				C1A55E0100000000000000A1 /* ClippingList.swift in Sources */,
 				BFA2DF60247DD21F00E31E4D /* Keyboard.swift in Sources */,
 				34E2B9FD67760CE285438556 /* LinkPreviewStore.swift in Sources */,

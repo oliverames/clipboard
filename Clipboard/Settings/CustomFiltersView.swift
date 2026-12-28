@@ -64,6 +64,7 @@ private struct CustomFilterEditor: View
     @State private var name: String
     @State private var rows: [Row]
     @State private var sample = "  Hello, World  "
+    @State private var result = ""
 
     @Environment(\.dismiss)
     private var dismiss
@@ -96,6 +97,7 @@ private struct CustomFilterEditor: View
                     Menu {
                         Button("Find and Replace", systemImage: "magnifyingglass") { self.add(.replace(find: "", replacement: "", isPattern: false)) }
                         Button("Add Text Around", systemImage: "quote.opening") { self.add(.surround(before: "", after: "")) }
+                        Button("JavaScript", systemImage: "curlybraces") { self.add(.script("return text")) }
 
                         ForEach(ClippingTransform.Group.allCases, id: \.self) { (group) in
                             Menu(group.title) {
@@ -118,13 +120,14 @@ private struct CustomFilterEditor: View
                 Section {
                     TextField("Sample Text", text: self.$sample, axis: .vertical)
 
-                    Text(self.editedFilter.apply(to: self.sample) ?? NSLocalizedString("This filter can't be used on that text.", comment: ""))
+                    Text(self.result)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
                     Text("Try It")
                 }
             }
+            .task(id: TryOut(steps: self.rows.map(\.step), sample: self.sample)) { await self.tryOut() }
             .navigationTitle(self.filter.steps.isEmpty ? "New Filter" : "Edit Filter")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -141,6 +144,25 @@ private struct CustomFilterEditor: View
                 }
             }
         }
+    }
+
+    private struct TryOut: Equatable
+    {
+        var steps: [CustomFilter.Step]
+        var sample: String
+    }
+
+    /// Off the main thread, since a script can take a while.
+    private func tryOut() async
+    {
+        let (filter, sample) = (self.editedFilter, self.sample)
+
+        // Waits for a pause in the typing before it runs a script.
+        if filter.steps.contains(where: { if case .script = $0 { true } else { false } }) { try? await Task.sleep(for: .milliseconds(400)) }
+        guard !Task.isCancelled else { return }
+
+        let result = await Task.detached { filter.apply(to: sample) ?? filter.scriptError(on: sample) ?? NSLocalizedString("This filter can't be used on that text.", comment: "") }.value
+        if !Task.isCancelled { self.result = result }
     }
 
     private func add(_ step: CustomFilter.Step)
@@ -175,6 +197,20 @@ private struct StepRow: View
                 self.field("Before", text: self.$step.first)
                 self.field("After", text: self.$step.second)
             }
+
+        case .script(let script):
+            VStack(alignment: .leading, spacing: 10) {
+                Text(self.step.title).font(.footnote).foregroundStyle(.secondary)
+                TextField("return text", text: self.$step.first, axis: .vertical)
+                    .font(.callout.monospaced())
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.asciiCapable)
+                if let error = FilterScript.syntaxError(in: script) { Text(error).font(.footnote).foregroundStyle(.red) }
+                Text("Gets the clipping as text and returns the new text. It can't reach the internet or your files, and stops after half a second.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -198,6 +234,7 @@ private extension CustomFilter.Step
             {
             case .replace(let find, _, _): return find
             case .surround(let before, _): return before
+            case .script(let script): return script
             case .transform: return ""
             }
         }
@@ -206,6 +243,8 @@ private extension CustomFilter.Step
             {
             case .replace(_, let replacement, let isPattern): self = .replace(find: newValue, replacement: replacement, isPattern: isPattern)
             case .surround(_, let after): self = .surround(before: newValue, after: after)
+            // Curly quotes don't work in a script.
+            case .script: self = .script(newValue.replacing(#/[“”]/#, with: "\"").replacing(#/[‘’]/#, with: "'"))
             case .transform: break
             }
         }
@@ -217,7 +256,7 @@ private extension CustomFilter.Step
             {
             case .replace(_, let replacement, _): return replacement
             case .surround(_, let after): return after
-            case .transform: return ""
+            case .transform, .script: return ""
             }
         }
         set {
@@ -225,7 +264,7 @@ private extension CustomFilter.Step
             {
             case .replace(let find, _, let isPattern): self = .replace(find: find, replacement: newValue, isPattern: isPattern)
             case .surround(let before, _): self = .surround(before: before, after: newValue)
-            case .transform: break
+            case .transform, .script: break
             }
         }
     }
@@ -244,6 +283,7 @@ private extension CustomFilter.Step
         case .transform(let transform): return transform.title
         case .replace: return NSLocalizedString("Find and Replace", comment: "")
         case .surround: return NSLocalizedString("Add Text Around", comment: "")
+        case .script: return NSLocalizedString("JavaScript", comment: "")
         }
     }
 }
