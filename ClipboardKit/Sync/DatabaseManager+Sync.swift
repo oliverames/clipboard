@@ -95,7 +95,7 @@ private extension SyncedObject
     }
 }
 
-private func hash(_ value: some Encodable, _ parts: [String] = []) -> String
+private func makeState(_ value: some Encodable, _ parts: [String] = []) -> String
 {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
@@ -126,7 +126,7 @@ extension PasteboardItem: SyncedObject
 
     fileprivate var syncState: String {
         // An edit replaces the representations, so their IDs show it without loading images.
-        hash(self.syncedDetails(modified: .distantPast), self.representations.map { $0.objectID.uriRepresentation().absoluteString }.sorted())
+        makeState(self.syncedDetails(modified: .distantPast), self.representations.map { $0.objectID.uriRepresentation().absoluteString }.sorted())
     }
 
     fileprivate func apply(_ details: SyncedClipping.Details, lists: [String: ClippingList])
@@ -159,7 +159,7 @@ extension ClippingList: SyncedObject
         .init(modified: modified, name: self.name, date: self.date ?? .distantPast, color: self.colorName, icon: self.iconName, rule: self.ruleData, isShelf: self.isShelf)
     }
 
-    fileprivate var syncState: String { hash(self.syncedDetails(modified: .distantPast)) }
+    fileprivate var syncState: String { makeState(self.syncedDetails(modified: .distantPast)) }
 
     fileprivate func apply(_ details: SyncedList.Details)
     {

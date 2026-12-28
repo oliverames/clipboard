@@ -244,7 +244,7 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             }
 
         case .fetchedRecordZoneChanges(let event):
-            await self.receive(event.modifications.map(\.record), deletions: event.deletions.map { .init(id: $0.recordID.recordName, isList: $0.recordType == RecordType.list) })
+            await self.receive(event.modifications.map(\.record), deletions: event.deletions.map { .init(id: $0.recordID.recordName, isList: $0.recordType == SyncRecordType.list) })
 
         case .sentRecordZoneChanges(let event):
             await self.handle(event, engine: syncEngine)
@@ -374,13 +374,13 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
 
         if let list = try? self.database.outgoingList(id)
         {
-            let record = CKRecord(systemFields: list.recordData) ?? CKRecord(recordType: RecordType.list, recordID: recordID)
+            let record = CKRecord(systemFields: list.recordData) ?? CKRecord(recordType: SyncRecordType.list, recordID: recordID)
             guard record.setDetails(list.content.details) else { return nil }
             return (record, list.state)
         }
 
         guard let clipping = try? self.database.outgoingClipping(id), let content = try? PropertyListEncoder.binary.encode(clipping.content.representations) else { return nil }
-        let record = CKRecord(systemFields: clipping.recordData) ?? CKRecord(recordType: RecordType.clipping, recordID: recordID)
+        let record = CKRecord(systemFields: clipping.recordData) ?? CKRecord(recordType: SyncRecordType.clipping, recordID: recordID)
         guard record.setDetails(clipping.content.details) else { return nil }
 
         // A record holds up to 1 MB, and files go beside it.
@@ -405,7 +405,7 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
     }
 }
 
-private enum RecordType
+private enum SyncRecordType
 {
     static let clipping = "Clipping"
     static let list = "List"
@@ -435,7 +435,7 @@ private extension SyncChanges.Record
 
 private extension CKRecord
 {
-    var syncRecord: SyncChanges.Record { .init(id: self.recordID.recordName, isList: self.recordType == RecordType.list) }
+    var syncRecord: SyncChanges.Record { .init(id: self.recordID.recordName, isList: self.recordType == SyncRecordType.list) }
 
     /// What CloudKit needs to tell a change from a conflict, without the content.
     var systemFields: Data {
@@ -464,14 +464,14 @@ private extension CKRecord
     }
 
     var clipping: SyncedClipping? {
-        guard self.recordType == RecordType.clipping, let details = self.details(SyncedClipping.Details.self) else { return nil }
+        guard self.recordType == SyncRecordType.clipping, let details = self.details(SyncedClipping.Details.self) else { return nil }
         let content = self.encryptedValues[Field.content] as Data? ?? (self[Field.file] as? CKAsset)?.fileURL.flatMap { try? Data(contentsOf: $0) }
         guard let content, let representations = try? PropertyListDecoder().decode([SyncedClipping.Representation].self, from: content) else { return nil }
         return SyncedClipping(id: self.recordID.recordName, details: details, representations: representations)
     }
 
     var list: SyncedList? {
-        guard self.recordType == RecordType.list, let details = self.details(SyncedList.Details.self) else { return nil }
+        guard self.recordType == SyncRecordType.list, let details = self.details(SyncedList.Details.self) else { return nil }
         return SyncedList(id: self.recordID.recordName, details: details)
     }
 }
