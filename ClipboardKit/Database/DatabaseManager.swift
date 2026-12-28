@@ -852,6 +852,7 @@ extension DatabaseManager
                    let item = try pasteboardItem.earlierCopy(isFromShortcut: isFromShortcut, in: context)
                 {
                     item.date = pasteboardItem.date
+                    item.restoredDate = nil // It was copied now, so Clear Last 15 Minutes takes it too.
                     if let listID, let list = try? context.existingObject(with: listID) { item.mutableSetValue(forKey: "lists").add(list) }
                     context.delete(pasteboardItem)
                     repeatedItem = item
