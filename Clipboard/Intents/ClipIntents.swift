@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 import ClipboardKit
 
-private extension DatabaseManager
+extension DatabaseManager
 {
     func prepareStore() async throws
     {
@@ -28,6 +28,8 @@ enum ClipIntentError: LocalizedError
     case fileNotRequested
     case fileTooLate
     case pasteStackIsEmpty
+    case filterIsMissing
+    case filterDoesNotApply(reason: String?)
 
     var errorDescription: String? {
         switch self
@@ -35,6 +37,8 @@ enum ClipIntentError: LocalizedError
         case .noClippings: return NSLocalizedString("There are no clippings in Clipboard yet.", comment: "")
         case .latestClippingIsNotText: return NSLocalizedString("The latest clipping in Clipboard isn't text.", comment: "")
         case .pasteStackIsEmpty: return NSLocalizedString("The Paste Stack is empty.", comment: "")
+        case .filterIsMissing: return NSLocalizedString("This filter isn't in Clipboard any more. Choose another one.", comment: "")
+        case .filterDoesNotApply(let reason): return reason ?? NSLocalizedString("This filter can't be used on this text.", comment: "")
         case .shortcutsAccessDisabled: return NSLocalizedString("Shortcuts access is off. In Clipboard's settings, open Spotlight & Shortcuts and turn on Allow Shortcuts Access.", comment: "")
         case .backgroundSavingOff: return NSLocalizedString("Clipboard isn't set to save copies from a shortcut. In Clipboard's settings, open Background Saving and choose Save by Itself.", comment: "")
         case .fileNotRequested: return NSLocalizedString("This shortcut is set up wrong. If you copied a link, Shortcuts has already opened it, which can use up a one-time link. Nothing was saved. Delete this shortcut, then add the one in Clipboard's settings.", comment: "")
