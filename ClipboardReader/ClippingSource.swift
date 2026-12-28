@@ -89,7 +89,11 @@ extension ClippingSource
 
         switch self.id
         {
-        case Self.recent.id: fetchRequest.sortDescriptors?.removeFirst()
+        case Self.recent.id:
+            guard let history = try? PasteboardItem.historyPredicate(in: context) else { return [] }
+            predicates = [history]
+            fetchRequest.sortDescriptors?.removeFirst()
+
         case Self.favorites.id: predicates = [kept, NSPredicate(format: "isFavorite == YES")]
         case Self.pinned.id: predicates.append(NSPredicate(format: "isPinned == YES"))
         default:

@@ -181,6 +181,18 @@ public class PasteboardItem: NSManagedObject, Identifiable
         self._representations = NSSet(array: representations)
     }
 
+    /// Takes the app formats of a newer copy with the same content. They can differ when nothing else does, such as the formula behind a number.
+    func replaceAppFormats(from item: PasteboardItem)
+    {
+        let formats = item.representations.filter { $0.type == .other }
+        guard !formats.isEmpty else { return }
+
+        let earlierFormats = self.representations.filter { $0.type == .other }
+        item.setRepresentations(item.representations.filter { !formats.contains($0) })
+        self.setRepresentations(self.representations.filter { !earlierFormats.contains($0) } + formats)
+        earlierFormats.forEach { self.managedObjectContext?.delete($0) }
+    }
+
     /// Takes the trackers out of copied links. Formatted text and app formats would still have them, so those go.
     func cleanLinks()
     {
@@ -287,8 +299,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
         return try context.fetch(fetchRequest).first { (item) in
             if self.isIdentical(to: item) { return true }
 
-            // A shortcut gets the words alone, so the earlier copy can have formatting this one lacks.
-            return isFromShortcut && item.itemCount == 1 && item.files.isEmpty && self.contentText != nil && item.contentText == self.contentText && item.linkURL == self.linkURL
+            // A shortcut can get the words alone, so the earlier copy can have formatting this one lacks. Formatting it did get is kept.
+            return isFromShortcut && !self.hasFormatting && item.itemCount == 1 && item.files.isEmpty && self.contentText != nil && item.contentText == self.contentText && item.linkURL == self.linkURL
         }
     }
 
