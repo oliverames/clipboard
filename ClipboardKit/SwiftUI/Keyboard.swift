@@ -61,6 +61,13 @@ public struct Keyboard: View
     @ScaledMetric(relativeTo: .title2)
     private var switchKeyboardButtonSize = 44.0
 
+    /// Two keys fit beside each other on every iPhone, and one at the largest text sizes.
+    @ScaledMetric(relativeTo: .subheadline)
+    private var keyWidth = 140.0
+
+    @ScaledMetric(relativeTo: .subheadline)
+    private var keyHeight = 84.0
+
     @State
     private var feedbackTrigger = 0
 
@@ -108,39 +115,13 @@ public struct Keyboard: View
             {
                 let items = self.visibleItems
 
-                List(items, id: \.objectID) { (pasteboardItem) in
-                    // An image can't be typed, so a tap copies it.
-                    let canInsert = pasteboardItem.contentText != nil
-
-                    HStack(spacing: 4) {
-                        Button(action: { canInsert ? self.insert(pasteboardItem) : self.copy(pasteboardItem) }) {
-                            ClippingCell(pasteboardItem: pasteboardItem)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(canInsert ? "Inserts this clipping." : "Copies this clipping.")
-
-                        Button(action: { self.copy(pasteboardItem) }) {
-                            Image(systemName: "doc.on.doc")
-                                .font(.body)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Copy")
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: self.keyWidth), spacing: 8)], spacing: 8) {
+                        ForEach(items, id: \.objectID) { self.key(for: $0) }
                     }
-                    .listRowBackground(Color.clear)
-                    .contextMenu {
-                        if canInsert
-                        {
-                            Button("Insert", systemImage: "text.insert") { self.insert(pasteboardItem) }
-                            self.insertAsMenu(for: pasteboardItem)
-                        }
-                        Button("Copy", systemImage: "doc.on.doc") { self.copy(pasteboardItem) }
-                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
                 // Keeps the last row clear of the floating globe button.
                 .contentMargins(.bottom, self.needsInputModeSwitchKey ? self.switchKeyboardButtonSize + 16 : 0, for: .scrollContent)
                 // Only the scrolling list extends under the bottom edge. Horizontal safe area stays honored
@@ -221,6 +202,36 @@ private extension Keyboard
         for _ in self.typedWord { proxy.deleteBackward() }
     }
 
+    func key(for pasteboardItem: PasteboardItem) -> some View
+    {
+        // An image can't be typed, so a tap copies it.
+        let canInsert = pasteboardItem.contentText != nil
+
+        return Button(action: { canInsert ? self.insert(pasteboardItem) : self.copy(pasteboardItem) }) {
+            ClippingKey(pasteboardItem: pasteboardItem)
+                .frame(height: self.keyHeight)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(canInsert ? "Inserts this clipping." : "Copies this clipping.")
+        .overlay(alignment: .bottomTrailing) {
+            Button("Copy", systemImage: "doc.on.doc") { self.copy(pasteboardItem) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 36)
+                .contentShape(.rect)
+        }
+        .contextMenu {
+            if canInsert
+            {
+                Button("Insert", systemImage: "text.insert") { self.insert(pasteboardItem) }
+                self.insertAsMenu(for: pasteboardItem)
+            }
+            Button("Copy", systemImage: "doc.on.doc") { self.copy(pasteboardItem) }
+        }
+    }
+
     var tabBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -233,7 +244,7 @@ private extension Keyboard
                     self.tabButton(list.name, systemImage: list.symbolName, tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
         }
         .scrollIndicators(.hidden)

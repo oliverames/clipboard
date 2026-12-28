@@ -9,7 +9,7 @@
 import SwiftUI
 import CoreData
 
-/// A clipping row for SwiftUI surfaces: the keyboard and the map's clipping sheet.
+/// A clipping row for SwiftUI surfaces, such as the map's clipping sheet.
 public struct ClippingCell: View
 {
     @ObservedObject var pasteboardItem: PasteboardItem
@@ -40,7 +40,7 @@ public struct ClippingCell: View
 
         layout {
             // No image thumbnails here: decoding full images would push the keyboard extension past its memory limit.
-            ClippingTile(kind: kind, icon: preview?.icon, color: self.pasteboardItem.color, category: self.pasteboardItem.shownCategory)
+            ClippingTile(kind: kind, icon: preview?.icon, color: self.pasteboardItem.color, category: self.pasteboardItem.shownCategory(as: kind))
                 .frame(width: self.tileSize, height: self.tileSize)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -86,6 +86,91 @@ public struct ClippingCell: View
     }
 }
 
+/// A clipping on the keyboard, drawn as a key.
+struct ClippingKey: View
+{
+    @ObservedObject var pasteboardItem: PasteboardItem
+    @ObservedObject private var linkPreviews = LinkPreviewStore.shared
+
+    @ScaledMetric(relativeTo: .caption)
+    private var iconSize = 16.0
+
+    init(pasteboardItem: PasteboardItem)
+    {
+        self.pasteboardItem = pasteboardItem
+    }
+
+    var body: some View {
+        let kind = ClippingKind(self.pasteboardItem)
+        let link = self.pasteboardItem.linkURL
+        let preview = link.flatMap { self.linkPreviews.preview(for: $0) }
+        let isAddress = (link != nil && self.pasteboardItem.customTitle == nil && preview?.title == nil)
+        let title = self.pasteboardItem.customTitle ?? preview?.title ?? link?.absoluteString ?? self.pasteboardItem.listTitle ?? kind.title
+
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(kind.isCode ? .footnote.monospaced() : .subheadline)
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .truncationMode(isAddress ? .middle : .tail)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            HStack(spacing: 4) {
+                self.icon(kind: kind, preview: preview)
+                    .frame(width: self.iconSize, height: self.iconSize)
+
+                Text(self.pasteboardItem.ageText())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                if self.pasteboardItem.isPinned
+                {
+                    Image(systemName: "pin.fill").foregroundStyle(.orange)
+                }
+
+                if self.pasteboardItem.isFavorite
+                {
+                    Image(systemName: "star.fill").foregroundStyle(.yellow)
+                }
+            }
+            .font(.caption)
+            .imageScale(.small)
+        }
+        .padding(10)
+        .background(Color(uiColor: Self.fillColor), in: .rect(cornerRadius: 12))
+        .contentShape(.rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(self.pasteboardItem.accessibilityDescription(kind: kind, title: title))
+        .task(id: link) {
+            guard let link else { return }
+            LinkPreviewStore.shared.fetchPreviewIfNeeded(for: link)
+        }
+    }
+
+    /// The system's keys, which are lighter than the keyboard in both appearances.
+    private static let fillColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : .white }
+
+    @ViewBuilder
+    private func icon(kind: ClippingKind, preview: LinkPreview?) -> some View
+    {
+        // No image thumbnails here: decoding full images would push the keyboard extension past its memory limit.
+        if let color = self.pasteboardItem.color
+        {
+            Circle().fill(color.color).strokeBorder(.separator, lineWidth: 0.5)
+        }
+        else if let icon = preview?.icon
+        {
+            Image(uiImage: icon).resizable().scaledToFit().clipShape(.rect(cornerRadius: 4))
+        }
+        else
+        {
+            let category = self.pasteboardItem.shownCategory(as: kind)
+            Image(systemName: category?.symbolName ?? kind.symbolName).foregroundStyle(category?.color ?? kind.color)
+        }
+    }
+}
+
 /// The square that leads a clipping row: a thumbnail, a site icon, or the kind's symbol on its accent color.
 public struct ClippingTile: View
 {
@@ -99,7 +184,7 @@ public struct ClippingTile: View
     @Environment(\.displayScale)
     private var displayScale
 
-    /// - Parameter category: What text is about, which tells it apart better than being text does.
+    /// - Parameter category: Shown in place of the kind.
     public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil, color: ClippingColor? = nil, symbolName: String? = nil, category: SmartCategory? = nil)
     {
         self.kind = kind
@@ -107,7 +192,6 @@ public struct ClippingTile: View
         self.thumbnail = thumbnail
         self.color = color
 
-        let category = (kind == .text || kind == .richText) ? category : nil
         self.symbolName = category?.symbolName ?? symbolName ?? kind.symbolName
         self.tint = category?.color ?? kind.color
     }

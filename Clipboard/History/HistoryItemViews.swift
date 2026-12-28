@@ -62,7 +62,7 @@ struct HistoryRow: View
     @ViewBuilder
     private func contents(isAccessibilitySize: Bool) -> some View
     {
-        ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName, category: self.content.item.shownCategory)
+        ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName, category: self.content.item.shownCategory(as: self.content.kind))
             .frame(width: self.tileSize, height: self.tileSize)
 
         VStack(alignment: .leading, spacing: 3) {
@@ -105,7 +105,7 @@ struct HistoryCard: View
         }
     }
 
-    private var category: SmartCategory? { (self.content.kind == .text || self.content.kind == .richText) ? self.content.item.shownCategory : nil }
+    private var category: SmartCategory? { self.content.item.shownCategory(as: self.content.kind) }
 
     /// What it is, how big and how old, on one line.
     private var footer: some View {

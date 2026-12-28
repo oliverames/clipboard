@@ -2200,6 +2200,7 @@ private extension HistoryViewController
             let keyboard = Keyboard(inputViewController: nil, needsInputModeSwitchKey: true)
                 .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)
             let hostingController = UIHostingController(rootView: keyboard)
+            hostingController.view.backgroundColor = .systemGray5 // About the color of a keyboard.
             hostingController.sheetPresentationController?.detents = [.medium()]
             self.present(hostingController, animated: false)
         default:
