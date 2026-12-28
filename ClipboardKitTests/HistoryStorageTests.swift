@@ -143,6 +143,31 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(PasteStack.current.isActive)
     }
 
+    @MainActor func testCopyingSomethingAgainMovesItToTheTop() async throws
+    {
+        let first = PasteboardItem.make(item: "First" as NSString, date: Date().addingTimeInterval(-60), context: self.context)
+        first.customTitle = "Mine"
+        first.isFavorite = true
+        _ = PasteboardItem.make(item: "Second" as NSString, date: Date().addingTimeInterval(-30), context: self.context)
+        try self.context.save()
+
+        func texts() throws -> [String?]
+        {
+            self.context.refreshAllObjects()
+            return try self.context.fetch(PasteboardItem.historyFetchRequest()).map(\.contentText)
+        }
+
+        try await self.save("First")
+        XCTAssertEqual(try texts(), ["First", "Second"])
+        XCTAssertEqual(first.customTitle, "Mine")
+        XCTAssertTrue(first.isFavorite)
+
+        UserDefaults.shared.movesRepeatedCopies = false
+        defer { UserDefaults.shared.removeObject(forKey: "movesRepeatedCopies") }
+        try await self.save("Second")
+        XCTAssertEqual(try texts(), ["Second", "First", "Second"])
+    }
+
     /// Copying the same words again mustn't tell that they're in there, or lose them.
     @MainActor func testACopyOfALockedClippingIsSavedAgain() async throws
     {
@@ -365,6 +390,27 @@ final class HistoryStorageTests: XCTestCase
         pasteboard.copy(try XCTUnwrap(self.items().first))
         XCTAssertEqual(pasteboard.string, "1\t2")
         XCTAssertEqual(pasteboard.data(forPasteboardType: "com.example.cells"), Data("=A1".utf8))
+    }
+
+    @MainActor func testCopyingPlainTextLeavesOnlyTheFormattingBehind() async throws
+    {
+        try await self.save(["public.utf8-plain-text": Data("Bold".utf8), "public.html": Data("<b>Bold</b>".utf8), "com.example.cells": Data("=A1".utf8)])
+
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        let item = try XCTUnwrap(self.items().first)
+
+        pasteboard.copy(item, asPlainText: true)
+        XCTAssertEqual(pasteboard.string, "Bold")
+        XCTAssertEqual(Set(pasteboard.types), ["public.utf8-plain-text", UTI.clipping])
+
+        pasteboard.copy(item, asPlainText: false)
+        XCTAssertNotNil(pasteboard.data(forPasteboardType: "public.html"))
+
+        // A document's name is text too, but the document is what was copied.
+        try await self.save(["public.utf8-plain-text": Data("Report.pdf".utf8), "com.adobe.pdf": Data("%PDF".utf8)])
+        pasteboard.copy(try XCTUnwrap(self.items().first { !$0.files.isEmpty }), asPlainText: true)
+        XCTAssertEqual(pasteboard.data(forPasteboardType: "com.adobe.pdf"), Data("%PDF".utf8))
     }
 
     @MainActor func testEveryItemOfACopyIsKept() async throws

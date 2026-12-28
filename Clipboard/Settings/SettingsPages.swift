@@ -252,6 +252,7 @@ struct LinkSettingsView: View
 struct HistorySettingsView: View
 {
     @State private var historyLimit = UserDefaults.shared.historyLimit
+    @State private var movesRepeatedCopies = UserDefaults.shared.movesRepeatedCopies
     @State private var isClearingRecent = false
 
     var body: some View {
@@ -267,6 +268,12 @@ struct HistorySettingsView: View
             }
 
             Section {
+                Toggle("Combine Repeated Copies", isOn: self.$movesRepeatedCopies)
+            } footer: {
+                Text("When you copy text or a link that's already in the history, it moves to the top instead of appearing twice. It keeps its title, note, pin and lists.")
+            }
+
+            Section {
                 Button("Clear Last 15 Minutes", role: .destructive) { self.isClearingRecent = true }
                     .confirmationDialog("Delete What You Copied in the Last 15 Minutes?", isPresented: self.$isClearingRecent, titleVisibility: .visible) {
                         Button("Delete", role: .destructive, action: self.clearRecentClippings)
@@ -277,6 +284,7 @@ struct HistorySettingsView: View
 
             HistoryFilesSection()
         }
+        .onChange(of: self.movesRepeatedCopies) { _, value in UserDefaults.shared.movesRepeatedCopies = value }
         .onChange(of: self.historyLimit) { _, value in
             UserDefaults.shared.historyLimit = value
             Haptics.selection()
@@ -373,6 +381,7 @@ struct CloudSettingsView: View
 struct CategorySettingsView: View
 {
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
+    @State private var copiesPlainText = UserDefaults.shared.copiesPlainText
 
     var body: some View {
         Form {
@@ -387,7 +396,14 @@ struct CategorySettingsView: View
             } footer: {
                 Text("Your own changes for Copy As, such as finding and replacing text.")
             }
+
+            Section {
+                Toggle("Always Copy Plain Text", isOn: self.$copiesPlainText)
+            } footer: {
+                Text("Leaves fonts, colors and other formatting behind when you copy a clipping from Clipboard, its keyboard or its widget. The clipping keeps them, and Copy As has With Formatting for when you need them.")
+            }
         }
+        .onChange(of: self.copiesPlainText) { _, value in UserDefaults.shared.copiesPlainText = value }
         .onChange(of: self.usesSmartCategories) { _, value in
             UserDefaults.shared.usesSmartCategories = value
             SmartCategorizer.shared.run()
