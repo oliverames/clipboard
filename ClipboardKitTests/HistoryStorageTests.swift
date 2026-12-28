@@ -247,6 +247,14 @@ final class HistoryStorageTests: XCTestCase
             let item = NSManagedObject(entity: oldModel.entitiesByName["PasteboardItem"]!, insertInto: oldContext)
             item.setValue(Date(timeIntervalSince1970: 1), forKey: "date")
             item.setValue(true, forKey: "isFavorite")
+
+            // Text is saved before formatting, as `RepresentationType` orders them.
+            let representations = [(0, "public.utf8-plain-text", "Hello"), (1, "public.html", "<p>Hello</p>")].map { (type, uti, string) in
+                let representation = NSManagedObject(entity: oldModel.entitiesByName["PasteboardItemRepresentation"]!, insertInto: oldContext)
+                representation.setValuesForKeys(["type": type, "uti": uti, "string": string])
+                return representation
+            }
+            item.setValue(NSOrderedSet(array: representations), forKey: "representations")
             try oldContext.save()
         }
         try coordinator.remove(store)
@@ -262,6 +270,7 @@ final class HistoryStorageTests: XCTestCase
 
         let items = try container.viewContext.fetch(PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>)
         XCTAssertEqual(items.map(\.isFavorite), [true])
+        XCTAssertEqual(items.first?.representations.map(\.uti), ["public.utf8-plain-text", "public.html"])
         try container.persistentStoreCoordinator.persistentStores.forEach(container.persistentStoreCoordinator.remove)
 
         // SQLite keeps each index's definition as text in the file.
@@ -483,7 +492,7 @@ final class HistoryStorageTests: XCTestCase
 
         let item = NSEntityDescription.insertNewObject(forEntityName: "PasteboardItem", into: context)
         item.setValue(date, forKey: "date")
-        item.setValue(NSOrderedSet(object: representation), forKey: "representations")
+        item.setValue(NSSet(object: representation), forKey: "representations")
         item.setValue(representation, forKey: "preferredRepresentation")
     }
 

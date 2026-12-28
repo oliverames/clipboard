@@ -233,6 +233,9 @@ public class DatabaseManager
         }
     }
 
+    /// Posted when the app deleted history that this process hadn't merged yet, as a suspended keyboard can miss.
+    public static let didLoseHistoryNotification = Notification.Name("DatabaseManagerDidLoseHistoryNotification")
+
     /// Shows what the widget, the extensions and the app's own background saves changed in the store.
     public func refresh()
     {
@@ -265,6 +268,10 @@ public class DatabaseManager
                 DispatchQueue.main.async {
                     self.mergedHistoryToken = nil
                     self.needsRefresh = true
+
+                    // Some changes can't be merged any more, so the fetches have to run again.
+                    self.persistentContainer.viewContext.refreshAllObjects()
+                    NotificationCenter.default.post(name: Self.didLoseHistoryNotification, object: self)
                 }
             }
             catch
@@ -350,8 +357,6 @@ public class DatabaseManager
                 do { try context.execute(deleteHistoryRequest) }
                 catch { print("Failed to delete persistent distory.", error) }
             }
-            
-            self.eraseLocations(in: context)
 
             do
             {
@@ -540,23 +545,6 @@ public class DatabaseManager
                 print("Failed to classify clippings.", error)
             }
         }
-    }
-
-    /// Builds before December 2026 saved where each clipping was copied. Nothing reads that now, so it's cleared.
-    private func eraseLocations(in context: NSManagedObjectContext)
-    {
-        guard !UserDefaults.shared.hasErasedLocations else { return }
-
-        let request = NSBatchUpdateRequest(entity: PasteboardItem.entity())
-        request.predicate = NSPredicate(format: "latitude != nil OR longitude != nil OR placeName != nil")
-        request.propertiesToUpdate = ["latitude", "longitude", "placeName"].reduce(into: [:]) { $0[$1] = NSExpression(forConstantValue: nil) }
-
-        do
-        {
-            try context.execute(request)
-            UserDefaults.shared.hasErasedLocations = true
-        }
-        catch { print("Failed to erase saved locations.", error) }
     }
 }
 

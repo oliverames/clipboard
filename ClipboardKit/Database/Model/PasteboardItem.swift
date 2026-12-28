@@ -34,6 +34,15 @@ public class PasteboardItem: NSManagedObject, Identifiable
     @NSManaged public var isPinned: Bool
     @NSManaged public var trashedDate: Date?
 
+    /// The words found in the clipping's image. Nil until it has been read, and empty if it has none.
+    @NSManaged public var recognizedText: String?
+
+    /// What the person wrote about the clipping.
+    @NSManaged public var note: String?
+
+    /// When the clipping deletes itself, as a sign-in code does. Nil for the ones that stay.
+    @NSManaged public var deletionDate: Date?
+
     /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
     @NSManaged public var categoryName: String?
 
@@ -48,9 +57,13 @@ public class PasteboardItem: NSManagedObject, Identifiable
     
     /* Relationships */
     @nonobjc public var representations: [PasteboardItemRepresentation] {
-        return self._representations.array as! [PasteboardItemRepresentation]
+        // iCloud can't store an ordered relationship, so each one knows its place. The ones saved before Model 5 don't,
+        // and go by type.
+        return (self._representations as? Set<PasteboardItemRepresentation> ?? []).sorted {
+            ($0.itemIndex, $0.orderIndex, $0.type.rawValue, $0.uti) < ($1.itemIndex, $1.orderIndex, $1.type.rawValue, $1.uti)
+        }
     }
-    @NSManaged @objc(representations) private var _representations: NSOrderedSet
+    @NSManaged @objc(representations) private var _representations: NSSet?
     
     @NSManaged public var preferredRepresentation: PasteboardItemRepresentation?
 
@@ -76,7 +89,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
         
         super.init(entity: PasteboardItem.entity(), insertInto: context)
         
-        self._representations = NSOrderedSet(array: representations)
+        self.setRepresentations(representations)
         
         let prioritizedRepresentationTypes = PasteboardItemRepresentation.RepresentationType.allCases.sorted { $0.priority > $1.priority }
         for type in prioritizedRepresentationTypes
@@ -88,6 +101,12 @@ public class PasteboardItem: NSManagedObject, Identifiable
         }
     }
     
+    private func setRepresentations(_ representations: [PasteboardItemRepresentation])
+    {
+        for (index, representation) in representations.enumerated() { representation.orderIndex = Int16(clamping: index) }
+        self._representations = NSSet(array: representations)
+    }
+
     /// Whether a URL is only copied text with its spaces encoded. A real address has no spaces to encode.
     static func isMistakenURL(_ url: URL?, madeFrom text: String?) -> Bool
     {
@@ -131,8 +150,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
         }
         guard !additions.isEmpty else { return false }
 
-        item._representations = NSOrderedSet(array: item.representations.filter { !additions.contains($0) })
-        self._representations = NSOrderedSet(array: self.representations + additions)
+        item.setRepresentations(item.representations.filter { !additions.contains($0) })
+        self.setRepresentations(self.representations + additions)
 
         if let document = additions.first(where: { $0.type == .document && $0.itemIndex == 0 })
         {

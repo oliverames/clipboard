@@ -123,6 +123,10 @@ class HistoryViewController: UIViewController
     private var searchTexts = [NSManagedObjectID: String]()
     private var isLoadingSearchTexts = false
 
+    /// Clippings that changed since their text was read. Search goes by the old text until the new one is there, so that
+    /// starring a result doesn't make it leave the list for a moment.
+    private var staleSearchTexts = Set<NSManagedObjectID>()
+
     /// The clippings that changed since the list was last updated.
     private var changedObjectIDs = Set<NSManagedObjectID>()
     private var imageSizes = [NSManagedObjectID: CGSize]()
@@ -555,9 +559,10 @@ private extension HistoryViewController
     /// Reads the text of clippings that search hasn't looked through yet, then searches again.
     func loadSearchTexts(for items: [PasteboardItem])
     {
-        let objectIDs = items.map(\.objectID).filter { self.searchTexts[$0] == nil }
+        let objectIDs = items.map(\.objectID).filter { self.searchTexts[$0] == nil || self.staleSearchTexts.contains($0) }
         guard !objectIDs.isEmpty, !self.isLoadingSearchTexts else { return }
         self.isLoadingSearchTexts = true
+        self.staleSearchTexts.subtract(objectIDs)
 
         DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
             var searchTexts = [NSManagedObjectID: String]()
@@ -1720,7 +1725,7 @@ extension HistoryViewController: NSFetchedResultsControllerDelegate
     {
         guard let objectID = (anObject as? NSManagedObject)?.objectID else { return }
         self.changedObjectIDs.insert(objectID)
-        self.searchTexts[objectID] = nil
+        if self.searchTexts[objectID] != nil || self.isLoadingSearchTexts { self.staleSearchTexts.insert(objectID) }
     }
 
     func controllerDidChangeContent(_ controller: NSFetchedResultsController<NSFetchRequestResult>)

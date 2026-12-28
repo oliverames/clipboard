@@ -206,7 +206,7 @@ extension PasteboardMonitor
         guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
 
         // This is a newer copy than the one in question, made while the app was suspended.
-        self.hasPossiblyPausedCopy = false
+        self.forgetPossiblyPausedCopy(keepingHandlers: completionHandler == nil ? 0 : 1)
 
         // A copy made during a pause stays unsaved, even after the pause.
         switch UserDefaults.shared.pausedCopyAnswer(heardAt: self.lastChangeDate)
@@ -284,6 +284,18 @@ extension PasteboardMonitor
 
 private extension PasteboardMonitor
 {
+    /// Call this when a newer copy has replaced the one in question. What waited for an answer about it would replace
+    /// the newer one, so it's dropped, except for the last few handlers.
+    func forgetPossiblyPausedCopy(keepingHandlers count: Int = 0)
+    {
+        guard self.hasPossiblyPausedCopy else { return }
+        self.hasPossiblyPausedCopy = false
+        self.activationHandlers = self.activationHandlers.suffix(count)
+
+        // Takes away the note that offers to save it.
+        NotificationCenter.default.post(name: .didSkipPossiblyPausedCopy, object: nil)
+    }
+
     func finishActivation()
     {
         guard !self.isReadingUponActivation, !self.hasPossiblyPausedCopy else { return }
@@ -339,12 +351,7 @@ private extension PasteboardMonitor
 
         self.lastChangeDate = date
 
-        // The copy in question is gone, and what waited for an answer about it would replace this one.
-        if self.hasPossiblyPausedCopy
-        {
-            self.hasPossiblyPausedCopy = false
-            self.activationHandlers.removeAll()
-        }
+        self.forgetPossiblyPausedCopy()
 
         // In the background iOS reports a change count of 0.
         let changeCount = UIPasteboard.general.changeCount

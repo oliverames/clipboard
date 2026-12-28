@@ -167,12 +167,6 @@ public extension UserDefaults
         self.lastMissedCopyDate = nil
     }
 
-    /// Whether `DatabaseManager` has cleared the locations that older builds saved.
-    @objc dynamic var hasErasedLocations: Bool {
-        get { self.bool(forKey: #function) }
-        set { self.set(newValue, forKey: #function) }
-    }
-
     /// Skips text that looks like a password, a key or a sign-in code. See `PrivateCopy`.
     @objc dynamic var skipsLikelySecrets: Bool {
         get { self.bool(forKey: #function) }

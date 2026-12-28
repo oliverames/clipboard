@@ -61,6 +61,9 @@ public class PasteboardItemRepresentation: NSManagedObject
     /// Which of the copied items this belongs to. A copy of three photos has three.
     @NSManaged public private(set) var itemIndex: Int16
 
+    /// Its place among the clipping's representations.
+    @NSManaged var orderIndex: Int16
+
     /// A document's file name, when the copy had one.
     @NSManaged public private(set) var name: String?
 

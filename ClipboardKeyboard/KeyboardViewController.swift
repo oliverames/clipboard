@@ -65,12 +65,18 @@ class KeyboardViewController: UIInputViewController
         DatabaseManager.shared.prepare { [weak self] (result) in
             if case .failure(let error) = result { print("Failed to prepare database:", error) }
 
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.hostingViewController.rootView = AnyView(Keyboard(inputViewController: self)
-                    .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext))
-            }
+            DispatchQueue.main.async { self?.showClippings() }
         }
+
+        NotificationCenter.default.addObserver(self, selector: #selector(KeyboardViewController.showClippings), name: DatabaseManager.didLoseHistoryNotification, object: nil)
+    }
+
+    /// Shows the keyboard with a new fetch.
+    @objc private func showClippings()
+    {
+        self.hostingViewController.rootView = AnyView(Keyboard(inputViewController: self)
+            .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)
+            .id(UUID()))
     }
 
     private var keyboardHeight: CGFloat?

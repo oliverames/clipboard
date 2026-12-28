@@ -5,22 +5,22 @@
         <attribute name="name" attributeType="String" defaultValueString=""/>
         <relationship name="items" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PasteboardItem" inverseName="lists" inverseEntity="PasteboardItem"/>
     </entity>
-    <entity name="PasteboardItem" representedClassName="PasteboardItem" versionHashModifier="indexes" syncable="YES">
+    <entity name="PasteboardItem" representedClassName="PasteboardItem" syncable="YES">
         <attribute name="categoryName" optional="YES" attributeType="String"/>
         <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="deletionDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="expiredDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="expiredSize" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="isFavorite" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="isMarkedForDeletion" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="isPinned" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="kindName" optional="YES" attributeType="String"/>
-        <attribute name="latitude" optional="YES" attributeType="Double" usesScalarValueType="NO"/>
-        <attribute name="longitude" optional="YES" attributeType="Double" usesScalarValueType="NO"/>
-        <attribute name="placeName" optional="YES" attributeType="String"/>
+        <attribute name="note" optional="YES" attributeType="String"/>
+        <attribute name="recognizedText" optional="YES" attributeType="String"/>
         <attribute name="trashedDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <relationship name="lists" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="ClippingList" inverseName="items" inverseEntity="ClippingList"/>
         <relationship name="preferredRepresentation" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="PasteboardItemRepresentation" inverseName="preferringItem" inverseEntity="PasteboardItemRepresentation"/>
-        <relationship name="representations" toMany="YES" deletionRule="Cascade" ordered="YES" destinationEntity="PasteboardItemRepresentation" inverseName="item" inverseEntity="PasteboardItemRepresentation"/>
+        <relationship name="representations" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="PasteboardItemRepresentation" inverseName="item" inverseEntity="PasteboardItemRepresentation"/>
         <fetchIndex name="byDateIndex">
             <fetchIndexElement property="date" type="Binary" order="descending"/>
         </fetchIndex>
@@ -35,6 +35,7 @@
         <attribute name="data" optional="YES" attributeType="Binary" allowsExternalBinaryDataStorage="YES"/>
         <attribute name="itemIndex" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="name" optional="YES" attributeType="String"/>
+        <attribute name="orderIndex" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="string" optional="YES" attributeType="String"/>
         <attribute name="type" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="url" optional="YES" attributeType="URI"/>

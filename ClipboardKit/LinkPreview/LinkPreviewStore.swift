@@ -116,7 +116,8 @@ public final class LinkPreviewStore: ObservableObject
             let previews = entries.reduce(into: [URL: LinkPreview]()) { (previews, entry) in
                 guard let url = URL(string: entry.url) else { return }
                 let icon = entry.iconFileName.flatMap { cache.icon(named: $0) }
-                previews[url] = LinkPreview(title: entry.title, icon: icon?.preparingForDisplay() ?? icon, photoURL: entry.photoFileName.map { cache.fileURL(for: $0) })
+                // Extensions get little memory, so there an icon is only decoded once it shows.
+                previews[url] = LinkPreview(title: entry.title, icon: Self.isExtension ? icon : icon?.preparingForDisplay() ?? icon, photoURL: entry.photoFileName.map { cache.fileURL(for: $0) })
             }
 
             Task { @MainActor in
