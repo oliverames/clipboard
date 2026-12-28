@@ -118,7 +118,10 @@ private struct ChangeReversal
         for (objectID, values) in self.updated
         {
             guard let object = try? context.existingObject(with: objectID) else { continue }
-            set(values, on: object)
+
+            // Its old lists would take a clipping out of a locked one it has gone into since.
+            let isLocked = (object as? PasteboardItem)?.isLocked == true
+            set(isLocked ? values.filter { $0.key != "lists" } : values, on: object)
         }
 
         // A deleted list gets its clippings back here, after their own changes are undone.
@@ -342,10 +345,6 @@ public class DatabaseManager
 
         let undoManager = canUndo ? self.undoManager : nil
         let reversal = undoManager.map { _ in ChangeReversal(of: context) }
-
-        // An earlier change restores all of a clipping's lists, which would take it out of a locked one it has since gone into.
-        let goesIntoLockedList = context.updatedObjects.contains { ($0 as? PasteboardItem).map { $0.isLocked && $0.changedValues()["lists"] != nil } == true }
-        if goesIntoLockedList, self.undoManager?.isUndoing == false, self.undoManager?.isRedoing == false { self.undoManager?.removeAllActions() }
 
         // Lists and the Paste Stack find a new clipping by its ID, which has to be the lasting one.
         try context.obtainPermanentIDs(for: Array(context.insertedObjects))
