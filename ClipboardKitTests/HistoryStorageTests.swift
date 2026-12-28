@@ -34,6 +34,38 @@ final class HistoryStorageTests: XCTestCase
         UserDefaults.shared.deletedCopyDigests = []
     }
 
+    @MainActor func testALockedListHidesItsClippingsAndKeepsThem() throws
+    {
+        let list = ClippingList(name: "Locked", context: self.context)
+        let otherList = ClippingList(name: "Open", context: self.context)
+        list.isLocked = true
+
+        let locked = PasteboardItem.make(item: "Locked" as NSString, date: Date(timeIntervalSince1970: 0), context: self.context)
+        locked.mutableSetValue(forKey: "lists").addObjects(from: [list, otherList])
+        for index in 1 ... 10 { _ = PasteboardItem.make(item: "Clipping \(index)" as NSString, date: Date(timeIntervalSince1970: Double(index)), context: self.context) }
+        try self.context.save()
+
+        // Neither the store nor a clipping in memory lets it through, and it doesn't take another's place.
+        let history = try self.context.fetch(PasteboardItem.historyFetchRequest())
+        XCTAssertEqual(history.count, 10)
+        XCTAssertFalse(history.contains(locked))
+        XCTAssertEqual(PasteboardItem.historyFetchRequest().predicate?.evaluate(with: locked), false)
+        XCTAssertEqual(try PasteboardItem.historyCount(in: self.context), 10)
+        XCTAssertNil(PasteStack.item(at: locked.objectID.uriRepresentation(), in: self.context))
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context), [])
+        XCTAssertEqual(try self.expiredItems(), [])
+
+        locked.trashedDate = Date()
+        try self.context.save()
+        XCTAssertEqual(try self.context.count(for: PasteboardItem.trashFetchRequest()), 0)
+        XCTAssertEqual(try self.context.count(for: PasteboardItem.trashFetchRequest(includesLocked: true)), 1)
+
+        locked.trashedDate = nil
+        list.isLocked = false
+        try self.context.save()
+        XCTAssertTrue(try self.context.fetch(PasteboardItem.historyFetchRequest()).contains(locked))
+    }
+
     @MainActor func testTheLimitNeverCountsOrDeletesPins() throws
     {
         for index in 0 ..< 24
@@ -67,6 +99,27 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(PasteStack.takeNext(in: self.context)?.contentText, "Three")
         XCTAssertNil(PasteStack.takeNext(in: self.context))
         XCTAssertFalse(PasteStack.current.isActive)
+    }
+
+    /// Copying the same words again mustn't tell that they're in there, or lose them.
+    @MainActor func testACopyOfALockedClippingIsSavedAgain() async throws
+    {
+        defer { PasteStack.clear() }
+
+        let list = ClippingList(name: "Locked", context: self.context)
+        let locked = PasteboardItem(text: "Same words", context: self.context)
+        locked.mutableSetValue(forKey: "lists").add(list)
+        try self.context.save()
+        PasteStack.load([locked])
+
+        list.isLocked = true
+        try self.context.save()
+        PasteStack.removeMissing(in: self.context)
+        XCTAssertTrue(PasteStack.current.isEmpty)
+
+        try await self.save("Same words")
+        XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).map(\.contentText), ["Same words"])
+        XCTAssertEqual(try self.items().count, 2)
     }
 
     @MainActor func testSmartListsMatchEveryRule() throws

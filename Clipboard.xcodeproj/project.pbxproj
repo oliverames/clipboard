@@ -90,6 +90,7 @@
 		CB9700000000000000000416 /* EditListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000316 /* EditListView.swift */; };
 		CB9700000000000000000422 /* SearchToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000322 /* SearchToken.swift */; };
 		CB9700000000000000000421 /* PasteStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000321 /* PasteStackView.swift */; };
+		CB9700000000000000000423 /* ListLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000323 /* ListLock.swift */; };
 		CB9700000000000000000413 /* WritingToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000313 /* WritingToolsView.swift */; };
 		CB9700000000000000000412 /* CodeHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000312 /* CodeHighlighter.swift */; };
 		CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000311 /* SpotlightIndexer.swift */; };
@@ -355,6 +356,7 @@
 		CB9700000000000000000316 /* EditListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditListView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000322 /* SearchToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchToken.swift; sourceTree = "<group>"; };
 		CB9700000000000000000321 /* PasteStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackView.swift; sourceTree = "<group>"; };
+		CB9700000000000000000323 /* ListLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListLock.swift; sourceTree = "<group>"; };
 		CB9700000000000000000313 /* WritingToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingToolsView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000312 /* CodeHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeHighlighter.swift; sourceTree = "<group>"; };
 		CB9700000000000000000311 /* SpotlightIndexer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexer.swift; sourceTree = "<group>"; };
@@ -632,6 +634,7 @@
 				CB9700000000000000000316 /* EditListView.swift */,
 				CB9700000000000000000322 /* SearchToken.swift */,
 				CB9700000000000000000321 /* PasteStackView.swift */,
+				CB9700000000000000000323 /* ListLock.swift */,
 				CB9700000000000000000313 /* WritingToolsView.swift */,
 				CB9700000000000000000312 /* CodeHighlighter.swift */,
 				CB9700000000000000000311 /* SpotlightIndexer.swift */,
@@ -1218,6 +1221,7 @@
 				CB9700000000000000000416 /* EditListView.swift in Sources */,
 				CB9700000000000000000422 /* SearchToken.swift in Sources */,
 				CB9700000000000000000421 /* PasteStackView.swift in Sources */,
+				CB9700000000000000000423 /* ListLock.swift in Sources */,
 				CB9700000000000000000413 /* WritingToolsView.swift in Sources */,
 				CB9700000000000000000412 /* CodeHighlighter.swift in Sources */,
 				CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */,

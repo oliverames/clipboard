@@ -98,6 +98,9 @@ class HistoryViewController: UIViewController
     private var fetchedResultsController: NSFetchedResultsController<PasteboardItem>!
 
     var collection = HistoryCollection.history
+
+    /// The editor of a clipping that isn't saved yet, while it's open.
+    weak var newClippingEditor: UIViewController?
     private var contentFilter = ContentFilter.all
     private var category: SmartCategory?
 
@@ -208,6 +211,7 @@ class HistoryViewController: UIViewController
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.settingsDidChange(_:)), name: .settingsDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.backgroundSavingDidChange(_:)), name: .backgroundSavingDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.listLockDidChange(_:)), name: .listLockDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HistoryViewController.backgroundSavingDidChange(_:)), name: .didSkipPossiblyPausedCopy, object: nil)
 
         self.fetchLimitSettingObservation = UserDefaults.shared.observe(\.historyLimit) { [weak self] (defaults, change) in
@@ -290,7 +294,18 @@ class HistoryViewController: UIViewController
 
         var configuration: UIContentUnavailableConfiguration
 
-        if self.isSearching
+        if self.isLocked
+        {
+            configuration = .empty()
+            configuration.image = UIImage(systemName: "lock.fill")
+            configuration.text = NSLocalizedString("This List Is Locked", comment: "")
+
+            var button = UIButton.Configuration.glass()
+            button.title = NSLocalizedString("Unlock", comment: "")
+            configuration.button = button
+            configuration.buttonProperties.primaryAction = UIAction { _ in Task { await ListLock.shared.unlock() } }
+        }
+        else if self.isSearching
         {
             configuration = .search()
             configuration.secondaryText = NSLocalizedString("Check the spelling or try a different search.", comment: "")
@@ -537,12 +552,12 @@ extension HistoryViewController
 
         case .favorites:
             let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-            fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND isFavorite == YES")
+            fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND isFavorite == YES AND \(PasteboardItem.unlockedFormat)")
             fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
             return fetchRequest
 
         case .trash:
-            return PasteboardItem.trashFetchRequest()
+            return PasteboardItem.trashFetchRequest(includesLocked: ListLock.shared.isUnlocked)
 
         case .expired:
             return PasteboardItem.expiredFetchRequest()
@@ -551,7 +566,9 @@ extension HistoryViewController
             let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
             let list = try? DatabaseManager.shared.persistentContainer.viewContext.existingObject(with: objectID) as? ClippingList
             guard list?.isSmart != true else { return PasteboardItem.historyFetchRequest() } // visibleItems() applies the rule.
-            fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND ANY lists == %@", list ?? NSNull())
+            // A clipping that's also in a locked list only shows in that one.
+            let format = "isMarkedForDeletion == NO AND trashedDate == nil AND ANY lists == %@" + (list?.isLocked == true ? "" : " AND \(PasteboardItem.unlockedFormat)")
+            fetchRequest.predicate = self.isLocked ? NSPredicate(value: false) : NSPredicate(format: format, list ?? NSNull())
             fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
             return fetchRequest
         }
@@ -1211,8 +1228,12 @@ extension HistoryViewController
             emptyButton.isEnabled = !(self.fetchedResultsController.fetchedObjects ?? []).isEmpty
             leftItems.append(emptyButton)
 
+        case .list where self.isLocked:
+            break
+
         case .list:
             let list = self.currentList()
+            let lockActions = list?.isLocked == true ? [UIAction(title: NSLocalizedString("Lock Now", comment: ""), image: UIImage(systemName: "lock")) { _ in ListLock.shared.lock() }] : []
             let colorActions = ClippingList.Color.allCases.map { (color) in
                 UIAction(title: color.title, image: UIImage(systemName: list?.color == color ? "checkmark.circle.fill" : "circle.fill")?.withTintColor(color.uiColor, renderingMode: .alwaysOriginal)) { [weak self] _ in
                     list?.color = (list?.color == color) ? nil : color
@@ -1221,8 +1242,10 @@ extension HistoryViewController
                 }
             }
 
-            let listMenu = UIMenu(children: [
+            let colorMenu: [UIMenuElement] = [
                 UIMenu(title: NSLocalizedString("Color", comment: ""), options: [.displayInline, .displayAsPalette], children: colorActions),
+            ]
+            let listMenu = UIMenu(children: colorMenu + lockActions + [
                 UIAction(title: NSLocalizedString("Edit List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
                     if let list { self?.presentListEditor(for: list, isSmart: list.isSmart) }
                 },
@@ -1348,8 +1371,8 @@ extension HistoryViewController
 
             var listActions: [UIMenuElement] = self.fetchLists().map { list in
                 // Counting a smart list would read every clipping each time the menu opens.
-                let count = list.items.filter { $0.trashedDate == nil && !$0.isMarkedForDeletion }.count
-                let subtitle = list.isSmart ? NSLocalizedString("Smart List", comment: "") : String.localizedStringWithFormat(NSLocalizedString(count == 1 ? "%d clipping" : "%d clippings", comment: ""), count)
+                let count = list.items.filter { $0.trashedDate == nil && !$0.isMarkedForDeletion && !$0.isLocked }.count
+                let subtitle = list.isLocked ? NSLocalizedString("Locked", comment: "") : list.isSmart ? NSLocalizedString("Smart List", comment: "") : String.localizedStringWithFormat(NSLocalizedString(count == 1 ? "%d clipping" : "%d clippings", comment: ""), count)
                 return UIAction(title: list.name, subtitle: subtitle, image: list.menuImage, state: self.collection == .list(list.objectID) ? .on : .off) { [weak self] _ in
                     self?.select(collection: .list(list.objectID))
                 }
@@ -1395,7 +1418,12 @@ extension HistoryViewController
         self.navigationItem.title = self.title(for: collection)
         self.updateFetchedResultsController()
         self.collectionView.setContentOffset(CGPoint(x: 0, y: -self.collectionView.adjustedContentInset.top), animated: false)
+
+        if self.isLocked { Task { await ListLock.shared.unlock() } }
     }
+
+    /// Whether the collection is a locked list that hasn't been opened.
+    var isLocked: Bool { !ListLock.shared.isUnlocked && self.currentList()?.isLocked == true }
 
     func title(for collection: HistoryCollection) -> String?
     {
@@ -1435,7 +1463,7 @@ extension HistoryViewController
     /// Makes a list, or changes one.
     func presentListEditor(for list: ClippingList?, isSmart: Bool, adding item: PasteboardItem? = nil)
     {
-        let view = EditListView(isNew: list == nil, isSmart: isSmart, onSave: { [weak self] (name, icon, color, rule) in
+        let view = EditListView(isNew: list == nil, isSmart: isSmart, onSave: { [weak self] (name, icon, color, rule, isLocked) in
             let savedList = list ?? ClippingList(name: name, context: DatabaseManager.shared.persistentContainer.viewContext)
             guard !savedList.isDeleted, savedList.managedObjectContext != nil else { return }
 
@@ -1445,8 +1473,14 @@ extension HistoryViewController
             if isSmart { savedList.rule = rule }
             if let item, !item.isGone { item.mutableSetValue(forKey: "lists").add(savedList) }
 
+            let changesLock = (savedList.isLocked != isLocked)
+            savedList.isLocked = isLocked
+
             // Save before showing the list, so the list has the permanent object ID its collection needs.
-            self?.saveChanges()
+            // Undo mustn't open a lock.
+            self?.saveChanges(canUndo: !changesLock && !isLocked)
+            if isLocked { PasteStack.removeMissing(in: DatabaseManager.shared.persistentContainer.viewContext) }
+            if changesLock { NotificationCenter.default.post(name: .listLockDidChange, object: nil) }
 
             if item != nil
             {
@@ -1462,7 +1496,7 @@ extension HistoryViewController
                 self?.navigationItem.title = name
                 self?.updateNavigationItems()
             }
-        }, name: list?.name ?? "", icon: list?.icon, color: list?.color, rule: list?.rule ?? ListRule())
+        }, name: list?.name ?? "", icon: list?.icon, color: list?.color, rule: list?.rule ?? ListRule(), isLocked: list?.isLocked ?? false)
         self.present(UIHostingController(rootView: view), animated: true)
     }
 
@@ -1471,7 +1505,7 @@ extension HistoryViewController
         guard let list = self.currentList() else { return }
 
         self.confirm(title: String(format: NSLocalizedString("Delete “%@”?", comment: ""), list.name),
-                     message: NSLocalizedString("The clippings in this list stay in your history.", comment: ""),
+                     message: list.isLocked ? NSLocalizedString("The clippings in this list go back to your history, where they aren't locked.", comment: "") : NSLocalizedString("The clippings in this list stay in your history.", comment: ""),
                      actionTitle: NSLocalizedString("Delete List", comment: ""))
         { [weak self] in
             self?.select(collection: .history)
@@ -1605,8 +1639,15 @@ extension HistoryViewController
             item.mutableSetValue(forKey: "lists").add(list)
         }
 
-        self.saveChanges()
+        self.saveMembership(in: list)
         Haptics.selection()
+    }
+
+    /// Undo would take a clipping back out of a locked list, so there it isn't offered.
+    func saveMembership(in list: ClippingList)
+    {
+        self.saveChanges(canUndo: !list.isLocked)
+        if list.isLocked { PasteStack.removeMissing(in: DatabaseManager.shared.persistentContainer.viewContext) }
     }
 
     func makeAddToListMenu(for item: PasteboardItem) -> UIMenu
@@ -1699,7 +1740,7 @@ extension HistoryViewController
             self?.setSelecting(true, choosing: item)
         }
 
-        let stackAction = UIAction(title: NSLocalizedString("Add to Paste Stack", comment: ""), image: UIImage(systemName: "square.stack.3d.up")) { [weak self] _ in
+        let stackAction = UIAction(title: NSLocalizedString("Add to Paste Stack", comment: ""), image: UIImage(systemName: "square.stack.3d.up"), attributes: item.isLocked ? .disabled : []) { [weak self] _ in
             PasteStack.insert(item)
             self?.confirm(NSLocalizedString("Added to Paste Stack", comment: ""), systemImage: "square.stack.3d.up.fill")
         }
@@ -1864,6 +1905,14 @@ extension HistoryViewController
 
         // The widget can pause saving too.
         self.updateNavigationItems()
+    }
+
+    @objc func listLockDidChange(_ notification: Notification)
+    {
+        if self.isLocked { self.setSelecting(false) }
+        self.undoManager?.removeAllActions()
+        self.updateFetchedResultsController()
+        SpotlightIndexer.shared.update()
     }
 
     @objc func backgroundSavingDidChange(_ notification: Notification)
@@ -2091,6 +2140,11 @@ private extension HistoryViewController
         case "stack-items":
             PasteStack.load(Array(items.prefix(5)))
             self.present(UIHostingController(rootView: PasteStackView()), animated: true)
+        case "locked-list":
+            let list = self.fetchLists().first { !$0.isSmart }
+            list?.isLocked = true
+            self.saveChanges(canUndo: false)
+            if let list { self.select(collection: .list(list.objectID)) }
         case "new-list": self.presentNewList(adding: nil)
         case "detail-images": showDetail { $0.files.count > 1 }
         case "expired":

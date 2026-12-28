@@ -13,12 +13,13 @@ struct EditListView: View
 {
     var isNew: Bool
     var isSmart: Bool
-    var onSave: (_ name: String, _ icon: String?, _ color: ClippingList.Color?, _ rule: ListRule) -> Void
+    var onSave: (_ name: String, _ icon: String?, _ color: ClippingList.Color?, _ rule: ListRule, _ isLocked: Bool) -> Void
 
     @State var name = ""
     @State var icon: String?
     @State var color: ClippingList.Color?
     @State var rule = ListRule()
+    @State var isLocked = false
 
     @Environment(\.dismiss)
     private var dismiss
@@ -41,7 +42,7 @@ struct EditListView: View
                     }
                 }
 
-                if self.isSmart { self.rules }
+                if self.isSmart { self.rules } else { self.lock }
 
                 Section("Color") {
                     self.grid(ClippingList.Color.allCases, selection: self.$color, title: \.title) { (color, isSelected) in
@@ -72,7 +73,7 @@ struct EditListView: View
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) {
-                        self.onSave(self.name.trimmingCharacters(in: .whitespacesAndNewlines), self.icon, self.color, self.rule)
+                        self.onSave(self.name.trimmingCharacters(in: .whitespacesAndNewlines), self.icon, self.color, self.rule, self.isLocked)
                         self.dismiss()
                     }
                     .disabled(self.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (self.isSmart && self.rule.isEmpty))
@@ -110,6 +111,22 @@ struct EditListView: View
     private static func title(forSymbol symbolName: String) -> String
     {
         symbolName == "chevron.left.forwardslash.chevron.right" ? NSLocalizedString("Code", comment: "") : symbolName.split(separator: ".")[0].capitalized
+    }
+
+    private var lock: some View {
+        Section {
+            Toggle("Lock This List", isOn: self.$isLocked)
+                .disabled(!ListLock.isAvailable && !self.isLocked)
+        } footer: {
+            if ListLock.isAvailable
+            {
+                Text("Face ID, Touch ID or your passcode opens it, until you leave Clipboard. Its clippings stay out of the history, search, other lists, the keyboard, the widget, Spotlight and Shortcuts.")
+            }
+            else
+            {
+                Text("To lock a list, first set a passcode for this device.")
+            }
+        }
     }
 
     private var rules: some View {

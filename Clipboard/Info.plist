@@ -43,6 +43,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID opens the lists you lock.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Always location access keeps Clipboard running so it can save what you copy in other apps. Your location is never saved or sent anywhere.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>

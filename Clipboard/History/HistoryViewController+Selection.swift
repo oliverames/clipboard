@@ -95,7 +95,7 @@ extension HistoryViewController
             self?.confirm(NSLocalizedString("Ready to Paste in Order", comment: ""), systemImage: "square.stack.3d.up.fill")
         })
         stackButton.style = .prominent
-        stackButton.isEnabled = !items.isEmpty
+        stackButton.isEnabled = !items.isEmpty && !items.contains(where: \.isLocked)
 
         self.setToolbarItems([trashButton, .flexibleSpace(), listButton, mergeButton, stackButton], animated: false)
     }
@@ -115,7 +115,7 @@ extension HistoryViewController
     private func add(_ items: [PasteboardItem], to list: ClippingList)
     {
         items.forEach { $0.mutableSetValue(forKey: "lists").add(list) }
-        self.saveChanges()
+        self.saveMembership(in: list)
         self.setSelecting(false)
         self.confirm(String(format: NSLocalizedString("Added to %@", comment: ""), list.name), systemImage: "text.badge.plus")
     }
@@ -138,6 +138,7 @@ extension HistoryViewController
     func presentNewClipping()
     {
         self.presentEditor(for: nil)
+        self.newClippingEditor = self.presentedViewController
     }
 
     func presentEditor(for item: PasteboardItem?)
