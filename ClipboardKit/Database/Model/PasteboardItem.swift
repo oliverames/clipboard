@@ -304,6 +304,12 @@ public extension PasteboardItem
 
     var hasFormatting: Bool { self.representations.contains { $0.type == .attributedText } }
 
+    /// Whether the clipping is in a locked list. One locked list is enough, whatever other lists it's in.
+    var isLocked: Bool { self.lists.contains(where: \.isLocked) }
+
+    /// Leaves out clippings in a locked list.
+    static let unlockedFormat = "SUBQUERY(lists, $list, $list.isLocked == YES).@count == 0"
+
     /// Whether the clipping was deleted, so its properties can't be read any more.
     var isGone: Bool { self.managedObjectContext == nil || self.isDeleted }
 
@@ -328,7 +334,7 @@ public extension PasteboardItem
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
         // A code that's due is out of sight even if nothing has run to delete it.
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate == nil AND NOT (\(self.scheduledDeletionFormat) AND deletionDate <= %@)", #keyPath(PasteboardItem.isMarkedForDeletion), Date() as NSDate)
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate == nil AND \(self.unlockedFormat) AND NOT (\(self.scheduledDeletionFormat) AND deletionDate <= %@)", #keyPath(PasteboardItem.isMarkedForDeletion), Date() as NSDate)
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
         return fetchRequest
     }
@@ -337,7 +343,7 @@ public extension PasteboardItem
     class func recentFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = self.historyFetchRequest()
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND isPinned == NO", #keyPath(PasteboardItem.isMarkedForDeletion))
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND isPinned == NO AND \(self.unlockedFormat)", #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.fetchLimit = UserDefaults.shared.historyLimit.rawValue
         return fetchRequest
     }
@@ -354,15 +360,16 @@ public extension PasteboardItem
     class func expiredFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate != nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate != nil AND \(self.unlockedFormat)", #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
         return fetchRequest
     }
 
-    class func trashFetchRequest() -> NSFetchRequest<PasteboardItem>
+    /// Trashed clippings of a locked list are only there while it's unlocked.
+    class func trashFetchRequest(includesLocked: Bool = false) -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate != nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate != nil" + (includesLocked ? "" : " AND \(self.unlockedFormat)"), #keyPath(PasteboardItem.isMarkedForDeletion))
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.trashedDate, ascending: false)]
         return fetchRequest
     }

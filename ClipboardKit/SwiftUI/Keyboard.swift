@@ -226,7 +226,7 @@ private extension Keyboard
                 self.tabButton("Pinned", systemImage: "pin", tab: .pinned)
                 self.tabButton("Favorites", systemImage: "star", tab: .favorites)
 
-                ForEach(self.lists, id: \.objectID) { list in
+                ForEach(self.lists.filter { !$0.isLocked }, id: \.objectID) { list in
                     self.tabButton(list.name, systemImage: list.symbolName, tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
                 }
             }

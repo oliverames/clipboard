@@ -83,7 +83,7 @@ struct SidebarCounts: Equatable
 
         let history = try PasteboardItem.historyPredicate(in: context)
         self.history = try count(history)
-        self.favorites = try count(NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND isFavorite == YES"))
+        self.favorites = try count(NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND isFavorite == YES AND \(PasteboardItem.unlockedFormat)"))
         self.expired = try count(PasteboardItem.expiredFetchRequest().predicate)
         self.trash = try count(PasteboardItem.trashFetchRequest().predicate)
 
@@ -104,7 +104,8 @@ struct SidebarCounts: Equatable
                 continue
             }
 
-            self.lists[list.objectID] = try count(NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND ANY lists == %@", list))
+            guard !list.isLocked else { continue }
+            self.lists[list.objectID] = try count(NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND ANY lists == %@ AND \(PasteboardItem.unlockedFormat)", list))
         }
     }
 }
@@ -154,7 +155,7 @@ struct LibrarySidebar: View
         {
             Section(title) {
                 ForEach(lists, id: \.objectID) { list in
-                    self.row(.collection(.list(list.objectID)), title: list.name, symbolName: list.symbolName, count: counts.lists[list.objectID] ?? 0, tint: list.color.map { Color(uiColor: $0.uiColor) } ?? .accentColor)
+                    self.row(.collection(.list(list.objectID)), title: list.name, symbolName: list.symbolName, isLocked: list.isLocked, count: counts.lists[list.objectID] ?? 0, tint: list.color.map { Color(uiColor: $0.uiColor) } ?? .accentColor)
                         .onDrop(of: [.data, .text, .url, .image], isTargeted: nil) { (itemProviders) in
                             guard !list.isSmart else { return false }
                             self.add(itemProviders, to: list)
@@ -191,14 +192,14 @@ struct LibrarySidebar: View
         }
     }
 
-    private func row(_ item: SidebarItem, title: String, symbolName: String, count: Int = 0, tint: Color = .accentColor) -> some View
+    private func row(_ item: SidebarItem, title: String, symbolName: String, isLocked: Bool = false, count: Int = 0, tint: Color = .accentColor) -> some View
     {
         Label {
             Text(title).lineLimit(2)
         } icon: {
             Image(systemName: symbolName).foregroundStyle(tint)
         }
-        .badge(count)
+        .badge(isLocked ? Text("\(Image(systemName: "lock.fill"))").accessibilityLabel(Text("Locked")) : count > 0 ? Text(count, format: .number) : nil)
         .tag(item)
     }
 }

@@ -12,6 +12,8 @@ public class ClippingList: NSManagedObject
     /* Properties */
     @NSManaged public var name: String
     @NSManaged public private(set) var date: Date?
+    /// Whether the list's clippings stay out of sight everywhere until it's unlocked.
+    @NSManaged public var isLocked: Bool
     @NSManaged private var colorName: String?
     @NSManaged private var iconName: String?
     @NSManaged private var ruleData: Data?

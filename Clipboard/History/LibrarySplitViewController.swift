@@ -62,6 +62,7 @@ final class LibrarySplitViewController: UISplitViewController
     {
         super.viewDidLoad()
         self.view.addInteraction(UIDropInteraction(delegate: self))
+        NotificationCenter.default.addObserver(self, selector: #selector(LibrarySplitViewController.hideLockedClippings), name: .listLockDidChange, object: nil)
     }
 
     override func viewWillLayoutSubviews()
@@ -129,6 +130,27 @@ extension LibrarySplitViewController
 
 private extension LibrarySplitViewController
 {
+    /// Closes an open clipping of a list that has just been locked, along with anything in front of it.
+    @objc func hideLockedClippings()
+    {
+        guard !ListLock.shared.isUnlocked else { return }
+
+        func isLocked(_ viewController: UIViewController?) -> Bool
+        {
+            guard let item = (viewController as? ClippingDetailViewController)?.pasteboardItem else { return false }
+            return !item.isGone && item.isLocked
+        }
+
+        let isDetailLocked = isLocked(self.detailNavigationController.viewControllers.first)
+        let isCompactDetailLocked = isLocked(self.compactNavigationController.topViewController)
+        let history = self.isCollapsed ? self.compactHistoryViewController : self.historyViewController
+        guard isDetailLocked || isCompactDetailLocked || history?.isLocked == true else { return }
+
+        self.dismiss(animated: false)
+        if isCompactDetailLocked { self.compactNavigationController.popToRootViewController(animated: false) }
+        if isDetailLocked { self.showDetail(for: nil) }
+    }
+
     func displayMode(forWidth width: CGFloat) -> DisplayMode
     {
         return width < 1_100 ? .oneBesideSecondary : .twoBesideSecondary

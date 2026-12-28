@@ -81,7 +81,7 @@ public extension PasteStack
         self.update { $0 = PasteStack() }
     }
 
-    /// The clipping to paste next. Ones deleted or trashed meanwhile are left out.
+    /// The clipping to paste next. Ones deleted, trashed or locked meanwhile are left out.
     static func next(in context: NSManagedObjectContext) -> PasteboardItem?
     {
         for uri in self.current.clippingURIs
@@ -108,7 +108,7 @@ public extension PasteStack
     {
         guard let objectID = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: uri),
               let item = try? context.existingObject(with: objectID) as? PasteboardItem,
-              item.trashedDate == nil, !item.isMarkedForDeletion else { return nil }
+              item.trashedDate == nil, !item.isMarkedForDeletion, !item.isLocked else { return nil }
         return item
     }
 

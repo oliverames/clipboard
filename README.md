@@ -50,6 +50,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Favorites and pins.** Mark clippings as favorites to find them in one place. Pinned clippings stay at the top of the history.
 - **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
 - **Lists.** Group related clippings into named lists, each with its own symbol and color. A smart list fills itself with clippings that match its type, category, age and text. On an iPad or an open iPhone Duo, drag clippings onto a list in the sidebar.
+- **Locked lists.** Lock a list, and only Face ID, Touch ID or your passcode opens it, until you leave the app. Until then its clippings are out of the history, search, other lists, the Trash, the keyboard, the widget, Spotlight and Shortcuts. The lock keeps them out of sight. It doesn't encrypt them separately from the rest of the history.
 - **Titles, notes and edits.** Give a clipping a title or a note, change its text, or write a new one.
 - **Select.** Choose several clippings to merge, add to a list, move to the Trash, or line up in the Paste Stack. Each shows its number, because the order you choose them in is the order they're used in.
 - **Filters.** Chips above the history show only text, rich text, images, links, code, colors, or documents.

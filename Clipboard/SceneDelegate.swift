@@ -189,7 +189,7 @@ private extension SceneDelegate
             guard case .success = result else { return }
 
             DispatchQueue.main.async {
-                guard let item = DatabaseManager.shared.clipping(at: itemURL) else { return }
+                guard let item = DatabaseManager.shared.clipping(at: itemURL), !item.isLocked else { return }
                 (self.window?.rootViewController as? LibrarySplitViewController)?.open(item)
             }
         }
@@ -207,7 +207,7 @@ private extension SceneDelegate
             DispatchQueue.main.async {
                 let pasteboardMonitor = ApplicationMonitor.shared.pasteboardMonitor
                 pasteboardMonitor.savePasteboardUponBecomingActive {
-                    guard let item = DatabaseManager.shared.clipping(at: itemURL) else { return }
+                    guard let item = DatabaseManager.shared.clipping(at: itemURL), !item.isLocked else { return }
                     UIPasteboard.general.copy(item)
                     self.window?.rootViewController?.confirm()
                 }
