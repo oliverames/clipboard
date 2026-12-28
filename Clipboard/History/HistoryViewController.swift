@@ -1010,10 +1010,8 @@ extension HistoryViewController
 
     func updateBackgroundColor()
     {
-        // Cards need a grouped background to stand on; rows sit on the plain one.
-        let color: UIColor = (self.layoutMode == .grid) ? .systemGroupedBackground : .systemBackground
-        self.view.backgroundColor = color
-        self.collectionView.backgroundColor = color
+        self.view.backgroundColor = .systemGroupedBackground
+        self.collectionView.backgroundColor = .systemGroupedBackground
     }
 
     func setLayoutMode(_ layoutMode: HistoryLayout)
@@ -2202,6 +2200,7 @@ private extension HistoryViewController
             let keyboard = Keyboard(inputViewController: nil, needsInputModeSwitchKey: true)
                 .environment(\.managedObjectContext, DatabaseManager.shared.persistentContainer.viewContext)
             let hostingController = UIHostingController(rootView: keyboard)
+            hostingController.view.backgroundColor = .systemGray5 // About the color of a keyboard.
             hostingController.sheetPresentationController?.detents = [.medium()]
             self.present(hostingController, animated: false)
         default:

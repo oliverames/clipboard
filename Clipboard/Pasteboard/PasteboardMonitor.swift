@@ -57,6 +57,7 @@ class PasteboardMonitor
 
     /// When the app last heard of a copy, including while iOS hid its change count.
     private var lastChangeDate: Date?
+    private var lastWriteDate: Date?
 
     /// Whether the app is reading a copy it found when it became active, and what waits for that.
     private var isReadingUponActivation = false
@@ -230,7 +231,10 @@ extension PasteboardMonitor
 
         // With Save by Itself the shortcut has usually saved it, and reading it again would show iOS's paste message for nothing.
         // Listing the formats doesn't count as pasting. A shortcut only gets one item, so the app reads a copy of several.
-        guard pasteboard.numberOfItems > 1 || !UserDefaults.shared.hasShortcutSavedCopy(heardAt: self.lastChangeDate, offersRichFormats: pasteboard.types(forItemSet: nil)?.joined().contains(where: UTType.isRichFormat) ?? true) else {
+        let offersRichFormats = pasteboard.types(forItemSet: nil)?.joined().contains(where: UTType.isRichFormat) ?? true
+        let state = UserDefaults.shared.shortcutCopyState(heardAt: self.lastChangeDate, offersRichFormats: offersRichFormats)
+        let isSaved = (state == .saved) || (state == .formattingMissing && !UserDefaults.shared.pastesMissingFormatting)
+        guard pasteboard.numberOfItems > 1 || !isSaved else {
             CaptureLedger.shared.record(.duplicate, changeCount: changeCount, note: "saved by the shortcut")
             UserDefaults.shared.markCaptured(changeCount: changeCount)
             return
@@ -239,7 +243,7 @@ extension PasteboardMonitor
         // iOS's own paste alert makes the app inactive and active again, so each copy gets one try or it would ask forever.
         guard self.claim(changeCount: changeCount) else { return }
 
-        self.readUponActivation(changeCount: changeCount)
+        self.readUponActivation(changeCount: changeCount, reason: isSaved ? "several items" : state.rawValue)
     }
 
     func savePossiblyPausedCopy()
@@ -255,10 +259,10 @@ extension PasteboardMonitor
     }
 
     /// Reads the current copy, asking the person for permission to paste if iOS wants that.
-    func readUponActivation(changeCount: Int)
+    func readUponActivation(changeCount: Int, reason: String? = nil)
     {
         let pasteboard = UIPasteboard.general
-        CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount)
+        CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount, note: reason)
         let date = Date()
         self.isReadingUponActivation = true
 
@@ -350,7 +354,9 @@ private extension PasteboardMonitor
     {
         let date = Date()
 
-        self.lastChangeDate = date
+        // Some apps write one copy more than once. A later write would make it look newer than the shortcut's save.
+        if self.lastWriteDate.map({ date.timeIntervalSince($0) >= PendingCopies.repeatInterval }) ?? true { self.lastChangeDate = date }
+        self.lastWriteDate = date
 
         self.forgetPossiblyPausedCopy()
 

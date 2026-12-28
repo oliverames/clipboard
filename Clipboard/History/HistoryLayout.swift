@@ -31,13 +31,15 @@ enum HistoryLayout: String, CaseIterable
         {
         case .list:
             return UICollectionViewCompositionalLayout { (sectionIndex, environment) in
-                var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
+                var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
                 configuration.showsSeparators = true
                 configuration.leadingSwipeActionsConfigurationProvider = leadingSwipeActions
                 configuration.trailingSwipeActionsConfigurationProvider = trailingSwipeActions
 
-                // A list keeps its rows' content and separators inside the safe area by itself. Asking again insets separators twice.
                 let section = NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+                // A list only keeps its rows' content inside the safe area by itself, not the card they're on.
+                section.contentInsetsReference = .safeArea
+                section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 16, bottom: 24, trailing: 16)
                 section.supplementaryContentInsetsReference = .safeArea
                 section.boundarySupplementaryItems = [header]
                 return section

@@ -82,6 +82,10 @@ struct WidgetClipping: Identifiable
     var date: Date
     var image: UIImage?
     var color: ClippingColor?
+    var category: SmartCategory?
+
+    var symbolName: String { self.category?.symbolName ?? self.kind.symbolName }
+    var tint: Color { self.category?.color ?? self.kind.color }
 
     /// Opens the app, which copies the clipping. A widget can't write to the pasteboard itself.
     var copyURL: URL {
@@ -101,18 +105,18 @@ struct WidgetClipping: Identifiable
     }
 
     static let samples: [WidgetClipping] = {
-        func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil, color: ClippingColor? = nil) -> WidgetClipping
+        func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil, color: ClippingColor? = nil, category: SmartCategory? = nil) -> WidgetClipping
         {
-            WidgetClipping(id: URL(string: "sample:\(index)")!, title: title, kind: kind, date: Date().addingTimeInterval(Double(index) * -420), image: image, color: color)
+            WidgetClipping(id: URL(string: "sample:\(index)")!, title: title, kind: kind, date: Date().addingTimeInterval(Double(index) * -420), image: image, color: color, category: category)
         }
 
         return [
-            sample(1, "128 Church Street, Burlington, VT 05401", .text),
+            sample(1, "128 Church Street, Burlington, VT 05401", .text, category: .place),
             sample(2, "", .image, image: Self.sampleImage),
             sample(3, "Human Interface Guidelines", .link),
             sample(4, "#F5A542", .color, color: ClippingColor("#F5A542")),
             sample(5, "Trip Itinerary.pdf", .document),
-            sample(6, "Meeting moved to Thursday at 3 PM. Bring the Q4 numbers.", .text)
+            sample(6, "Meeting moved to Thursday at 3 PM. Bring the Q4 numbers.", .text, category: .event)
         ]
     }()
 
@@ -147,11 +151,14 @@ struct ClipboardWidgetView: View
     @ScaledMetric(relativeTo: .caption)
     private var iconSize = 20
 
+    /// The medium size has the least height to spare.
+    private var buttonSize: CGFloat { self.family == .systemMedium ? 28 : 32 }
+
     private var accent: Color { self.renderingMode == .fullColor ? Self.amber : .primary }
 
     var body: some View
     {
-        VStack(spacing: 8) {
+        VStack(spacing: self.family == .systemMedium ? 6 : 8) {
             self.header
 
             if self.entry.clippings.isEmpty
@@ -253,7 +260,7 @@ struct ClipboardWidgetView: View
         {
         case .systemSmall: return 0
         case .systemLarge: return (self.dynamicTypeSize.isAccessibilitySize ? 2 : (isLarge ? 3 : 4)) + (self.hasTallCard ? 0 : 1)
-        default: return self.dynamicTypeSize.isAccessibilitySize ? 0 : (isLarge ? 2 : 3)
+        default: return self.dynamicTypeSize.isAccessibilitySize ? 0 : (isLarge ? 1 : 3)
         }
     }
 
@@ -287,12 +294,26 @@ struct ClipboardWidgetView: View
             }
 
         default:
-            HStack(spacing: 8) {
-                self.link(to: newest) { WidgetCard(clipping: newest) }
-                if others.count == 1, let other = others.first { self.link(to: other) { WidgetCard(clipping: other) } }
-                else if !others.isEmpty { self.rows(others, count: self.rowCount) }
+            // Two clippings share the room as cards. More get a tile each, with two lines for their words.
+            if others.count < 2
+            {
+                HStack(spacing: 8) {
+                    ForEach([newest] + others) { (clipping) in self.link(to: clipping) { WidgetCard(clipping: clipping) } }
+                }
+            }
+            else
+            {
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) { ForEach([newest] + others.prefix(1)) { self.tile($0) } }
+                    HStack(spacing: 6) { ForEach(others.dropFirst().prefix(2)) { self.tile($0) } }
+                }
             }
         }
+    }
+
+    private func tile(_ clipping: WidgetClipping) -> some View
+    {
+        self.link(to: clipping) { WidgetRow(clipping: clipping, isTile: true).widgetPanel() }
     }
 
     /// One panel of rows with hairlines between them. Fewer clippings than rows leave the rest of it empty.
@@ -352,7 +373,7 @@ struct ClipboardWidgetView: View
             .labelStyle(.iconOnly)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(isProminent ? AnyShapeStyle(self.accent) : AnyShapeStyle(.secondary))
-            .frame(width: 32, height: 32)
+            .frame(width: self.buttonSize, height: self.buttonSize)
             .background(isProminent ? AnyShapeStyle(self.accent.opacity(0.18)) : AnyShapeStyle(.quaternary.opacity(0.6)), in: .circle)
             .contentShape(.circle)
     }
@@ -381,14 +402,17 @@ private struct WidgetPanel: ViewModifier
     }
 }
 
-/// A clipping on one line: its kind or picture, and its first words.
+/// A clipping's kind or picture beside its first words, on one line or as a tile with two.
 struct WidgetRow: View
 {
     var clipping: WidgetClipping
     var showsDate = false
+    var isTile = false
 
     @ScaledMetric(relativeTo: .caption)
-    private var iconSize = 20
+    private var rowIconSize = 20
+
+    private var iconSize: CGFloat { self.isTile ? self.rowIconSize * 1.4 : self.rowIconSize }
 
     @Environment(\.widgetRenderingMode)
     private var renderingMode
@@ -401,7 +425,7 @@ struct WidgetRow: View
 
             Text(self.clipping.title.isEmpty ? self.clipping.kind.title : self.clipping.title)
                 .font(self.clipping.kind.isCode ? .caption.monospaced() : .caption.weight(.medium))
-                .lineLimit(1)
+                .lineLimit(self.isTile ? 2 : 1)
                 .privacySensitive()
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -441,9 +465,9 @@ struct WidgetRow: View
         }
         else
         {
-            Image(systemName: self.clipping.kind.symbolName)
+            Image(systemName: self.clipping.symbolName)
                 .font(.system(size: self.iconSize * 0.6, weight: .semibold))
-                .foregroundStyle(self.renderingMode == .fullColor ? AnyShapeStyle(self.clipping.kind.color) : AnyShapeStyle(.primary))
+                .foregroundStyle(self.renderingMode == .fullColor ? AnyShapeStyle(self.clipping.tint) : AnyShapeStyle(.primary))
         }
     }
 }
@@ -458,6 +482,13 @@ struct WidgetCard: View
 
     /// A link's photo has the page's title over it. An image speaks for itself.
     private var showsTitle: Bool { self.clipping.image == nil || self.clipping.kind != .image }
+
+    /// A few words on a card of their own get larger type, unless one is long enough to break.
+    private var titleFont: Font {
+        if self.clipping.kind.isCode { return .caption.monospaced() }
+        let isShort = self.clipping.title.count <= 40 && self.clipping.title.split(separator: " ").allSatisfy { $0.count <= 10 }
+        return (isShort && self.clipping.image == nil) ? .headline : .subheadline.weight(.medium)
+    }
 
     /// A color fills its card, except where the system replaces every color with its own.
     private var color: ClippingColor? { self.renderingMode == .fullColor ? self.clipping.color : nil }
@@ -478,7 +509,7 @@ struct WidgetCard: View
             if self.showsTitle
             {
                 Text(self.clipping.title)
-                    .font(self.clipping.kind.isCode ? .caption.monospaced() : .subheadline.weight(.medium))
+                    .font(self.titleFont)
                     .lineLimit(hasImage ? 2 : nil)
                     .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.leading)
@@ -489,8 +520,8 @@ struct WidgetCard: View
             if !hasImage { Spacer(minLength: 0) }
 
             HStack(spacing: 4) {
-                Image(systemName: self.clipping.kind.symbolName)
-                    .foregroundStyle(isFilled || self.renderingMode != .fullColor ? AnyShapeStyle(.primary) : AnyShapeStyle(self.clipping.kind.color))
+                Image(systemName: self.clipping.symbolName)
+                    .foregroundStyle(isFilled || self.renderingMode != .fullColor ? AnyShapeStyle(.primary) : AnyShapeStyle(self.clipping.tint))
 
                 Text(self.clipping.dateText)
                     .foregroundStyle(isFilled ? .primary : .secondary)
@@ -598,7 +629,7 @@ enum ClipboardStore
                         if let link = item.linkURL
                         {
                             let preview = LinkPreviewStore.savedPreview(for: link, maximumPixelSize: maximumPixelSize)
-                            text = preview.title ?? text
+                            text = item.customTitle ?? preview.title ?? text
                             image = preview.image
                         }
                         else if kind == .image, let data = item.preferredRepresentation?.dataValue
@@ -607,7 +638,7 @@ enum ClipboardStore
                         }
 
                         let title = text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                        return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind, date: item.date, image: image, color: kind == .color ? item.color : nil)
+                        return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind, date: item.date, image: image, color: kind == .color ? item.color : nil, category: item.shownCategory(as: kind))
                     }
                 }
 

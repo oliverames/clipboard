@@ -62,7 +62,7 @@ struct HistoryRow: View
     @ViewBuilder
     private func contents(isAccessibilitySize: Bool) -> some View
     {
-        ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName)
+        ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName, category: self.content.item.shownCategory(as: self.content.kind))
             .frame(width: self.tileSize, height: self.tileSize)
 
         VStack(alignment: .leading, spacing: 3) {
@@ -105,11 +105,13 @@ struct HistoryCard: View
         }
     }
 
+    private var category: SmartCategory? { self.content.item.shownCategory(as: self.content.kind) }
+
     /// What it is, how big and how old, on one line.
     private var footer: some View {
         HStack(spacing: 5) {
-            Image(systemName: self.content.symbolName)
-                .foregroundStyle(self.content.kind.color)
+            Image(systemName: self.category?.symbolName ?? self.content.symbolName)
+                .foregroundStyle(self.category?.color ?? self.content.kind.color)
                 .accessibilityHidden(true)
 
             Text(self.content.size ?? self.content.subtitle ?? self.content.kind.title)
@@ -142,11 +144,14 @@ struct HistoryCard: View
     private var preview: some View {
         if let thumbnail = self.content.thumbnail
         {
-            Color.clear
+            // Filling the card would cut the ends off a picture's words.
+            let isText = self.content.kind == .image && self.content.fileCount == 1 && self.content.item.hasRecognizedText
+
+            Color(uiColor: isText ? .tertiarySystemFill : .clear)
                 .overlay {
                     Image(uiImage: thumbnail)
                         .resizable()
-                        .scaledToFill()
+                        .aspectRatio(contentMode: isText ? .fit : .fill)
                 }
                 .clipped()
                 .overlay(alignment: .bottomLeading) {
@@ -171,6 +176,19 @@ struct HistoryCard: View
         {
             self.link
         }
+        else if self.content.kind == .document
+        {
+            VStack(alignment: .leading, spacing: 8) {
+                ClippingTile(kind: .document, symbolName: self.content.symbolName)
+                    .frame(width: 36, height: 36)
+
+                Text(self.content.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+            }
+            .padding([.horizontal, .top], 12)
+        }
         else
         {
             Group {
@@ -180,7 +198,10 @@ struct HistoryCard: View
                 }
                 else
                 {
-                    Text(self.content.title).font(self.content.kind.isCode ? .caption.monospaced() : .subheadline)
+                    // A few words get larger type, so the card isn't mostly empty. A long one, such as an address, would break and gain a hyphen.
+                    let title = String(self.content.title.characters.prefix(61))
+                    let isShort = title.count <= 60 && title.split(whereSeparator: \.isWhitespace).allSatisfy { $0.count <= 12 }
+                    Text(self.content.title).font(self.content.kind.isCode ? .caption.monospaced() : (isShort ? .title3.weight(.medium) : .subheadline))
                 }
             }
             .padding([.horizontal, .top], 12)
@@ -352,7 +373,7 @@ struct HistoryNoteView: View
                     .contentShape(.rect)
             }
         }
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 20))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }

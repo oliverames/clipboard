@@ -40,15 +40,16 @@ struct PendingCopiesTests
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        #expect(!defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: false))
+        #expect(defaults.shortcutCopyState(heardAt: self.start, offersRichFormats: false) == .noShortcut)
 
         defaults.markShortcutRead(startedAt: self.start + 2, isRich: false)
-        #expect(defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: false))
-        #expect(!defaults.hasShortcutSavedCopy(heardAt: nil, offersRichFormats: false), "The app wasn't running for the copy")
-        #expect(!defaults.hasShortcutSavedCopy(heardAt: self.start + 1.8, offersRichFormats: false), "A newer copy")
-        #expect(!defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: true), "Only the address was saved")
+        #expect(defaults.shortcutCopyState(heardAt: self.start, offersRichFormats: false) == .saved)
+        #expect(defaults.shortcutCopyState(heardAt: nil, offersRichFormats: false) == .notHeard)
+        #expect(defaults.shortcutCopyState(heardAt: self.start + 1.8, offersRichFormats: false) == .tooSoon)
+        #expect(defaults.shortcutCopyState(heardAt: self.start + 5, offersRichFormats: false) == .notSaved)
+        #expect(defaults.shortcutCopyState(heardAt: self.start, offersRichFormats: true) == .formattingMissing)
 
         defaults.markShortcutRead(startedAt: self.start + 3, isRich: true)
-        #expect(defaults.hasShortcutSavedCopy(heardAt: self.start, offersRichFormats: true))
+        #expect(defaults.shortcutCopyState(heardAt: self.start, offersRichFormats: true) == .saved)
     }
 }

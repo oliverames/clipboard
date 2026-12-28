@@ -133,7 +133,7 @@ The guide starts by saying what the app does behind the scenes, then:
 
 ### Adding the widget
 
-The widget is optional. It shows your newest clipping as a card, with a picture for an image or a link, and older ones in rows: one clipping in the small size, four in the medium, five or six in the large. Tap one in the medium or large size, and Clipboard opens and copies it. To show your favorites, your pinned clippings or a list instead of the newest ones, touch and hold the widget and choose **Edit Widget**. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
+The widget is optional. The small size shows your newest clipping, the medium four as tiles, and the large five or six, with the newest as a card. Images and links show a picture where there's room. Tap one in the medium or large size, and Clipboard opens and copies it. To show your favorites, your pinned clippings or a list instead of the newest ones, touch and hold the widget and choose **Edit Widget**. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
 
 ## Privacy
 
