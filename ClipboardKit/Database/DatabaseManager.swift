@@ -125,7 +125,14 @@ private struct ChangeReversal
         }
 
         // A deleted list gets its clippings back here, after their own changes are undone.
-        self.deleted.forEach { set($0.values, on: NSManagedObject(entity: $0.entity, insertInto: context)) }
+        for (entity, values) in self.deleted
+        {
+            let object = NSManagedObject(entity: entity, insertInto: context)
+            set(values, on: object)
+
+            // iCloud may have deleted it by now, so it has to be sent again.
+            for key in ["syncSentState", "syncRecordData"] where entity.attributesByName[key] != nil { object.setValue(nil, forKey: key) }
+        }
         self.inserted.compactMap { try? context.existingObject(with: $0.objectID) }.forEach(context.delete)
     }
 }

@@ -185,6 +185,82 @@ final class SyncTests: XCTestCase
         XCTAssertEqual(try phone.texts, ["Secret"])
     }
 
+    /// iCloud can bring a list's deletion before those of its clippings, and in any number of parts.
+    func testLockedClippingsDontComeBackWhenTheirDeletionsArriveInParts() async throws
+    {
+        let (phone, pad) = try await self.makeDevices()
+        try phone.copy("Secret", at: self.date)
+        try phone.edit("Secret") { (item, context) in item.mutableSetValue(forKey: "lists").add(ClippingList(name: "Private", context: context)) }
+        try phone.send(to: pad)
+
+        try phone.edit("Secret") { (item, _) in item.lists.first?.isLocked = true }
+        let deletions = try phone.manager.syncChanges(device: "Phone").deletions
+        try pad.manager.receive(deletions: deletions.filter(\.isList), device: "iPad")
+        XCTAssertEqual(try pad.manager.syncChanges(device: "iPad"), SyncChanges())
+        try pad.manager.receive(deletions: deletions.filter { !$0.isList }, device: "iPad")
+        XCTAssertEqual(try pad.texts, [])
+    }
+
+    func testALockWinsOverAChangeThatWasNotSentYet() async throws
+    {
+        let (phone, pad) = try await self.makeDevices()
+        try phone.copy("Secret", at: self.date)
+        try phone.edit("Secret") { (item, context) in item.mutableSetValue(forKey: "lists").add(ClippingList(name: "Private", context: context)) }
+        try phone.send(to: pad)
+
+        try pad.edit("Secret") { (item, _) in item.isPinned = true }
+        try phone.edit("Secret") { (item, _) in item.lists.first?.isLocked = true }
+        try phone.send(to: pad)
+
+        // The iPad sends it back, and the phone has it deleted again.
+        try pad.send(to: phone)
+        XCTAssertEqual(try phone.read(\.isLocked), [true])
+        try phone.send(to: pad)
+        XCTAssertEqual(try pad.texts, [])
+
+        // Unlocked, it goes back under the ID it had.
+        try phone.edit("Secret") { (item, _) in item.lists.first?.isLocked = false }
+        try phone.send(to: pad)
+        XCTAssertEqual(try pad.texts, ["Secret"])
+        XCTAssertEqual(try phone.read(\.syncID), try pad.read(\.syncID))
+    }
+
+    func testCopiesThatOnlyShareAFileNameBothStay() async throws
+    {
+        let (phone, pad) = try await self.makeDevices()
+        for (device, contents) in [(phone, "One"), (pad, "Two")]
+        {
+            try device.change { (context) in
+                let file = SyncedClipping.Representation(uti: "com.adobe.pdf", type: PasteboardItemRepresentation.RepresentationType.document.rawValue, itemIndex: 0, orderIndex: 0, name: "Report.pdf", data: Data(contents.utf8))
+                let representations = [PasteboardItemRepresentation(file, context: context)!, .text("Report.pdf", context: context)]
+                PasteboardItem(representations: representations, context: context)!.date = self.date
+            }
+        }
+        try phone.send(to: pad)
+        XCTAssertEqual(try pad.read { _ in true }.count, 2)
+    }
+
+    @MainActor func testUndoSendsADeletedListAgain() async throws
+    {
+        let (phone, pad) = try await self.makeDevices()
+        let context = phone.manager.persistentContainer.viewContext
+        let list = ClippingList(name: "Work", context: context)
+        try phone.manager.saveViewContext(canUndo: false)
+        try phone.send(to: pad)
+        context.refreshAllObjects()
+
+        let undoManager = UndoManager()
+        phone.manager.undoManager = undoManager
+        context.delete(list)
+        try phone.manager.saveViewContext()
+        try phone.send(to: pad)
+        XCTAssertEqual(try pad.change { try $0.count(for: ClippingList.fetchRequest()) }, 0)
+
+        undoManager.undo()
+        try phone.send(to: pad)
+        XCTAssertEqual(try pad.change { try $0.count(for: ClippingList.fetchRequest()) }, 1)
+    }
+
     func testTheNewerChangeWinsAndAnUnsentOneBeatsADeletion() async throws
     {
         let (phone, pad) = try await self.makeDevices()

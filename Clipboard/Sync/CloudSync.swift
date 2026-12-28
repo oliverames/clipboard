@@ -18,7 +18,9 @@ final class CloudSync: ObservableObject
     {
         case off
         case syncing
-        case upToDate(Date?)
+        /// Everything here is in iCloud.
+        case upToDate
+        case waiting(Int)
         case noAccount
         case storageFull
         case failed(String)
@@ -72,7 +74,9 @@ final class CloudSync: ObservableObject
     {
         self.disconnect()
         defer { if UserDefaults.shared.syncsWithICloud { self.connect() } } // It failed, so go on as before.
-        _ = try await CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase.modifyRecordZones(saving: [], deleting: [SyncWorker.zoneID])
+        let results = try await CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase.modifyRecordZones(saving: [], deleting: [SyncWorker.zoneID])
+        do { try results.deleteResults[SyncWorker.zoneID]?.get() }
+        catch let error as CKError where error.code == .zoneNotFound || error.code == .userDeletedZone {} // It's gone already.
         self.stopForGood()
     }
 
@@ -91,8 +95,6 @@ final class CloudSync: ObservableObject
         self.engine = engine
         self.status = .syncing
         Task {
-            if (try? await CKContainer(identifier: Self.containerIdentifier).accountStatus()) != .available { self.status = .noAccount }
-
             // What other devices have comes first, so that copies both have are matched before any are sent.
             if isFirstTime { await self.syncNow() } else { await self.update() }
         }
@@ -112,6 +114,7 @@ final class CloudSync: ObservableObject
         self.disconnect()
         UserDefaults.shared.syncsWithICloud = false
         SyncWorker.savedState = nil
+        SyncWorker.hasUsedZone = false
         try? DatabaseManager.shared.forgetSync()
     }
 
@@ -132,6 +135,26 @@ final class CloudSync: ObservableObject
     {
         guard let engine = self.engine, let worker = self.worker else { return }
         await worker.addPendingChanges(to: engine)
+        await self.updateStatus()
+    }
+
+    /// The engine doesn't say whether what it did worked, so this goes by what's still waiting.
+    fileprivate func updateStatus() async
+    {
+        let accountStatus = try? await CKContainer(identifier: Self.containerIdentifier).accountStatus()
+        guard let engine = self.engine else { return }
+
+        let count = engine.state.pendingRecordZoneChanges.count
+        if accountStatus != .available { self.status = .noAccount }
+        else if count == 0 { self.status = .upToDate }
+        else
+        {
+            switch self.status
+            {
+            case .storageFull, .failed: break // The reason they're waiting.
+            default: self.status = .waiting(count)
+            }
+        }
     }
 
     fileprivate func show(_ status: Status)
@@ -158,8 +181,8 @@ extension CloudSync.Status
         {
         case .off: return NSLocalizedString("Off", comment: "")
         case .syncing: return NSLocalizedString("Syncing…", comment: "")
-        case .upToDate(let date?): return String(format: NSLocalizedString("Synced at %@", comment: "The time of the last sync"), date.formatted(date: .omitted, time: .shortened))
-        case .upToDate(nil): return NSLocalizedString("Synced", comment: "")
+        case .upToDate: return NSLocalizedString("Everything Is in iCloud", comment: "")
+        case .waiting(let count): return String(format: NSLocalizedString("%d Waiting to Send", comment: "The number of clippings and lists"), count)
         case .noAccount: return NSLocalizedString("Sign in to iCloud in Settings", comment: "")
         case .storageFull: return NSLocalizedString("iCloud storage is full", comment: "")
         case .failed(let reason): return reason
@@ -174,6 +197,12 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
 
     private static let stateKey = "SyncEngineState"
     private static let userKey = "SyncUserID"
+
+    /// Whether this device has seen the zone. If it's gone after that, someone deleted it.
+    static var hasUsedZone: Bool {
+        get { UserDefaults.shared.bool(forKey: "SyncHasUsedZone") }
+        set { UserDefaults.shared.set(newValue, forKey: "SyncHasUsedZone") }
+    }
 
     private let device: String
     private let database = DatabaseManager.shared
@@ -197,6 +226,10 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
         do
         {
             let changes = try self.database.syncChanges(device: self.device)
+
+            // Undo or unlocking a list can take back a deletion that wasn't sent yet.
+            let deletions = Set(changes.deletions.map(\.recordID))
+            engine.state.remove(pendingRecordZoneChanges: engine.state.pendingRecordZoneChanges.filter { if case .deleteRecord(let id) = $0 { return !deletions.contains(id) } else { return false } })
             engine.state.add(pendingRecordZoneChanges: changes.saves.map { .saveRecord($0.recordID) } + changes.deletions.map { .deleteRecord($0.recordID) })
         }
         catch
@@ -233,10 +266,7 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             guard let deletion = event.deletions.first(where: { $0.zoneID == Self.zoneID }) else { return }
             if deletion.reason == .encryptedDataReset
             {
-                // The keys are gone, so iCloud can't read what it had. This device still can.
-                try? self.database.forgetSync()
-                syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
-                await self.addPendingChanges(to: syncEngine)
+                await self.startOver(engine: syncEngine)
             }
             else
             {
@@ -244,6 +274,7 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             }
 
         case .fetchedRecordZoneChanges(let event):
+            Self.hasUsedZone = true
             await self.receive(event.modifications.map(\.record), deletions: event.deletions.map { .init(id: $0.recordID.recordName, isList: $0.recordType == SyncRecordType.list) })
 
         case .sentRecordZoneChanges(let event):
@@ -253,9 +284,10 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             await CloudSync.shared.show(.syncing)
 
         case .didFetchChanges, .didSendChanges:
-            if await CloudSync.shared.status == .syncing { await CloudSync.shared.show(.upToDate(Date())) }
+            await CloudSync.shared.updateStatus()
 
         case .sentDatabaseChanges(let event):
+            if event.savedZones.contains(where: { $0.zoneID == Self.zoneID }) { Self.hasUsedZone = true }
             if let failure = event.failedZoneSaves.first { await CloudSync.shared.show(failure.error) }
 
         case .willFetchRecordZoneChanges, .didFetchRecordZoneChanges: break
@@ -273,7 +305,7 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             UserDefaults.shared.set(user.recordName, forKey: Self.userKey)
 
             // The engine forgets what was waiting.
-            engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
+            if !Self.hasUsedZone { engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))]) }
             await self.addPendingChanges(to: engine)
 
         case .signOut:
@@ -284,6 +316,14 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
 
         @unknown default: break
         }
+    }
+
+    /// The keys were reset, so iCloud can't read what it had. This device still can.
+    private func startOver(engine: CKSyncEngine) async
+    {
+        try? self.database.forgetSync()
+        engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
+        await self.addPendingChanges(to: engine)
     }
 
     /// One person's clippings mustn't go to another's iCloud without being asked for.
@@ -318,13 +358,25 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             {
             case .serverRecordChanged:
                 // Another device was first. Whichever change is newer stays, and is sent if it's this one.
-                guard let serverRecord = failure.error.serverRecord else { break }
+                var serverRecord = failure.error.serverRecord
+                if serverRecord?.isReadable != true
+                {
+                    // An error's record can come without its file.
+                    serverRecord = try? await engine.database.record(for: recordID)
+                }
+
+                // Without it, sending again would only fail the same way.
+                guard let serverRecord, serverRecord.isReadable else { break }
                 await self.receive([serverRecord], deletions: [])
                 retries.append(.saveRecord(recordID))
 
-            case .zoneNotFound:
+            case .zoneNotFound, .userDeletedZone:
+                if failure.error.userInfo[CKErrorUserDidResetEncryptedDataKey] as? Bool == true { return await self.startOver(engine: engine) }
+
+                // Someone deleted everything from iCloud, so this device mustn't put it back.
+                guard !Self.hasUsedZone else { return await CloudSync.shared.stopForGood() }
                 engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
-                fallthrough
+                retries.append(.saveRecord(recordID))
 
             case .unknownItem:
                 try? self.database.forgetRecord(failure.record.syncRecord)
@@ -340,7 +392,7 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
             }
         }
         if !retries.isEmpty { engine.state.add(pendingRecordZoneChanges: retries) }
-        Self.deleteSentFiles()
+        (event.savedRecords.map(\.recordID) + event.failedRecordSaves.map(\.record.recordID)).forEach(Self.deleteFile)
     }
 
     private func receive(_ records: [CKRecord], deletions: [SyncChanges.Record]) async
@@ -363,9 +415,11 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
     private static let filesURL = FileManager.default.temporaryDirectory.appendingPathComponent("Sync", isDirectory: true)
 
     /// Copies of large content for the engine to upload.
-    private static func deleteSentFiles()
+    private static func fileURL(for recordID: CKRecord.ID) -> URL { self.filesURL.appendingPathComponent(recordID.recordName) }
+
+    private static func deleteFile(for recordID: CKRecord.ID)
     {
-        try? FileManager.default.removeItem(at: self.filesURL)
+        try? FileManager.default.removeItem(at: self.fileURL(for: recordID))
     }
 
     private func makeRecord(_ recordID: CKRecord.ID) -> (CKRecord, String)?
@@ -391,11 +445,11 @@ private final class SyncWorker: CKSyncEngineDelegate, @unchecked Sendable
         }
         else
         {
-            let url = Self.filesURL.appendingPathComponent(UUID().uuidString)
+            let url = Self.fileURL(for: recordID)
             do
             {
                 try FileManager.default.createDirectory(at: Self.filesURL, withIntermediateDirectories: true)
-                try content.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
+                try content.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             }
             catch { return nil }
             record[Field.file] = CKAsset(fileURL: url)
@@ -462,6 +516,8 @@ private extension CKRecord
     {
         (self.encryptedValues[Field.details] as Data?).flatMap { try? PropertyListDecoder().decode(type, from: $0) }
     }
+
+    var isReadable: Bool { self.clipping != nil || self.list != nil }
 
     var clipping: SyncedClipping? {
         guard self.recordType == SyncRecordType.clipping, let details = self.details(SyncedClipping.Details.self) else { return nil }

@@ -54,6 +54,7 @@ public struct IncomingRecord<Content>
 private protocol SyncedObject: NSManagedObject
 {
     var syncID: String? { get set }
+    var syncWithdrawnID: String? { get set }
     var syncDate: Date? { get set }
     var syncLocalState: String? { get set }
     var syncSentState: String? { get set }
@@ -77,10 +78,32 @@ private extension SyncedObject
 
     func noteArrival(modified: Date, recordData: Data)
     {
-        self.syncLocalState = self.syncState
-        self.syncSentState = self.syncLocalState
+        self.noteSent()
         self.syncDate = modified
         self.syncRecordData = recordData
+    }
+
+    /// Takes a change that came from iCloud as already sent.
+    func noteSent()
+    {
+        self.syncLocalState = self.syncState
+        self.syncSentState = self.syncLocalState
+    }
+
+    /// Gives it its old ID back if it was locked for a while.
+    func startSyncing()
+    {
+        self.syncID = self.syncWithdrawnID ?? UUID().uuidString
+        if self.syncWithdrawnID != nil { self.syncWithdrawnID = nil }
+    }
+
+    /// Has iCloud delete it because it may no longer leave the device.
+    func withdraw(from context: NSManagedObjectContext)
+    {
+        guard let id = self.syncID else { return }
+        SyncDeletion.add(id, isList: self is ClippingList, to: context)
+        self.stopSyncing()
+        self.syncWithdrawnID = id
     }
 
     func stopSyncing()
@@ -148,7 +171,13 @@ extension PasteboardItem: SyncedObject
     {
         let distance = abs(self.date.timeIntervalSince(item.date))
         guard distance < 1 || (self.syncDevice != item.syncDevice && distance <= DatabaseManager.sameCopyInterval) else { return false }
-        return self.itemCount == item.itemCount && self.hasSameContent(as: item)
+        guard self.itemCount == item.itemCount else { return false }
+
+        // Two files can share a name, and two sets of photos can share a photo. Only one of these stays, so all of it has to match,
+        // unless one device saved a file's name without the file.
+        if !self.files.isEmpty, !item.files.isEmpty { return self.files.map(\.dataValue) == item.files.map(\.dataValue) }
+        if self.itemCount > 1 { return self.files.isEmpty && item.files.isEmpty && self.combinedText == item.combinedText }
+        return self.hasSameContent(as: item)
     }
 }
 
@@ -258,8 +287,13 @@ public extension DatabaseManager
                 item.stopSyncing()
                 if item.syncDevice != nil { item.syncDevice = nil }
                 item.missingLists = []
+                if item.syncWithdrawnID != nil { item.syncWithdrawnID = nil }
             }
-            try context.fetch(ClippingList.fetchRequest()).forEach { $0.stopSyncing() }
+            for list in try context.fetch(ClippingList.fetchRequest())
+            {
+                list.stopSyncing()
+                if list.syncWithdrawnID != nil { list.syncWithdrawnID = nil }
+            }
             try context.fetch(SyncDeletion.fetchRequest()).forEach(context.delete)
         }
     }
@@ -270,6 +304,10 @@ public extension DatabaseManager
         try self.sync { (context, replacements) in
             // Finds the changes made here first, so that nothing that arrives overwrites one.
             try self.noteChanges(device: device, in: context, replacements: &replacements)
+
+            // Another device can send back a clipping that has been locked here, if it had a change to send.
+            for id in lists.map(\.content.id) where try self.isWithdrawn(id, ClippingList.self, in: context) { SyncDeletion.add(id, isList: true, to: context) }
+            for id in clippings.map(\.content.id) where try self.isWithdrawn(id, PasteboardItem.self, in: context) { SyncDeletion.add(id, isList: false, to: context) }
 
             let deletedHere = Set(try context.fetch(SyncDeletion.fetchRequest()).map(\.recordName))
 
@@ -329,7 +367,7 @@ public extension DatabaseManager
             try context.obtainPermanentIDs(for: Array(context.insertedObjects))
             for (item, _, incoming) in arrivals { item.noteArrival(modified: incoming.content.details.modified, recordData: incoming.recordData) }
 
-            for record in deletions
+            for record in deletions.sorted(by: { !$0.isList && $1.isList })
             {
                 guard let object = try self.object(record, in: context) else { continue }
                 if object.hasUnsentChanges
@@ -340,7 +378,18 @@ public extension DatabaseManager
                 }
 
                 object.stopSyncing()
-                if let item = object as? PasteboardItem { self.markForDeletion([item], in: context) } else { context.delete(object) }
+                if let item = object as? PasteboardItem
+                {
+                    self.markForDeletion([item], in: context)
+                }
+                else if let list = object as? ClippingList
+                {
+                    // Losing the list isn't a change made here. Sent as one, it would keep clippings whose own deletion is still coming.
+                    let items = list.items.filter { $0.syncID != nil && !$0.hasUnsentChanges }
+                    context.delete(list)
+                    context.processPendingChanges()
+                    items.forEach { $0.noteSent() }
+                }
             }
 
             for item in arrivals.filter(\.isNew).map(\.item) { try self.mergeSameCopies(as: item, in: context, replacements: &replacements) }
@@ -405,6 +454,13 @@ private extension DatabaseManager
         return try context.fetch(fetchRequest).first
     }
 
+    func isWithdrawn<Object: NSManagedObject>(_ id: String, _ type: Object.Type, in context: NSManagedObjectContext) throws -> Bool
+    {
+        let fetchRequest = NSFetchRequest<Object>(entityName: Object.entity().name!)
+        fetchRequest.predicate = NSPredicate(format: "syncWithdrawnID == %@", id)
+        return try context.count(for: fetchRequest) > 0
+    }
+
     func object(_ record: SyncChanges.Record, in context: NSManagedObjectContext) throws -> (any SyncedObject)?
     {
         if record.isList { return try self.object(record.id, in: context) as ClippingList? }
@@ -415,15 +471,7 @@ private extension DatabaseManager
     {
         for list in try context.fetch(ClippingList.fetchRequest())
         {
-            if !list.isLocked
-            {
-                if list.syncID == nil { list.syncID = UUID().uuidString }
-            }
-            else if let id = list.syncID
-            {
-                SyncDeletion.add(id, isList: true, to: context)
-                list.stopSyncing()
-            }
+            if list.isLocked { list.withdraw(from: context) } else if list.syncID == nil { list.startSyncing() }
         }
         try self.mergeSameLists(in: context)
         try context.fetch(ClippingList.fetchRequest()).filter { $0.syncID != nil }.forEach { $0.noteChange() }
@@ -438,13 +486,11 @@ private extension DatabaseManager
         {
             if !item.canSync
             {
-                guard let id = item.syncID else { continue }
-                SyncDeletion.add(id, isList: false, to: context)
-                item.stopSyncing()
+                item.withdraw(from: context)
             }
             else if item.syncID == nil, item.expiredDate == nil
             {
-                item.syncID = UUID().uuidString
+                item.startSyncing()
                 if item.syncDevice == nil { item.syncDevice = device }
                 newItems.append(item)
             }

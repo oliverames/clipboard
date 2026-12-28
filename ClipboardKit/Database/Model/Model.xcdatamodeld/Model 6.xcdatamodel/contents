@@ -13,6 +13,7 @@
         <attribute name="syncLocalState" optional="YES" attributeType="String"/>
         <attribute name="syncRecordData" optional="YES" attributeType="Binary"/>
         <attribute name="syncSentState" optional="YES" attributeType="String"/>
+        <attribute name="syncWithdrawnID" optional="YES" attributeType="String"/>
         <relationship name="items" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PasteboardItem" inverseName="lists" inverseEntity="PasteboardItem"/>
     </entity>
     <entity name="PasteboardItem" representedClassName="PasteboardItem" syncable="YES">
@@ -38,6 +39,7 @@
         <attribute name="syncLocalState" optional="YES" attributeType="String"/>
         <attribute name="syncRecordData" optional="YES" attributeType="Binary"/>
         <attribute name="syncSentState" optional="YES" attributeType="String"/>
+        <attribute name="syncWithdrawnID" optional="YES" attributeType="String"/>
         <relationship name="lists" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="ClippingList" inverseName="items" inverseEntity="ClippingList"/>
         <relationship name="preferredRepresentation" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="PasteboardItemRepresentation" inverseName="preferringItem" inverseEntity="PasteboardItemRepresentation"/>
         <relationship name="representations" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="PasteboardItemRepresentation" inverseName="item" inverseEntity="PasteboardItemRepresentation"/>

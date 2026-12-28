@@ -71,6 +71,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
     /// Lists it belongs to that haven't arrived from iCloud yet.
     @NSManaged var syncMissingLists: String?
     @NSManaged public internal(set) var syncID: String?
+    /// Its ID in iCloud before its list was locked. It takes the ID back when it's unlocked.
+    @NSManaged var syncWithdrawnID: String?
     @NSManaged var syncDate: Date?
     @NSManaged var syncLocalState: String?
     @NSManaged var syncSentState: String?
