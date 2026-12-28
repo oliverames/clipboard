@@ -414,6 +414,30 @@ extension HistoryViewController
         DispatchQueue.main.async { self.scrollToSelection() }
     }
 
+    /// The clipping beside the history, which keyboard shortcuts act on. Nil where the history has no column beside it.
+    var selectedItem: PasteboardItem? { self.isColumn ? self.selectedObjectID.flatMap { self.item(withObjectID: $0) } : nil }
+
+    /// A clipping by its place in the list.
+    func listedItem(at index: Int) -> PasteboardItem?
+    {
+        let objectIDs = self.dataSource.snapshot().itemIdentifiers
+        return objectIDs.indices.contains(index) ? self.item(withObjectID: objectIDs[index]) : nil
+    }
+
+    /// Selects the clipping before or after the selected one.
+    func moveSelection(by offset: Int)
+    {
+        guard let selectedObjectID, let index = self.dataSource.snapshot().indexOfItem(selectedObjectID),
+              let item = self.listedItem(at: index + offset) else { return }
+        self.choose(item)
+    }
+
+    func startSearching()
+    {
+        self.navigationItem.searchController?.isActive = true
+        self.navigationItem.searchController?.searchBar.becomeFirstResponder()
+    }
+
     func show(collection: HistoryCollection, category: SmartCategory?)
     {
         guard collection != self.collection || category != self.category else { return }
