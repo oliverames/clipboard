@@ -86,7 +86,7 @@ extension PasteboardItem: UIActivityItemSource
         case .text: return ""
         case .attributedText: return NSAttributedString(string: "")
         case .url: return URL(string: "http://apple.com")!
-        case .image, .document: return Data()
+        case .image, .document, .other: return Data()
         }
     }
     

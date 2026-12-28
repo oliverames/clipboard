@@ -69,6 +69,20 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(PasteStack.current.isActive)
     }
 
+    @MainActor func testSmartListsMatchEveryRule() throws
+    {
+        let link = PasteboardItem.make(item: NSURL(string: "https://example.com/swift")!, context: self.context)
+        let text = PasteboardItem(text: "Swift", context: self.context)
+
+        let list = ClippingList(name: "Swift links", context: self.context)
+        list.rule = { var rule = ListRule(); rule.kind = .link; rule.text = "SWIFT"; return rule }()
+        try self.context.save()
+
+        let rule = try XCTUnwrap(list.rule)
+        XCTAssertTrue(rule.matches(link))
+        XCTAssertFalse(rule.matches(text))
+    }
+
     @MainActor func testEditingReplacesEveryTextFormat() throws
     {
         let link = PasteboardItem.make(item: NSURL(string: "https://example.com/old")!, context: self.context)
@@ -201,7 +215,63 @@ final class HistoryStorageTests: XCTestCase
     @MainActor func testTextWithOtherFormatsIsStillText() async throws
     {
         try await self.save(["public.utf8-plain-text": Data("Hello".utf8), "com.adobe.pdf": Data("%PDF".utf8), "com.apple.webarchive": Data([1])])
-        XCTAssertEqual(try self.items().first?.representations.map(\.type), [.text])
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(ClippingKind(item), .text)
+        XCTAssertEqual(item.representations.map(\.uti), ["public.utf8-plain-text", "com.apple.webarchive"])
+    }
+
+    /// Contacts, events and formats no one has heard of are files, not text or nothing at all.
+    @MainActor func testAnythingElseIsSavedAsAFile() async throws
+    {
+        let copies: [(type: String, contents: String, name: String?)] = [
+            ("public.vcard", "BEGIN:VCARD\r\nFN:Johnny Appleseed\r\nEND:VCARD", "Johnny Appleseed.vcf"),
+            ("public.svg-image", "<svg/>", nil),
+            ("com.example.unheard-of", "?", nil)
+        ]
+
+        for copy in copies
+        {
+            let data = Data(copy.contents.utf8)
+            try await self.save([copy.type: data])
+
+            let item = try XCTUnwrap(self.items().max { $0.date < $1.date })
+            XCTAssertEqual(item.files.map(\.uti), [copy.type])
+            XCTAssertEqual(item.files.first?.dataValue, data)
+            if let name = copy.name { XCTAssertEqual(item.listTitle, name) }
+        }
+    }
+
+    /// The background reader and the drop both go by data alone, and item providers are what the app reads.
+    @MainActor func testItemProvidersKeepAnAppsOwnFormat() async throws
+    {
+        let itemProvider = NSItemProvider(object: "1\t2" as NSString)
+        itemProvider.registerDataRepresentation(forTypeIdentifier: "com.example.cells", visibility: .all) { $0(Data("=A1".utf8), nil); return nil }
+
+        let context = self.manager.persistentContainer.newBackgroundContext()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            self.manager.savePasteboard(in: context, representationProvider: {
+                PasteboardItemRepresentation.representations(for: [itemProvider], in: context, completionHandler: $0)
+            }, completionHandler: { continuation.resume(with: $0) })
+        }
+
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        pasteboard.copy(try XCTUnwrap(self.items().first))
+        XCTAssertEqual(pasteboard.string, "1\t2")
+        XCTAssertEqual(pasteboard.data(forPasteboardType: "com.example.cells"), Data("=A1".utf8))
+    }
+
+    @MainActor func testEveryItemOfACopyIsKept() async throws
+    {
+        try await self.save(items: ["One", "Two"].map { ["public.utf8-plain-text": Data($0.utf8)] })
+
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(item.itemCount, 2)
+        XCTAssertEqual(item.contentText, "One\nTwo")
+
+        item.replaceText(with: "Three")
+        XCTAssertEqual(item.contentText, "Three")
+        XCTAssertEqual(item.representations.count, 1)
     }
 
     /// Some apps put a file's name or a thumbnail beside the file.

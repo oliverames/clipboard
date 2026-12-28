@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 import ClipboardKit
 
@@ -20,6 +21,7 @@ struct EditClippingView: View
     @State private var title: String
     @State private var text: String
     @State private var note: String
+    @State private var pasteError: String?
 
     private let originalText: String?
 
@@ -44,6 +46,25 @@ struct EditClippingView: View
     var body: some View {
         NavigationStack {
             Form {
+                if self.item == nil
+                {
+                    // iOS lets this button read the clipboard without asking, whatever Paste from Other Apps is set to.
+                    Section {
+                        PasteButton(supportedContentTypes: [.text, .url, .image, .pdf, .data]) { (itemProviders) in
+                            DatabaseManager.shared.saveDroppedItems(itemProviders, asOneClipping: true) { (result) in
+                                switch result
+                                {
+                                case .success, .failure(PasteboardError.duplicateItem): self.dismiss()
+                                case .failure(let error): self.pasteError = error.localizedDescription
+                                }
+                            }
+                        }
+                        .buttonBorderShape(.capsule)
+                    } footer: {
+                        Text(self.pasteError ?? NSLocalizedString("Saves what you copied, whatever kind it is. Or write something below.", comment: ""))
+                    }
+                }
+
                 if self.originalText != nil
                 {
                     Section {
@@ -91,7 +112,7 @@ struct EditClippingView: View
             }
             .onAppear { self.isTextFocused = (self.item == nil) }
         }
-        .interactiveDismissDisabled(self.text != (self.originalText ?? "") || self.note != (self.item?.note ?? ""))
+        .interactiveDismissDisabled(self.text != (self.originalText ?? "") || self.title != (self.item?.customTitle ?? "") || self.note != (self.item?.note ?? ""))
     }
 
     private func save()

@@ -76,6 +76,7 @@ public enum ClippingKind: Equatable
         {
         case .image?: self = .image
         case .document?: self = .document
+        case .url? where item.combinedText != nil: self = .text
         case .url?: self = .link
         case .attributedText?, .text?:
             if item.color != nil
@@ -93,7 +94,7 @@ public enum ClippingKind: Equatable
             {
                 self = (item.preferredRepresentation?.type == .attributedText) ? .richText : .text
             }
-        case nil: self = .text
+        case .other?, nil: self = .text
         }
     }
 

@@ -17,6 +17,9 @@
 		CB9700000000000000000410 /* ClippingColorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000310 /* ClippingColorTests.swift */; };
 		CB9700000000000000000029 /* PrivateCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000028 /* PrivateCopy.swift */; };
 		CB9700000000000000000401 /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000301 /* LinkCleaner.swift */; };
+		CB9700000000000000000418 /* PasteboardFormats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000318 /* PasteboardFormats.swift */; };
+		CB9700000000000000000415 /* CustomFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000315 /* CustomFilter.swift */; };
+		CB9700000000000000000414 /* ListRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000314 /* ListRule.swift */; };
 		CB9700000000000000000407 /* ClippingColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000307 /* ClippingColor.swift */; };
 		CB9700000000000000000406 /* PasteStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000306 /* PasteStack.swift */; };
 		CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000305 /* UIImage+Thumbnail.swift */; };
@@ -47,6 +50,7 @@
 		BF0BDE5122B4414A00E1419D /* UTI.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0BDE5022B4414A00E1419D /* UTI.swift */; };
 		BF0BDE5622B456A600E1419D /* PasteboardItem+ActivityItemSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0BDE5522B456A600E1419D /* PasteboardItem+ActivityItemSource.swift */; };
 		BF0BDE5A22B4771300E1419D /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0BDE5922B4771300E1419D /* SettingsViewController.swift */; };
+		CB9700000000000000000417 /* CustomFiltersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000317 /* CustomFiltersView.swift */; };
 		0F0B9A58B8CE46769A608FF3 /* OnboardingViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84331CB48764702A0787DB7 /* OnboardingViewController.swift */; };
 		BF0BDE5E22B47D4900E1419D /* UserDefaults+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0BDE5722B4757100E1419D /* UserDefaults+App.swift */; };
 		BF1D5C7A22B029E70062F474 /* Roxas.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF1D5C7522B029DC0062F474 /* Roxas.framework */; platformFilter = ios; };
@@ -81,6 +85,8 @@
 		791099B94DB024BD533B8E58 /* LibrarySidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 473BEB761580ADF0DF5EA043 /* LibrarySidebar.swift */; };
 		9BF5911D160B607AFDD23D3F /* SmartCategorizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */; };
 		CB9700000000000000000403 /* ImageTextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000303 /* ImageTextReader.swift */; };
+		CB9700000000000000000419 /* DocumentThumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000319 /* DocumentThumbnail.swift */; };
+		CB9700000000000000000416 /* EditSmartListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000316 /* EditSmartListView.swift */; };
 		CB9700000000000000000413 /* WritingToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000313 /* WritingToolsView.swift */; };
 		CB9700000000000000000412 /* CodeHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000312 /* CodeHighlighter.swift */; };
 		CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000311 /* SpotlightIndexer.swift */; };
@@ -254,6 +260,9 @@
 		CB9700000000000000000310 /* ClippingColorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingColorTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
 		CB9700000000000000000301 /* LinkCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleaner.swift; sourceTree = "<group>"; };
+		CB9700000000000000000318 /* PasteboardFormats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardFormats.swift; sourceTree = "<group>"; };
+		CB9700000000000000000315 /* CustomFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomFilter.swift; sourceTree = "<group>"; };
+		CB9700000000000000000314 /* ListRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListRule.swift; sourceTree = "<group>"; };
 		CB9700000000000000000307 /* ClippingColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingColor.swift; sourceTree = "<group>"; };
 		CB9700000000000000000306 /* PasteStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStack.swift; sourceTree = "<group>"; };
 		CB9700000000000000000305 /* UIImage+Thumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIImage+Thumbnail.swift"; sourceTree = "<group>"; };
@@ -284,6 +293,7 @@
 		BF0BDE5522B456A600E1419D /* PasteboardItem+ActivityItemSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PasteboardItem+ActivityItemSource.swift"; sourceTree = "<group>"; };
 		BF0BDE5722B4757100E1419D /* UserDefaults+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserDefaults+App.swift"; sourceTree = "<group>"; };
 		BF0BDE5922B4771300E1419D /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
+		CB9700000000000000000317 /* CustomFiltersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomFiltersView.swift; sourceTree = "<group>"; };
 		D84331CB48764702A0787DB7 /* OnboardingViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingViewController.swift; sourceTree = "<group>"; };
 		BF1D5C6E22B029DB0062F474 /* Roxas.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = Roxas.xcodeproj; path = Dependencies/Roxas/Roxas.xcodeproj; sourceTree = "<group>"; };
 		BF1D5C7E22B02BF30062F474 /* PasteboardMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardMonitor.swift; sourceTree = "<group>"; };
@@ -337,6 +347,8 @@
 		473BEB761580ADF0DF5EA043 /* LibrarySidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySidebar.swift; sourceTree = "<group>"; };
 		0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCategorizer.swift; sourceTree = "<group>"; };
 		CB9700000000000000000303 /* ImageTextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTextReader.swift; sourceTree = "<group>"; };
+		CB9700000000000000000319 /* DocumentThumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentThumbnail.swift; sourceTree = "<group>"; };
+		CB9700000000000000000316 /* EditSmartListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditSmartListView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000313 /* WritingToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingToolsView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000312 /* CodeHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeHighlighter.swift; sourceTree = "<group>"; };
 		CB9700000000000000000311 /* SpotlightIndexer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexer.swift; sourceTree = "<group>"; };
@@ -499,6 +511,7 @@
 			isa = PBXGroup;
 			children = (
 				BF0BDE5922B4771300E1419D /* SettingsViewController.swift */,
+				CB9700000000000000000317 /* CustomFiltersView.swift */,
 				4615E9E0511DE82DE1535DAD /* DiagnosticsView.swift */,
 				D84331CB48764702A0787DB7 /* OnboardingViewController.swift */,
 			);
@@ -608,6 +621,8 @@
 				473BEB761580ADF0DF5EA043 /* LibrarySidebar.swift */,
 				0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */,
 				CB9700000000000000000303 /* ImageTextReader.swift */,
+				CB9700000000000000000319 /* DocumentThumbnail.swift */,
+				CB9700000000000000000316 /* EditSmartListView.swift */,
 				CB9700000000000000000313 /* WritingToolsView.swift */,
 				CB9700000000000000000312 /* CodeHighlighter.swift */,
 				CB9700000000000000000311 /* SpotlightIndexer.swift */,
@@ -809,6 +824,9 @@
 				CB9700000000000000000032 /* ShortcutFileRequests.swift */,
 				CB9700000000000000000028 /* PrivateCopy.swift */,
 				CB9700000000000000000301 /* LinkCleaner.swift */,
+				CB9700000000000000000318 /* PasteboardFormats.swift */,
+				CB9700000000000000000315 /* CustomFilter.swift */,
+				CB9700000000000000000314 /* ListRule.swift */,
 				CB9700000000000000000307 /* ClippingColor.swift */,
 				CB9700000000000000000306 /* PasteStack.swift */,
 				CB97000000000000000000E0 /* BackgroundSavingMethod.swift */,
@@ -1187,6 +1205,8 @@
 				791099B94DB024BD533B8E58 /* LibrarySidebar.swift in Sources */,
 				9BF5911D160B607AFDD23D3F /* SmartCategorizer.swift in Sources */,
 				CB9700000000000000000403 /* ImageTextReader.swift in Sources */,
+				CB9700000000000000000419 /* DocumentThumbnail.swift in Sources */,
+				CB9700000000000000000416 /* EditSmartListView.swift in Sources */,
 				CB9700000000000000000413 /* WritingToolsView.swift in Sources */,
 				CB9700000000000000000412 /* CodeHighlighter.swift in Sources */,
 				CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */,
@@ -1210,6 +1230,7 @@
 				4A3CCA9F76E9E15155042434 /* Feedback.swift in Sources */,
 				BF0BDE5622B456A600E1419D /* PasteboardItem+ActivityItemSource.swift in Sources */,
 				BF0BDE5A22B4771300E1419D /* SettingsViewController.swift in Sources */,
+				CB9700000000000000000417 /* CustomFiltersView.swift in Sources */,
 				0F0B9A58B8CE46769A608FF3 /* OnboardingViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1224,6 +1245,9 @@
 				CB9700000000000000000033 /* ShortcutFileRequests.swift in Sources */,
 				CB9700000000000000000029 /* PrivateCopy.swift in Sources */,
 				CB9700000000000000000401 /* LinkCleaner.swift in Sources */,
+				CB9700000000000000000418 /* PasteboardFormats.swift in Sources */,
+				CB9700000000000000000415 /* CustomFilter.swift in Sources */,
+				CB9700000000000000000414 /* ListRule.swift in Sources */,
 				CB9700000000000000000407 /* ClippingColor.swift in Sources */,
 				CB9700000000000000000406 /* PasteStack.swift in Sources */,
 				CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */,

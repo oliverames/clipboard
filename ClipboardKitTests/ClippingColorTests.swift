@@ -15,6 +15,8 @@ struct ClippingColorTests
         (" #fa0 ", "#FFAA00"),
         ("#11223380", "#11223380"),
         ("rgb(245, 165, 66)", "#F5A542"),
+        ("rgb(100%, 0%, 0%)", "#FF0000"),
+        ("#112233", "#112233"),
         ("rgb(245 165 66 / 50%)", "#F5A54280"),
         ("hsl(120, 100%, 50%)", "#00FF00")
     ])
@@ -24,7 +26,7 @@ struct ClippingColorTests
     }
 
     /// Numbers of issues and orders, and colors with other words around them.
-    @Test(arguments: ["#482", "#48213", "F5A542", "rgb(300, 0, 0)", "color: #F5A542", "hsl(400, 10%, 10%)"])
+    @Test(arguments: ["#482", "#48213", "#104582", "F5A542", "rgb(300, 0, 0)", "color: #F5A542", "hsl(400, 10%, 10%)"])
     func otherTextIsNotAColor(_ text: String)
     {
         #expect(ClippingColor(text) == nil)
@@ -36,6 +38,15 @@ struct ClippingColorTests
         #expect(color.rgb == "rgb(245, 165, 66)")
         #expect(color.hsl == "hsl(33, 90%, 61%)")
         #expect(color.swiftUI == "Color(red: 0.961, green: 0.647, blue: 0.259)")
+    }
+
+    @Test func filtersRunTheirStepsInOrder() throws
+    {
+        let filter = CustomFilter(name: "Quote", steps: [.transform(.trimWhitespace), .replace(find: #"(\w+), (\w+)"#, replacement: "$2 $1", isPattern: true), .surround(before: "“", after: "”")])
+        let saved = try JSONDecoder().decode(CustomFilter.self, from: JSONEncoder().encode(filter))
+        #expect(saved.apply(to: "  Ames, Oliver ") == "“Oliver Ames”")
+        #expect(CustomFilter(name: "", steps: [.transform(.prettyJSON), .transform(.uppercase)]).apply(to: "not JSON") == nil)
+        #expect(!CustomFilter.Step.replace(find: "(", replacement: "", isPattern: true).isValid)
     }
 
     @Test func placeholdersAreFilledIn() throws

@@ -93,8 +93,8 @@ private extension ClippingTransform
     func preview(of text: String) -> String?
     {
         // A preview shouldn't read the clipboard, which can make iOS ask about pasting.
-        let text = (self == .fillPlaceholders) ? text.replacing(#/\{\{\s*clipboard\s*\}\}/#.ignoresCase(), with: "…") : text
-        guard let result = self.apply(to: self.needsWholeText ? text : String(text.prefix(2_000))) else { return nil }
+        let previewText = (self == .fillPlaceholders) ? text.replacing(#/\{\{\s*clipboard\s*\}\}/#.ignoresCase(), with: "…") : text
+        guard let result = self.apply(to: self.needsWholeText ? previewText : String(text.prefix(2_000))) ?? (previewText != text ? previewText : nil) else { return nil }
 
         // A link on its own has nothing to extract.
         if self.group == .contents, result == text.trimmingCharacters(in: .whitespacesAndNewlines) { return nil }
@@ -113,7 +113,7 @@ extension PasteboardItem
         switch self.preferredRepresentation?.type
         {
         case .text, .attributedText, .url: break
-        case .image, .document, nil: return nil
+        case .image, .document, .other, nil: return nil
         }
 
         // The previews are only worked out when the menu opens, and off the main thread.
@@ -123,7 +123,7 @@ extension PasteboardItem
 
             DispatchQueue.global(qos: .userInitiated).async {
                 let previews = Dictionary(uniqueKeysWithValues: ClippingTransform.allCases.map { ($0, $0.preview(of: text)) })
-                DispatchQueue.main.async { completionHandler(formatActions + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
+                DispatchQueue.main.async { completionHandler(formatActions + Self.makeCustomFilterMenu(for: text, onCopy: onCopy) + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
             }
         }
 
@@ -163,6 +163,18 @@ extension PasteboardItem
         }
 
         return actions.isEmpty ? [] : [UIMenu(options: .displayInline, children: actions)]
+    }
+
+    @MainActor private static func makeCustomFilterMenu(for text: String, onCopy: (() -> Void)?) -> [UIMenuElement]
+    {
+        let actions = CustomFilter.saved.map { (filter) in
+            UIAction(title: filter.name, image: UIImage(systemName: "camera.filters")) { _ in
+                guard let result = filter.apply(to: text) else { return Haptics.warning() }
+                UIPasteboard.general.copyResult(result)
+                onCopy?()
+            }
+        }
+        return actions.isEmpty ? [] : [UIMenu(title: NSLocalizedString("My Filters", comment: ""), options: .displayInline, children: actions)]
     }
 
     /// Left out where Apple Intelligence is off or the text is too long, rather than shown and refused.

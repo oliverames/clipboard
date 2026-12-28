@@ -59,6 +59,7 @@ private struct ShareView: View
     @State private var isReady = false
     @State private var isSaving = false
     @State private var error: String?
+    @State private var isPartlySaved = false
 
     @Environment(\.managedObjectContext)
     private var context
@@ -89,6 +90,7 @@ private struct ShareView: View
 
                 ToolbarItem(placement: .confirmationAction) {
                     if self.isSaving { ProgressView() }
+                    else if self.isPartlySaved { Button("Done", role: .confirm, action: self.onClose) }
                     else { Button("Save", role: .confirm, action: self.save).disabled(!self.isReady) }
                 }
             }
@@ -103,7 +105,7 @@ private struct ShareView: View
                 switch result
                 {
                 case .success:
-                    self.lists = ((try? self.context.fetch(ClippingList.fetchRequest())) as? [ClippingList] ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                    self.lists = ((try? self.context.fetch(ClippingList.fetchRequest())) as? [ClippingList] ?? []).filter { !$0.isSmart }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                     self.isReady = true
                 case .failure(let error): self.error = error.localizedDescription
                 }
@@ -117,6 +119,7 @@ private struct ShareView: View
         self.onSave(self.listID) { (error) in
             self.isSaving = false
             if let error { self.error = error.localizedDescription } else { self.onClose() }
+            if error is PartialSaveError { self.isPartlySaved = true }
         }
     }
 }

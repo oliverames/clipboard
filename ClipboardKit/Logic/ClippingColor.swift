@@ -33,8 +33,10 @@ public struct ClippingColor: Equatable
 
             if match.1 == "rgb"
             {
-                guard max(first, second, third) <= 255 else { return nil }
-                self.init(red: first / 255, green: second / 255, blue: third / 255)
+                // Channels can be percentages too. A percent sign at the end belongs to the opacity.
+                let maximum: Double = text.contains(#/%.*[\s,\/]/#) ? 100 : 255
+                guard max(first, second, third) <= maximum else { return nil }
+                self.init(red: first / maximum, green: second / maximum, blue: third / maximum)
             }
             else
             {
@@ -49,6 +51,15 @@ public struct ClippingColor: Equatable
         }
     }
 
+    /// Colors outside the usual range are brought into it.
+    init(_ color: UIColor)
+    {
+        var (red, green, blue, opacity) = (CGFloat(), CGFloat(), CGFloat(), CGFloat())
+        color.getRed(&red, green: &green, blue: &blue, alpha: &opacity)
+        self.init(red: min(max(red, 0), 1), green: min(max(green, 0), 1), blue: min(max(blue, 0), 1))
+        self.opacity = opacity
+    }
+
     private init(red: Double, green: Double, blue: Double)
     {
         (self.red, self.green, self.blue) = (red, green, blue)
@@ -61,7 +72,9 @@ public struct ClippingColor: Equatable
         var digits = hex
         switch hex.count
         {
-        case 6, 8: break
+        case 6, 8:
+            // As is "#104582", unless its digits come in pairs, as in "#112233".
+            guard hex.contains(where: \.isLetter) || stride(from: 0, to: hex.count, by: 2).allSatisfy({ Array(hex)[$0] == Array(hex)[$0 + 1] }) else { return nil }
         case 3, 4:
             // "#482" is more often a number, such as an issue's.
             guard hex.contains(where: \.isLetter) else { return nil }

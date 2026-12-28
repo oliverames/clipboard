@@ -10,7 +10,7 @@ import CryptoKit
 import UIKit
 
 /// A one-tap text transformation that can be applied to a clipping.
-public enum ClippingTransform: CaseIterable
+public enum ClippingTransform: String, CaseIterable, Codable
 {
     case uppercase
     case lowercase

@@ -192,7 +192,9 @@ private extension Keyboard
         case .recent: return items
         case .pinned: return items.filter(\.isPinned)
         case .favorites: return items.filter(\.isFavorite)
-        case .list(let objectID): return items.filter { $0.lists.contains { $0.objectID == objectID } }
+        case .list(let objectID):
+            if let rule = self.lists.first(where: { $0.objectID == objectID })?.rule { return items.filter(rule.matches) }
+            return items.filter { $0.lists.contains { $0.objectID == objectID } }
         case .search:
             return items.filter { (item) in
                 [item.customTitle, item.contentText, item.recognizedText].contains { $0?.localizedStandardContains(self.typedWord) == true }
@@ -225,7 +227,7 @@ private extension Keyboard
                 self.tabButton("Favorites", systemImage: "star", tab: .favorites)
 
                 ForEach(self.lists, id: \.objectID) { list in
-                    self.tabButton(list.name, systemImage: "list.bullet", tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
+                    self.tabButton(list.name, systemImage: list.isSmart ? "gearshape.2" : "list.bullet", tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
                 }
             }
             .padding(.horizontal, 16)
@@ -302,15 +304,20 @@ private extension Keyboard
         if pasteboardItem.linkURL != nil { transforms.insert(.cleanLinks, at: 0) }
         if text.contains("{{") { transforms.insert(.fillPlaceholders, at: 0) }
 
+        func insert(_ result: String?)
+        {
+            guard let result else { return }
+            self.feedbackTrigger += 1
+            self.deleteTypedWord()
+            self.paste(result)
+        }
+
         return Menu("Insert As", systemImage: "wand.and.sparkles") {
-            ForEach(transforms, id: \.self) { (transform) in
-                Button(transform.title) {
-                    guard let result = transform.apply(to: text) else { return }
-                    self.feedbackTrigger += 1
-                    self.deleteTypedWord()
-                    self.paste(result)
-                }
+            Section {
+                ForEach(CustomFilter.saved) { (filter) in Button(filter.name) { insert(filter.apply(to: text)) } }
             }
+
+            ForEach(transforms, id: \.self) { (transform) in Button(transform.title) { insert(transform.apply(to: text)) } }
         }
     }
 

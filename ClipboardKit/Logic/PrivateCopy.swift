@@ -54,7 +54,8 @@ public enum PrivateCopy
         if text.contains(#/-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----/#) { return true }
 
         guard (8 ... 128).contains(text.count), !text.contains(where: \.isWhitespace) else { return false }
-        if text.wholeMatch(of: #/(sk-|[sr]k_(live|test)_|gh[oprsu]_|github_pat_|glpat-|xox[abeprs]-|AKIA|ASIA|AIza|npm_|hf_|SG\.|whsec_|eyJ).{12,}/#) != nil { return true }
+        if text.wholeMatch(of: #/(sk-|[sr]k_(live|test)_|gh[oprsu]_|github_pat_|glpat-|xox[abeprs]-|AIza|SG\.|whsec_|eyJ).{12,}/#) != nil { return true }
+        if text.wholeMatch(of: #/A[KS]IA[A-Z0-9]{16}|(npm_|hf_)[A-Za-z0-9]{30,}/#) != nil { return true }
 
         // Addresses, paths and file names mix characters the same way passwords do.
         guard !text.contains("://"), !text.hasPrefix("/"), !text.hasPrefix("www."),

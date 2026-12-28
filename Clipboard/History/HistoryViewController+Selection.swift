@@ -17,7 +17,8 @@ extension HistoryViewController
 
     func setSelecting(_ isSelecting: Bool, choosing item: PasteboardItem? = nil)
     {
-        guard isSelecting != self.collectionView.isEditing else { return }
+        guard isSelecting != self.isSelecting else { return }
+        self.isSelecting = isSelecting // A two-finger drag has already turned editing on.
 
         self.chosenObjectIDs = []
         self.collectionView.isEditing = isSelecting
@@ -66,8 +67,8 @@ extension HistoryViewController
 
         let trashButton = button(NSLocalizedString("Move to Trash", comment: ""), "trash", isEnabled: !items.isEmpty) { [weak self] in self?.trash(items) }
 
-        let listMenu = UIMenu(children: self.fetchLists().map { (list) in
-            UIAction(title: list.name, image: UIImage(systemName: "list.bullet.rectangle")) { [weak self] _ in self?.add(items, to: list) }
+        let listMenu = UIMenu(children: self.fetchLists().filter { !$0.isSmart }.map { (list) in
+            UIAction(title: list.name, image: list.menuImage) { [weak self] _ in self?.add(items, to: list) }
         })
         let listButton = UIBarButtonItem(title: NSLocalizedString("Add to List", comment: ""), image: UIImage(systemName: "text.badge.plus"), menu: listMenu)
         listButton.isEnabled = !items.isEmpty && !listMenu.children.isEmpty
@@ -112,7 +113,7 @@ extension HistoryViewController
     {
         let text = items.compactMap(\.contentText).joined(separator: "\n")
         _ = PasteboardItem(text: text, context: DatabaseManager.shared.persistentContainer.viewContext)
-        self.saveChanges()
+        self.saveChanges(canUndo: false)
         self.setSelecting(false)
         self.confirm(NSLocalizedString("Merged", comment: ""))
     }
@@ -129,12 +130,14 @@ extension HistoryViewController
 
     func presentEditor(for item: PasteboardItem?)
     {
-        self.present(PasteboardItem.makeEditor(for: item) { [weak self] in self?.saveChanges(canUndo: item == nil) }, animated: true)
+        self.present(PasteboardItem.makeEditor(for: item) { [weak self] in self?.saveChanges(canUndo: false) }, animated: true)
     }
 }
 
 extension PasteboardItem
 {
+    static let dragIdentifier = "com.oliverames.clipboard.dragged-clipping"
+
     @MainActor static func makeEditor(for item: PasteboardItem?, onSave: @escaping () -> Void) -> UIViewController
     {
         UIHostingController(rootView: EditClippingView(item: item) { (title, text, note) in
@@ -158,12 +161,22 @@ extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewD
         // Several chosen clippings go together.
         guard let item = self.item(at: indexPath), !self.collection.isForRecovery else { return [] }
         let items = self.chosenObjectIDs.contains(item.objectID) ? self.chosenItems : [item]
-        return items.flatMap { $0.itemProviders() }.map(UIDragItem.init(itemProvider:))
+        return items.flatMap(self.dragItems)
     }
 
     func collectionView(_ collectionView: UICollectionView, itemsForAddingTo session: UIDragSession, at indexPath: IndexPath, point: CGPoint) -> [UIDragItem]
     {
-        return self.item(at: indexPath)?.itemProviders().map(UIDragItem.init(itemProvider:)) ?? []
+        return self.item(at: indexPath).map(self.dragItems) ?? []
+    }
+
+    private func dragItems(for item: PasteboardItem) -> [UIDragItem]
+    {
+        let itemURL = item.objectID.uriRepresentation()
+        return item.itemProviders().map { (itemProvider) in
+            // Tells a list in the sidebar which clipping it is. Other apps can't see it.
+            itemProvider.registerDataRepresentation(forTypeIdentifier: PasteboardItem.dragIdentifier, visibility: .ownProcess) { $0(itemURL.dataRepresentation, nil); return nil }
+            return UIDragItem(itemProvider: itemProvider)
+        }
     }
 
     func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool
@@ -179,9 +192,9 @@ extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewD
 
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator)
     {
-        let list = self.currentList()
+        let list = self.currentList().flatMap { $0.isSmart ? nil : $0 }
 
-        DatabaseManager.shared.saveDroppedItems(coordinator.session.items.map(\.itemProvider), to: list?.objectID) { [weak self] (result) in
+        DatabaseManager.shared.saveDroppedItems(coordinator.session.items.map(\.itemProvider), to: list?.objectID, isDrop: true) { [weak self] (result) in
             switch result
             {
             case .success: self?.confirm(NSLocalizedString("Saved", comment: ""))

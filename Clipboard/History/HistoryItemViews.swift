@@ -23,6 +23,11 @@ struct HistoryItemContent
     var fileCount = 0
 
     var icon: UIImage? { self.linkPreview?.icon }
+
+    var symbolName: String {
+        guard self.kind == .document, self.fileCount == 1, let file = self.item.preferredRepresentation else { return self.kind.symbolName }
+        return file.documentSymbolName
+    }
 }
 
 // MARK: - List row
@@ -42,7 +47,7 @@ struct HistoryRow: View
         let layout = isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
 
         layout {
-            ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color)
+            ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName)
                 .frame(width: self.tileSize, height: self.tileSize)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -72,7 +77,7 @@ struct HistoryCard: View
         VStack(alignment: .leading, spacing: 0) {
             // Header: kind and age, as in Paste's cards.
             HStack(spacing: 6) {
-                Image(systemName: self.content.kind.symbolName)
+                Image(systemName: self.content.symbolName)
                     .foregroundStyle(self.content.kind.color)
                 Text(self.content.kind.title)
                     .fontWeight(.semibold)
@@ -132,6 +137,16 @@ struct HistoryCard: View
                             .background(.regularMaterial, in: .capsule)
                             .padding(8)
                             .accessibilityHidden(true)
+                    }
+                    else if self.content.kind == .document
+                    {
+                        Text(self.content.title)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.regularMaterial, in: .capsule)
+                            .padding(8)
                     }
                 }
         }

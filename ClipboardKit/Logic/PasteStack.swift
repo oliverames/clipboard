@@ -41,13 +41,14 @@ public extension PasteStack
         self.update { $0 = PasteStack(clippingURIs: items.map { $0.objectID.uriRepresentation() }, total: items.count) }
     }
 
-    static func append(_ items: [PasteboardItem])
+    /// Adds a clipping at the end, or in the place it should have among several saved together.
+    static func insert(_ item: PasteboardItem, at index: Int? = nil)
     {
-        let uris = items.map { $0.objectID.uriRepresentation() }
+        let uri = item.objectID.uriRepresentation()
         self.update { (stack) in
             if stack.isEmpty { stack.total = 0 }
-            stack.clippingURIs += uris
-            stack.total += uris.count
+            stack.clippingURIs.insert(uri, at: min(index ?? .max, stack.clippingURIs.count))
+            stack.total += 1
         }
     }
 

@@ -13,11 +13,13 @@ public extension PasteboardItem
 {
     /// The web link this clipping holds, if any.
     var linkURL: URL? {
+        guard self.combinedText == nil else { return nil }
         return LinkPreviewStore.linkURL(for: self.preferredRepresentation)
     }
 
     /// The text this clipping shows before any link preview arrives.
     var contentText: String? {
+        if let text = self.combinedText { return text }
         guard let representation = self.preferredRepresentation else { return nil }
         return representation.stringValue ?? representation.attributedStringValue?.string ?? representation.urlValue?.absoluteString
     }

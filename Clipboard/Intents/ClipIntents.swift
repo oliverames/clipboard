@@ -175,7 +175,7 @@ struct AddImageOrFormattedTextIntent: AppIntent
     // Optional because a copy replaced while Shortcuts reads it arrives as nothing. A required one would stop to ask for
     // a file, and no later copy is saved until someone answers.
     // The documents match `PasteboardItemRepresentation.documentType(in:)`, but the list has to be written out here.
-    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent], inputConnectionBehavior: .connectToPreviousIntentResult)
+    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent, .font, .threeDContent, .database], inputConnectionBehavior: .connectToPreviousIntentResult)
     var content: [IntentFile]?
 
     static var parameterSummary: some ParameterSummary { Summary("Add image or formatted text \(\.$content) to Clipboard") }

@@ -21,6 +21,9 @@ extension PasteboardItemRepresentation
         case url
         case image
         case document
+
+        /// A format Clipboard doesn't show, kept so that the app it came from can paste everything it copied.
+        case other
         
         public var localizedName: String {
             switch self
@@ -30,6 +33,7 @@ extension PasteboardItemRepresentation
             case .url: return NSLocalizedString("URL", comment: "")
             case .image: return NSLocalizedString("Image", comment: "")
             case .document: return NSLocalizedString("Document", comment: "")
+            case .other: return NSLocalizedString("App Format", comment: "")
             }
         }
 
@@ -41,6 +45,7 @@ extension PasteboardItemRepresentation
             case .url: return "link"
             case .image: return "photo"
             case .document: return "doc"
+            case .other: return "shippingbox"
             }
         }
     }
@@ -133,7 +138,7 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
     }
 
-    /// Every format of the first item, and the images and documents of the rest, up to a total size.
+    /// Every format of every item, up to a total size.
     private static func combined(_ items: [[PasteboardItemRepresentation]], in context: NSManagedObjectContext) -> [PasteboardItemRepresentation]
     {
         var combined = [PasteboardItemRepresentation]()
@@ -145,7 +150,7 @@ public class PasteboardItemRepresentation: NSManagedObject
             {
                 size += representation.data?.count ?? 0
 
-                guard index == 0 || (representation.type.isFile && size <= self.maximumTotalSize) else {
+                guard index == 0 || size <= self.maximumTotalSize else {
                     context.delete(representation)
                     continue
                 }
@@ -164,7 +169,7 @@ public class PasteboardItemRepresentation: NSManagedObject
     /// The type to save a file as, or nil if it has none that's saved as a document.
     public static func documentType(in typeIdentifiers: some Sequence<String>) -> String?
     {
-        let documentTypes: [UTType] = [.pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent]
+        let documentTypes: [UTType] = [.pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent, .font, .threeDContent, .database]
         let otherTypes: [UTType] = [.text, .rtfd, .flatRTFD, .webArchive, .image, .url]
 
         return typeIdentifiers.first { (typeIdentifier) in
@@ -198,8 +203,41 @@ public class PasteboardItemRepresentation: NSManagedObject
         return !type.conforms(to: .audiovisualContent)
     }
 
+    /// A file that's all there is to a copied item. Empty if it's too large.
+    private static func files(_ typeIdentifier: String, data: Data, name: String?, in context: NSManagedObjectContext) -> [PasteboardItemRepresentation]
+    {
+        guard data.count <= UserDefaults.shared.maximumClippingSize else { return [] }
+
+        // A color has no file, but it can be written down.
+        if typeIdentifier == "com.apple.uikit.color", let color = try? NSKeyedUnarchiver.unarchivedObject(ofClass: UIColor.self, from: data)
+        {
+            return [.text(ClippingColor(color).hex, context: context), PasteboardItemRepresentation(uti: typeIdentifier, data: data, type: .other, context: context)]
+        }
+
+        let document = PasteboardItemRepresentation(uti: typeIdentifier, data: data, type: .document, context: context)
+        document.name = name ?? self.name(in: data, typeIdentifier: typeIdentifier)
+        return [document]
+    }
+
+    /// The person or event that a contact or calendar file is about.
+    private static func name(in data: Data, typeIdentifier: String) -> String?
+    {
+        guard let type = UTType(typeIdentifier), type.conforms(to: .vCard) || type.conforms(to: .calendarEvent),
+              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else { return nil }
+        return text.firstMatch(of: #/(?:^|[\r\n])(?:FN|SUMMARY)(?:;[^:\r\n]*)?:([^\r\n]+)/#.matchingSemantics(.unicodeScalar)).map { String($0.1).replacing("\\", with: "") }
+    }
+
     private static func representations(for snapshot: [String: Data], in context: NSManagedObjectContext) -> [PasteboardItemRepresentation]
     {
+        let snapshot = snapshot.filter { !$0.value.isEmpty }
+        let typeIdentifiers = snapshot.keys.sorted()
+        let suggestedName = snapshot[UTI.suggestedName].flatMap { String(data: $0, encoding: .utf8) }
+
+        if let uti = PasteboardFormats.wholeFileType(in: typeIdentifiers, isNamed: suggestedName != nil || snapshot[UTType.fileURL.identifier] != nil), let data = snapshot[uti]
+        {
+            return self.files(uti, data: data, name: suggestedName, in: context)
+        }
+
         var representations = [PasteboardItemRepresentation]()
         var usedTypeIdentifiers = Set<String>()
 
@@ -241,7 +279,7 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
 
         let supportedImageUTIs = [kUTTypePNG, kUTTypeJPEG, kUTTypeImage]
-        if let (uti, data) = firstEntry(conformingTo: supportedImageUTIs), data.count <= UserDefaults.shared.maximumClippingSize
+        if let (uti, data) = firstEntry(conformingTo: supportedImageUTIs, where: PasteboardFormats.isPicture), data.count <= UserDefaults.shared.maximumClippingSize
         {
             usedTypeIdentifiers.insert(uti)
             representations.append(PasteboardItemRepresentation(uti: uti, data: data, type: .image, context: context))
@@ -249,10 +287,10 @@ public class PasteboardItemRepresentation: NSManagedObject
 
         var supportedURLUTIs = [kUTTypeFileURL, kUTTypeURL]
 
-        if let uti = self.documentType(in: snapshot.keys.sorted()), let data = snapshot[uti]
+        if let uti = self.documentType(in: typeIdentifiers), let data = snapshot[uti]
         {
             let isAlone = representations.isEmpty && !snapshot.keys.contains(where: self.isWebLink)
-            let name = snapshot[UTI.suggestedName].flatMap { String(data: $0, encoding: .utf8) }
+            let name = suggestedName
             let fileURL = snapshot[UTType.fileURL.identifier].flatMap(self.url)
 
             if isAlone || self.isCopiedFile(uti, text: representations.first { $0.type == .text }?.string, name: name, fileURL: fileURL)
@@ -279,7 +317,16 @@ public class PasteboardItemRepresentation: NSManagedObject
             representations.append(PasteboardItemRepresentation(uti: uti, url: url, context: context))
         }
 
-        return representations
+        let additionalTypes = PasteboardFormats.additionalTypes(in: typeIdentifiers, loaded: representations.map(\.uti))
+        guard !representations.isEmpty else
+        {
+            return additionalTypes.first.flatMap { (uti) in snapshot[uti].map { self.files(uti, data: $0, name: suggestedName, in: context) } } ?? []
+        }
+
+        return representations + additionalTypes.compactMap { (uti) in
+            guard !usedTypeIdentifiers.contains(uti), let data = snapshot[uti], data.count <= PasteboardFormats.maximumAdditionalSize else { return nil }
+            return PasteboardItemRepresentation(uti: uti, data: data, type: .other, context: context)
+        }
     }
 
     /// A document takes the place of its picture, which would count as a second file.
@@ -344,8 +391,49 @@ public class PasteboardItemRepresentation: NSManagedObject
         context.perform { load(itemProviders[...], []) }
     }
 
+    /// Asks for everything at once and hands over the data. Items dragged from another app can only be read right after the drop.
+    static func loadSnapshots(of itemProviders: [NSItemProvider], completionHandler: @escaping ([[String: Data]]) -> Void)
+    {
+        var snapshots = [[String: Data]](repeating: [:], count: itemProviders.count)
+        let lock = NSLock()
+        let group = DispatchGroup()
+
+        for (index, itemProvider) in itemProviders.enumerated()
+        {
+            let types = itemProvider.registeredTypeIdentifiers
+            if let name = itemProvider.suggestedName { snapshots[index][UTI.suggestedName] = Data(name.utf8) }
+
+            for type in PasteboardFormats.wantedTypes(in: types, isNamed: itemProvider.suggestedName != nil || types.contains(UTType.fileURL.identifier))
+            {
+                group.enter()
+                itemProvider.loadDataRepresentation(forTypeIdentifier: type) { (data, _) in
+                    lock.withLock { snapshots[index][type] = data }
+                    group.leave()
+                }
+            }
+        }
+
+        group.notify(queue: .global()) { completionHandler(lock.withLock { snapshots }) }
+    }
+
     public static func representations(for itemProvider: NSItemProvider, in context: NSManagedObjectContext, completionHandler: @escaping ([PasteboardItemRepresentation]) -> Void)
     {
+        let typeIdentifiers = itemProvider.registeredTypeIdentifiers
+
+        if let uti = PasteboardFormats.wholeFileType(in: typeIdentifiers, isNamed: itemProvider.suggestedName != nil || typeIdentifiers.contains(UTType.fileURL.identifier))
+        {
+            itemProvider.loadDataRepresentation(forTypeIdentifier: uti) { (data, _) in
+                context.perform { completionHandler(data.map { self.files(uti, data: $0, name: itemProvider.suggestedName, in: context) } ?? []) }
+            }
+            return
+        }
+
+        /// The type the item really has, so that a HEIC photo is pasted as one.
+        func registeredType(conformingTo candidates: [CFString], where isAccepted: (String) -> Bool = { _ in true }) -> String?
+        {
+            candidates.compactMap { (candidate) in typeIdentifiers.first { UTTypeConformsTo($0 as CFString, candidate) && isAccepted($0) } }.first
+        }
+
         var representations = [PasteboardItemRepresentation]()
         
         let dispatchGroup = DispatchGroup()
@@ -371,17 +459,17 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
         
         let supportedAttributedTextUTIs = [kUTTypeRTF, kUTTypeHTML, kUTTypeFlatRTFD, kUTTypeRTFD]
-        if let uti = supportedAttributedTextUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) }), itemProvider.canLoadObject(ofClass: NSAttributedString.self)
+        if let uti = registeredType(conformingTo: supportedAttributedTextUTIs)
         {
             dispatchGroup.enter()
             
-            itemProvider.loadDataRepresentation(forTypeIdentifier: uti as String) { (data, error) in
+            itemProvider.loadDataRepresentation(forTypeIdentifier: uti) { (data, error) in
                 context.perform {
                     switch Result(data, error)
                     {
                     case .failure(let error): print(error)
                     case .success(let data):
-                        let representation = PasteboardItemRepresentation(uti: uti as String, data: data, type: .attributedText, context: context)
+                        let representation = PasteboardItemRepresentation(uti: uti, data: data, type: .attributedText, context: context)
                         representations.append(representation)
                     }
                     
@@ -391,11 +479,11 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
         
         let supportedImageUTIs = [kUTTypePNG, kUTTypeJPEG, kUTTypeImage]
-        if let uti = supportedImageUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) }), itemProvider.canLoadObject(ofClass: UIImage.self)
+        if let uti = registeredType(conformingTo: supportedImageUTIs, where: PasteboardFormats.isPicture)
         {
             dispatchGroup.enter()
             
-            itemProvider.loadDataRepresentation(forTypeIdentifier: uti as String) { (data, error) in
+            itemProvider.loadDataRepresentation(forTypeIdentifier: uti) { (data, error) in
                 context.perform {
                     switch Result(data, error)
                     {
@@ -403,7 +491,7 @@ public class PasteboardItemRepresentation: NSManagedObject
                     case .success(let data):
                         guard data.count <= UserDefaults.shared.maximumClippingSize else { break }
                         
-                        let representation = PasteboardItemRepresentation(uti: uti as String, data: data, type: .image, context: context)
+                        let representation = PasteboardItemRepresentation(uti: uti, data: data, type: .image, context: context)
                         representations.append(representation)
                     }
                     
@@ -413,7 +501,6 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
         
         // As with a snapshot, a file with text, an image or a web link beside it is only saved as a document when something names it.
-        let typeIdentifiers = itemProvider.registeredTypeIdentifiers
         let documentType = self.documentType(in: typeIdentifiers)
         let isAlone = !(supportedTextUTIs + supportedAttributedTextUTIs + supportedImageUTIs).contains { itemProvider.hasItemConformingToTypeIdentifier($0 as String) } && !typeIdentifiers.contains(where: self.isWebLink)
 
@@ -468,14 +555,56 @@ public class PasteboardItemRepresentation: NSManagedObject
         {
             context.perform {
                 let sortedRepresentations = representations.sorted(by: { (a, b) -> Bool in
-                    guard let indexA = itemProvider.registeredTypeIdentifiers.firstIndex(of: a.uti) else { return false }
-                    guard let indexB = itemProvider.registeredTypeIdentifiers.firstIndex(of: b.uti) else { return false }
+                    guard let indexA = typeIdentifiers.firstIndex(of: a.uti) else { return false }
+                    guard let indexB = typeIdentifiers.firstIndex(of: b.uti) else { return false }
                     
                     return indexA < indexB
                 })
-                
-                completionHandler(sortedRepresentations)
+
+                loadAdditionalTypes(besides: sortedRepresentations)
             }
+        }
+
+        /// Reads the formats that only matter for pasting. The copy doesn't wait long for them.
+        func loadAdditionalTypes(besides representations: [PasteboardItemRepresentation])
+        {
+            let additionalTypes = PasteboardFormats.additionalTypes(in: typeIdentifiers, loaded: representations.map(\.uti))
+            guard !additionalTypes.isEmpty else { return completionHandler(representations) }
+
+            var additional = [String: Data]()
+            var isFinished = false // Only used on the context's queue, as is the rest.
+
+            func finish()
+            {
+                guard !isFinished else { return }
+                isFinished = true
+
+                guard !representations.isEmpty else
+                {
+                    return completionHandler(additional.first.map { self.files($0.key, data: $0.value, name: itemProvider.suggestedName, in: context) } ?? [])
+                }
+
+                completionHandler(representations + additionalTypes.compactMap { (uti) in
+                    guard let data = additional[uti], data.count <= PasteboardFormats.maximumAdditionalSize else { return nil }
+                    return PasteboardItemRepresentation(uti: uti, data: data, type: .other, context: context)
+                })
+            }
+
+            let group = DispatchGroup()
+            for uti in additionalTypes
+            {
+                group.enter()
+                itemProvider.loadDataRepresentation(forTypeIdentifier: uti) { (data, _) in
+                    context.perform {
+                        if let data, !data.isEmpty { additional[uti] = data }
+                        group.leave()
+                    }
+                }
+            }
+            group.notify(queue: .global()) { context.perform(finish) }
+
+            guard !representations.isEmpty else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { context.perform(finish) }
         }
 
         dispatchGroup.notify(queue: .global()) {
@@ -518,7 +647,7 @@ public extension PasteboardItemRepresentation
         case .attributedText: return self.attributedStringValue
         case .url: return self.urlValue
         case .image: return self.imageValue
-        case .document: return self.data
+        case .document, .other: return self.data
         }
     }
     
@@ -528,7 +657,7 @@ public extension PasteboardItemRepresentation
         case .text: return self.string
         case .attributedText: return self.data
         case .url: return self.url
-        case .image, .document: return self.data
+        case .image, .document, .other: return self.data
         }
     }
     
@@ -538,7 +667,7 @@ public extension PasteboardItemRepresentation
         case .text: return self.string
         case .attributedText: return self.htmlReader?.string ?? self.attributedStringValue?.string
         case .url: return self.urlValue?.absoluteString
-        case .image, .document: return nil
+        case .image, .document, .other: return nil
         }
     }
     
@@ -560,6 +689,18 @@ public extension PasteboardItemRepresentation
 
     /// What kind of file it is, such as "PDF document".
     var typeName: String? { UTType(self.uti)?.localizedDescription }
+
+    /// An icon for the kind of file a document is.
+    var documentSymbolName: String {
+        guard let type = UTType(self.uti) else { return "doc" }
+
+        let symbols: [(type: UTType, name: String)] = [
+            (.vCard, "person.crop.rectangle"), (.calendarEvent, "calendar"), (.svg, "scribble.variable"), (.font, "textformat"), (.threeDContent, "cube"),
+            (.spreadsheet, "tablecells"), (.commaSeparatedText, "tablecells"), (.presentation, "play.rectangle"), (.epub, "book"), (.audio, "waveform"), (.audiovisualContent, "film"),
+            (.archive, "archivebox"), (.folder, "folder"), (.sourceCode, "chevron.left.forwardslash.chevron.right"), (.text, "doc.plaintext"), (.pdf, "doc.richtext")
+        ]
+        return symbols.first { type.conforms(to: $0.type) }?.name ?? "doc"
+    }
 
     /// The document's file name with its extension, or what kind of file it is.
     var documentName: String? {

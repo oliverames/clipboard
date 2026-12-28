@@ -122,6 +122,7 @@ class HistoryViewController: UIViewController
 
     /// The clippings chosen while selecting, in the order they were chosen.
     var chosenObjectIDs = [NSManagedObjectID]()
+    var isSelecting = false
 
     /// What a search found, and the text it was found in.
     private var matches = [NSManagedObjectID: (text: String, match: FuzzyMatch)]()
@@ -370,6 +371,18 @@ extension HistoryViewController
     func choose(_ item: PasteboardItem)
     {
         self.loadViewIfNeeded()
+        self.setSelecting(false)
+
+        // One opened from Spotlight can be hidden by a filter or a search.
+        if self.dataSource.indexPath(for: item.objectID) == nil, self.contentFilter != .all || self.searchText?.isEmpty == false
+        {
+            self.contentFilter = .all
+            self.searchText = nil
+            self.navigationItem.searchController?.searchBar.text = nil
+            self.applySnapshot(animated: false)
+            self.refreshFilterBar()
+        }
+
         self.selectedObjectID = item.objectID
         self.isSelectionChosen = true
         self.updateSelection()
@@ -519,6 +532,7 @@ extension HistoryViewController
         case .list(let objectID):
             let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
             let list = try? DatabaseManager.shared.persistentContainer.viewContext.existingObject(with: objectID) as? ClippingList
+            guard list?.isSmart != true else { return PasteboardItem.historyFetchRequest() } // visibleItems() applies the rule.
             fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND ANY lists == %@", list ?? NSNull())
             fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
             return fetchRequest
@@ -535,6 +549,10 @@ extension HistoryViewController
         if self.collection == .history
         {
             items = items.withinHistoryLimit
+        }
+        else if let rule = self.currentList()?.rule
+        {
+            items = items.withinHistoryLimit.filter(rule.matches)
         }
 
         let categories = UserDefaults.shared.usesSmartCategories ? Set(items.compactMap(\.category)) : []
@@ -633,6 +651,13 @@ extension HistoryViewController
 
         if isSameList { self.selectNeighbor(from: previousObjectIDs, to: objectIDs) }
         self.updateSelection()
+
+        // Nothing out of sight may be trashed or merged along with the rest.
+        if self.isSelecting, !self.chosenObjectIDs.allSatisfy(objectIDs.contains)
+        {
+            self.chosenObjectIDs = self.chosenObjectIDs.filter(objectIDs.contains)
+            self.updateSelectionItems()
+        }
     }
 
     /// When the selected clipping leaves the list, selects the one after it, or the one before if it was last.
@@ -778,7 +803,7 @@ extension HistoryViewController
                                   kind: kind,
                                   title: attributedTitle,
                                   subtitle: subtitle,
-                                  thumbnail: kind == .image ? self.thumbnail(for: item) : nil,
+                                  thumbnail: kind == .image || kind == .document ? self.thumbnail(for: item) : nil,
                                   linkPreview: linkPreview,
                                   isLinkAddress: isLinkAddress,
                                   fileCount: item.files.count)
@@ -830,17 +855,26 @@ extension HistoryViewController
         guard !self.pendingThumbnails.contains(objectID), let data = item.preferredRepresentation?.dataValue else { return nil }
         self.pendingThumbnails.insert(objectID)
 
+        func show(_ image: UIImage?)
+        {
+            // Without an image it stays pending, so it isn't tried again each time the row is drawn.
+            guard let image else { return }
+
+            self.pendingThumbnails.remove(objectID)
+            self.thumbnailCache.setObject(image, forKey: objectID)
+            self.reconfigureItems([objectID])
+        }
+
+        if let file = item.preferredRepresentation, file.type == .document
+        {
+            let typeIdentifier = file.uti
+            Task { show(await DocumentThumbnail.make(from: data, typeIdentifier: typeIdentifier, size: CGSize(width: 300, height: 300))) }
+            return nil
+        }
+
         DispatchQueue.global(qos: .userInitiated).async {
             let image = UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 600, height: 600))
-
-            DispatchQueue.main.async {
-                self.pendingThumbnails.remove(objectID)
-
-                guard let image else { return }
-
-                self.thumbnailCache.setObject(image, forKey: objectID)
-                self.reconfigureItems([objectID])
-            }
+            DispatchQueue.main.async { show(image) }
         }
 
         return nil
@@ -1100,7 +1134,8 @@ extension HistoryViewController
         }
 
         // The sidebar has the collections and Settings, so a column only needs its own controls.
-        self.navigationItem.rightBarButtonItems = (self.isColumn ? [layoutButton] : [settingsButton, layoutButton]) + [self.makePauseButton()]
+        let addButton = UIBarButtonItem(title: NSLocalizedString("Add", comment: ""), image: UIImage(systemName: "plus"), target: nil, action: nil, menu: self.makeWriteMenu(includesLists: true))
+        self.navigationItem.rightBarButtonItems = (self.isColumn ? [addButton, layoutButton] : [settingsButton, layoutButton]) + [self.makePauseButton()]
 
         // The collection switcher leads, so where you are and how to go elsewhere sit together.
         let collectionsButton = UIBarButtonItem(title: NSLocalizedString("Collections", comment: ""), image: UIImage(systemName: "tray.2"), target: nil, action: nil, menu: self.makeCollectionsMenu())
@@ -1131,8 +1166,8 @@ extension HistoryViewController
 
             let listMenu = UIMenu(children: [
                 UIMenu(title: NSLocalizedString("Color", comment: ""), options: [.displayInline, .displayAsPalette], children: colorActions),
-                UIAction(title: NSLocalizedString("Rename List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
-                    self?.renameCurrentList()
+                UIAction(title: list?.isSmart == true ? NSLocalizedString("Edit Smart List…", comment: "") : NSLocalizedString("Rename List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    if let list, list.isSmart { self?.presentSmartList(list) } else { self?.renameCurrentList() }
                 },
                 UIAction(title: NSLocalizedString("Delete List…", comment: ""), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                     self?.deleteCurrentList()
@@ -1140,7 +1175,7 @@ extension HistoryViewController
             ])
 
             // The ellipsis is reserved for the system overflow menu on iPhone Duo, so this menu gets its own symbol.
-            let listButton = UIBarButtonItem(title: NSLocalizedString("List Options", comment: ""), image: UIImage(systemName: "list.bullet.rectangle"), target: nil, action: nil, menu: listMenu)
+            let listButton = UIBarButtonItem(title: NSLocalizedString("List Options", comment: ""), image: UIImage(systemName: list?.symbolName ?? "list.bullet.rectangle"), target: nil, action: nil, menu: listMenu)
             listButton.tintColor = list?.color?.uiColor
             leftItems.append(listButton)
         }
@@ -1201,8 +1236,41 @@ extension HistoryViewController
         case .favorites: return "star"
         case .trash: return "trash"
         case .expired: return "clock.arrow.circlepath"
-        case .list: return "list.bullet.rectangle"
+        case .list(let objectID):
+            let list = try? DatabaseManager.shared.persistentContainer.viewContext.existingObject(with: objectID) as? ClippingList
+            return list?.symbolName ?? "list.bullet.rectangle"
         }
+    }
+
+    /// Ways to add clippings, and to work with several.
+    func makeWriteMenu(includesLists: Bool = false) -> UIMenu
+    {
+        // Worked out as the menu opens, because copies can stop being collected from the note or the keyboard.
+        UIMenu(options: .displayInline, children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.makeWriteActions(includesLists: includesLists) ?? []) }])
+    }
+
+    private func makeWriteActions(includesLists: Bool) -> [UIMenuElement]
+    {
+        let isCollecting = PasteStack.current.isCollecting
+        var actions = [
+            UIAction(title: NSLocalizedString("New Clipping…", comment: ""), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.presentNewClipping() },
+            UIAction(title: NSLocalizedString("Select Clippings", comment: ""), image: UIImage(systemName: "checkmark.circle"), attributes: self.collection.isForRecovery ? .disabled : []) { [weak self] _ in self?.setSelecting(true) },
+            UIAction(title: NSLocalizedString("Collect Copies in Order", comment: ""), subtitle: NSLocalizedString("Then paste them one by one.", comment: ""), image: UIImage(systemName: "square.stack.3d.up"), state: isCollecting ? .on : .off) { [weak self] _ in
+                PasteStack.setCollecting(!isCollecting)
+                Haptics.selection()
+                self?.updateNavigationItems()
+            }
+        ]
+
+        if includesLists
+        {
+            actions += [
+                UIAction(title: NSLocalizedString("New List…", comment: ""), image: UIImage(systemName: "list.bullet.rectangle")) { [weak self] _ in self?.presentNewList(adding: nil) },
+                UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape.2")) { [weak self] _ in self?.presentSmartList(nil) }
+            ]
+        }
+
+        return actions
     }
 
     func makeCollectionsMenu() -> UIMenu
@@ -1222,8 +1290,9 @@ extension HistoryViewController
             guard let self = self else { return completion([]) }
 
             var listActions: [UIMenuElement] = self.fetchLists().map { list in
+                // Counting a smart list would read every clipping each time the menu opens.
                 let count = list.items.filter { $0.trashedDate == nil && !$0.isMarkedForDeletion }.count
-                let subtitle = String.localizedStringWithFormat(NSLocalizedString(count == 1 ? "%d clipping" : "%d clippings", comment: ""), count)
+                let subtitle = list.isSmart ? NSLocalizedString("Smart List", comment: "") : String.localizedStringWithFormat(NSLocalizedString(count == 1 ? "%d clipping" : "%d clippings", comment: ""), count)
                 return UIAction(title: list.name, subtitle: subtitle, image: list.menuImage, state: self.collection == .list(list.objectID) ? .on : .off) { [weak self] _ in
                     self?.select(collection: .list(list.objectID))
                 }
@@ -1231,6 +1300,10 @@ extension HistoryViewController
 
             listActions.append(UIAction(title: NSLocalizedString("New List…", comment: ""), image: UIImage(systemName: "plus")) { [weak self] _ in
                 self?.presentNewList(adding: nil)
+            })
+
+            listActions.append(UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape.2")) { [weak self] _ in
+                self?.presentSmartList(nil)
             })
 
             completion([UIMenu(title: NSLocalizedString("Lists", comment: ""), options: .displayInline, children: listActions)])
@@ -1244,19 +1317,8 @@ extension HistoryViewController
             self?.select(collection: .trash)
         }
 
-        let isCollecting = PasteStack.current.isCollecting
-        let writeActions = [
-            UIAction(title: NSLocalizedString("New Clipping…", comment: ""), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.presentNewClipping() },
-            UIAction(title: NSLocalizedString("Select Clippings", comment: ""), image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in self?.setSelecting(true) },
-            UIAction(title: NSLocalizedString("Collect Copies in Order", comment: ""), subtitle: NSLocalizedString("Then paste them one by one.", comment: ""), image: UIImage(systemName: "square.stack.3d.up"), state: isCollecting ? .on : .off) { [weak self] _ in
-                PasteStack.setCollecting(!isCollecting)
-                Haptics.selection()
-                self?.updateNavigationItems()
-            }
-        ]
-
         return UIMenu(title: NSLocalizedString("Collections", comment: ""), children: [
-            UIMenu(options: .displayInline, children: writeActions),
+            self.makeWriteMenu(),
             UIMenu(options: .displayInline, children: collectionActions),
             listsMenu,
             UIMenu(options: .displayInline, children: [expiredAction, trashAction])
@@ -1265,6 +1327,8 @@ extension HistoryViewController
 
     func select(collection: HistoryCollection)
     {
+        self.setSelecting(false)
+
         if collection != self.collection
         {
             Haptics.selection()
@@ -1336,6 +1400,26 @@ extension HistoryViewController
         })
 
         self.present(alertController, animated: true)
+    }
+
+    /// Makes a smart list, or changes one.
+    func presentSmartList(_ list: ClippingList?)
+    {
+        let view = EditSmartListView(isNew: list == nil, onSave: { [weak self] (name, rule) in
+            let savedList = list ?? ClippingList(name: name, context: DatabaseManager.shared.persistentContainer.viewContext)
+            guard !savedList.isDeleted, savedList.managedObjectContext != nil else { return }
+            savedList.name = name
+            savedList.rule = rule
+            self?.saveChanges()
+
+            if list == nil { self?.select(collection: .list(savedList.objectID)) }
+            else
+            {
+                self?.applySnapshot(animated: true)
+                self?.navigationItem.title = name
+            }
+        }, name: list?.name ?? "", rule: list?.rule ?? ListRule())
+        self.present(UIHostingController(rootView: view), animated: true)
     }
 
     func renameCurrentList()
@@ -1595,7 +1679,7 @@ extension HistoryViewController
         }
 
         let stackAction = UIAction(title: NSLocalizedString("Add to Paste Stack", comment: ""), image: UIImage(systemName: "square.stack.3d.up")) { [weak self] _ in
-            PasteStack.append([item])
+            PasteStack.insert(item)
             self?.confirm(NSLocalizedString("Added to Paste Stack", comment: ""), systemImage: "square.stack.3d.up.fill")
         }
 
@@ -1934,6 +2018,9 @@ private extension HistoryViewController
         case "list":
             if let list = self.fetchLists().first(where: { $0.name == "Snippets" }) { self.select(collection: .list(list.objectID)) }
         case "filter-code": self.setContentFilter(.code)
+        case "filter-documents": self.setContentFilter(.document)
+        case "filters": self.present(UIHostingController(rootView: NavigationStack { CustomFiltersView() }), animated: true)
+        case "smart-list": self.presentSmartList(nil)
         case "grid": self.setLayoutMode(.grid)
         case "grid-favorites":
             self.setLayoutMode(.grid)

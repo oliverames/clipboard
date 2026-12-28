@@ -269,6 +269,12 @@ struct SettingsView: View
                 }
 
                 Section {
+                    NavigationLink { CustomFiltersView() } label: { Label("My Filters", systemImage: "camera.filters") }
+                } footer: {
+                    Text("Your own changes for Copy As, such as finding and replacing text.")
+                }
+
+                Section {
                     Toggle(isOn: self.$showsInSpotlight) {
                         Label("Show in Spotlight", systemImage: "magnifyingglass")
                     }

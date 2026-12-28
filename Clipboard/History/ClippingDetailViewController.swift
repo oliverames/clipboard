@@ -683,10 +683,11 @@ private struct ClippingFiles: View
     private var minimumWidth = 140.0
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: self.minimumWidth), spacing: 12)], spacing: 12) {
+        // One document has the width to itself.
+        LazyVGrid(columns: [GridItem(self.files.count == 1 ? .flexible() : .adaptive(minimum: self.minimumWidth), spacing: 12)], spacing: 12) {
             ForEach(self.files, id: \.objectID) { file in
                 Button { self.preview(file) } label: {
-                    if file.type == .document { self.document(file) } else { FileImage(file: file) }
+                    if file.type == .document { DocumentCard(file: file, isAlone: self.files.count == 1) } else { FileImage(file: file) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(file.documentName ?? file.type.localizedName))
@@ -694,27 +695,6 @@ private struct ClippingFiles: View
             }
         }
         .quickLookPreview(self.$previewURL, in: self.previewURLs)
-    }
-
-    private func document(_ file: PasteboardItemRepresentation) -> some View
-    {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "doc.fill")
-                .font(.largeTitle)
-                .foregroundStyle(ClippingKind.document.color)
-
-            Text(file.documentName ?? "")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(3)
-
-            Text([file.typeName, file.dataValue?.count.formatted(.byteCount(style: .file))].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .contentShape(.rect)
     }
 
     private func preview(_ file: PasteboardItemRepresentation)
@@ -727,6 +707,51 @@ private struct ClippingFiles: View
 
             self.previewURLs = urls
             self.previewURL = urls[index]
+        }
+    }
+}
+
+/// A document's first page, or an icon for its kind, over its name.
+private struct DocumentCard: View
+{
+    var file: PasteboardItemRepresentation
+    var isAlone: Bool
+
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let thumbnail = self.thumbnail
+            {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: self.isAlone ? 400 : 180, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+            }
+            else
+            {
+                Image(systemName: self.file.documentSymbolName)
+                    .font(.largeTitle)
+                    .foregroundStyle(ClippingKind.document.color)
+            }
+
+            Text(self.file.documentName ?? "")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(3)
+
+            Text([self.file.typeName, self.file.dataValue?.count.formatted(.byteCount(style: .file))].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(.rect)
+        .task(id: self.file.objectID) {
+            guard let data = self.file.dataValue else { return }
+            self.thumbnail = await DocumentThumbnail.make(from: data, typeIdentifier: self.file.uti, size: CGSize(width: 500, height: 500))
         }
     }
 }

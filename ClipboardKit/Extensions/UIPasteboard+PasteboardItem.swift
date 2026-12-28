@@ -82,7 +82,7 @@ public extension PasteboardItemRepresentation
         {
         case .text: return self.stringValue.map { Data($0.utf8) }
         case .url: return self.urlValue?.dataRepresentation
-        case .attributedText, .image, .document: return self.dataValue
+        case .attributedText, .image, .document, .other: return self.dataValue
         }
     }
 }

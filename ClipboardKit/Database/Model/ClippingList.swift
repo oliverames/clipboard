@@ -13,6 +13,7 @@ public class ClippingList: NSManagedObject
     @NSManaged public var name: String
     @NSManaged public private(set) var date: Date?
     @NSManaged private var colorName: String?
+    @NSManaged private var ruleData: Data?
 
     /* Relationships */
     @nonobjc public var items: Set<PasteboardItem> {
@@ -75,9 +76,19 @@ public extension ClippingList
         set { self.colorName = newValue?.rawValue }
     }
 
+    /// What a smart list looks for. Nil for a list that's filled by hand.
+    var rule: ListRule? {
+        get { self.ruleData.flatMap { try? JSONDecoder().decode(ListRule.self, from: $0) } }
+        set { self.ruleData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var isSmart: Bool { self.ruleData != nil }
+
+    var symbolName: String { self.isSmart ? "gearshape.2" : "list.bullet.rectangle" }
+
     /// The list's symbol in its color, for menus, which drop a tint unless the image insists.
     var menuImage: UIImage? {
-        let image = UIImage(systemName: "list.bullet.rectangle")
+        let image = UIImage(systemName: self.symbolName)
         return self.color.flatMap { image?.withTintColor($0.uiColor, renderingMode: .alwaysOriginal) } ?? image
     }
 

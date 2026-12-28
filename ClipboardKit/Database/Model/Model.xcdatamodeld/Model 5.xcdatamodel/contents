@@ -4,10 +4,12 @@
         <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="colorName" optional="YES" attributeType="String"/>
         <attribute name="name" attributeType="String" defaultValueString=""/>
+        <attribute name="ruleData" optional="YES" attributeType="Binary"/>
         <relationship name="items" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PasteboardItem" inverseName="lists" inverseEntity="PasteboardItem"/>
     </entity>
     <entity name="PasteboardItem" representedClassName="PasteboardItem" syncable="YES">
         <attribute name="categoryName" optional="YES" attributeType="String"/>
+        <attribute name="combinedText" optional="YES" attributeType="String"/>
         <attribute name="customTitle" optional="YES" attributeType="String"/>
         <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="deletionDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>

@@ -93,16 +93,18 @@ public struct ClippingTile: View
     var icon: UIImage?
     var thumbnail: UIImage?
     var color: ClippingColor?
+    var symbolName: String
 
     @Environment(\.displayScale)
     private var displayScale
 
-    public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil, color: ClippingColor? = nil)
+    public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil, color: ClippingColor? = nil, symbolName: String? = nil)
     {
         self.kind = kind
         self.icon = icon
         self.thumbnail = thumbnail
         self.color = color
+        self.symbolName = symbolName ?? kind.symbolName
     }
 
     public var body: some View {
@@ -142,7 +144,7 @@ public struct ClippingTile: View
                 {
                     self.kind.color.opacity(0.16)
 
-                    Image(systemName: self.kind.symbolName)
+                    Image(systemName: self.symbolName)
                         .font(.system(size: proxy.size.width * 0.42, weight: .semibold))
                         .foregroundStyle(self.kind.color)
                 }

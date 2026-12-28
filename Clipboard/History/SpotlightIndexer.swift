@@ -73,7 +73,7 @@ final class SpotlightIndexer
         {
             autoreleasepool {
                 let text = item.contentText ?? item.recognizedText ?? ""
-                guard !item.deletesItself, !PrivateCopy.looksLikeSecret(text), let title = item.listTitle else { return }
+                guard !item.deletesItself, ![text, item.customTitle, item.note, item.recognizedText].contains(where: { $0.map(PrivateCopy.looksLikeSecret) == true }), let title = item.listTitle else { return }
 
                 let attributes = CSSearchableItemAttributeSet(contentType: .text)
                 attributes.title = String(title.prefix(200))

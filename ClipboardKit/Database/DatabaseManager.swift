@@ -46,6 +46,18 @@ public enum PasteboardError: LocalizedError
     }
 }
 
+/// Some of several things were saved, so saving them all again would repeat those.
+public struct PartialSaveError: LocalizedError
+{
+    public var savedCount: Int
+    public var totalCount: Int
+    public var underlyingError: Error
+
+    public var errorDescription: String? {
+        String(format: NSLocalizedString("Saved %d of %d. %@", comment: "How many, then why the others weren't"), self.savedCount, self.totalCount, self.underlyingError.localizedDescription)
+    }
+}
+
 private class PersistentContainer: RSTPersistentContainer
 {
     override class func defaultDirectoryURL() -> URL
@@ -75,7 +87,7 @@ private struct ChangeReversal
     init(of context: NSManagedObjectContext)
     {
         // Objects can be gone by the time these are used, so relationships are kept as object IDs.
-        // Only unordered ones are: the view context never inserts or deletes whole clippings, which have the other kinds.
+        // Only unordered ones are: clippings have the other kinds, so adding or deleting a whole one can't be undone here.
         func oldValues(of object: NSManagedObject, keys: [String]) -> [String: Any]
         {
             object.committedValues(forKeys: keys).mapValues { ($0 as? Set<NSManagedObject>)?.map(\.objectID) ?? $0 }
@@ -331,6 +343,8 @@ public class DatabaseManager
         let undoManager = canUndo ? self.undoManager : nil
         let reversal = undoManager.map { _ in ChangeReversal(of: context) }
 
+        // Lists and the Paste Stack find a new clipping by its ID, which has to be the lasting one.
+        try context.obtainPermanentIDs(for: Array(context.insertedObjects))
         try context.save()
         self.reloadWidget()
 
@@ -690,27 +704,69 @@ public extension DatabaseManager
 
 public extension DatabaseManager
 {
-    /// Saves what was dropped or shared as a clipping each, following the same rules as a copy. The first one ends up on top.
-    func saveDroppedItems(_ itemProviders: [NSItemProvider], to listID: NSManagedObjectID? = nil, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    /// Saves what was dropped, shared or pasted, following the same rules as a copy. Each thing becomes a clipping, with the
+    /// first one on top, unless they were copied together.
+    ///
+    /// - Parameter isDrop: Whether they were dragged. Those can only be read right away, so they're all read at once.
+    func saveDroppedItems(_ itemProviders: [NSItemProvider], to listID: NSManagedObjectID? = nil, asOneClipping: Bool = false, isDrop: Bool = false, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
-        guard let itemProvider = itemProviders.last else { return completionHandler(.success(())) }
-        guard !PrivateCopy.isMarkedPrivate(types: itemProvider.registeredTypeIdentifiers) else { return completionHandler(.failure(PasteboardError.privateItem)) }
+        typealias Loader = (NSManagedObjectContext, @escaping ([PasteboardItemRepresentation]) -> Void) -> Void
 
-        let context = self.persistentContainer.newBackgroundContext()
-        self.savePasteboard(in: context, listID: listID, representationProvider: { (completionHandler) in
-            PasteboardItemRepresentation.representations(for: [itemProvider], in: context, completionHandler: completionHandler)
-        }, completionHandler: { (result) in
-            // One that can't be saved doesn't hold up the rest, but is still reported.
-            self.saveDroppedItems(itemProviders.dropLast(), to: listID) { (otherResult) in
-                if case .failure = result { completionHandler(result) } else { completionHandler(otherResult) }
+        let batches = asOneClipping ? [itemProviders] : itemProviders.map { [$0] }
+        let isPrivate = batches.map { PrivateCopy.isMarkedPrivate(types: $0.flatMap(\.registeredTypeIdentifiers)) }
+        let stackIndex = PasteStack.current.clippingURIs.count
+
+        func save(_ loaders: [Loader])
+        {
+            var results = [Result<Void, Error>]()
+
+            func finish()
+            {
+                let errors = results.compactMap { (result) in if case .failure(let error) = result { return error } else { return nil } }
+                let failures = errors.filter { $0 as? PasteboardError != .duplicateItem }
+                let savedCount = results.count - errors.count
+
+                guard let error = failures.first ?? (savedCount == 0 ? errors.first : nil) else { return completionHandler(.success(())) }
+                completionHandler(.failure(savedCount == 0 ? error : PartialSaveError(savedCount: savedCount, totalCount: results.count, underlyingError: error)))
             }
-        })
+
+            // One that can't be saved doesn't hold up the rest.
+            func saveNext(_ remaining: Range<Int>)
+            {
+                guard let index = remaining.last else { return finish() }
+
+                func next(_ result: Result<Void, Error>)
+                {
+                    results.append(result)
+                    saveNext(remaining.dropLast())
+                }
+
+                guard !isPrivate[index] else { return next(.failure(PasteboardError.privateItem)) }
+
+                let context = self.persistentContainer.newBackgroundContext()
+                self.savePasteboard(in: context, listID: listID, stackIndex: stackIndex, representationProvider: { loaders[index](context, $0) }, completionHandler: next)
+            }
+
+            saveNext(loaders.indices)
+        }
+
+        guard isDrop else
+        {
+            return save(batches.map { (batch) in { PasteboardItemRepresentation.representations(for: batch, in: $0, completionHandler: $1) } })
+        }
+
+        PasteboardItemRepresentation.loadSnapshots(of: itemProviders) { (snapshots) in
+            let batches = asOneClipping ? [snapshots] : snapshots.map { [$0] }
+            DispatchQueue.main.async {
+                save(batches.map { (batch) in { PasteboardItemRepresentation.representations(for: batch, in: $0, completionHandler: $1) } })
+            }
+        }
     }
 }
 
 extension DatabaseManager
 {
-    func savePasteboard(in context: NSManagedObjectContext, isNewCopy: Bool = true, isFromShortcut: Bool = false, listID: NSManagedObjectID? = nil, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(in context: NSManagedObjectContext, isNewCopy: Bool = true, isFromShortcut: Bool = false, listID: NSManagedObjectID? = nil, stackIndex: Int? = nil, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         representationProvider { (representations) in
             // Two saves of one copy at the same moment would each miss the other's when checking for duplicates.
@@ -740,12 +796,17 @@ extension DatabaseManager
                 var isAddedToPreviousItem = false
                 if let previousItem = try context.fetch(fetchRequest).first
                 {
-                    guard !pasteboardItem.isIdentical(to: previousItem) else {
-                        throw PasteboardError.duplicateItem
-                    }
+                    if pasteboardItem.isIdentical(to: previousItem)
+                    {
+                        // It's here already, but not in the list it was saved to.
+                        guard let listID, let list = try? context.existingObject(with: listID) as? ClippingList, !previousItem.lists.contains(list) else { throw PasteboardError.duplicateItem }
 
+                        previousItem.mutableSetValue(forKey: "lists").add(list)
+                        context.delete(pasteboardItem)
+                        isAddedToPreviousItem = true
+                    }
                     // The app and a shortcut can both read one copy, and only the app gets all of its formats.
-                    if !isNewCopy || isFromShortcut || previousItem.date == UserDefaults.shared.lastShortcutClippingDate
+                    else if !isNewCopy || isFromShortcut || previousItem.date == UserDefaults.shared.lastShortcutClippingDate
                     {
                         if pasteboardItem.hasSameContent(as: previousItem)
                         {
@@ -776,11 +837,11 @@ extension DatabaseManager
                 
                 if !isAddedToPreviousItem { pasteboardItem.kindName = ClippingKind(pasteboardItem).storedName }
 
-                if let listID, let list = try? context.existingObject(with: listID) { pasteboardItem.mutableSetValue(forKey: "lists").add(list) }
+                if !isAddedToPreviousItem, let listID, let list = try? context.existingObject(with: listID) { pasteboardItem.mutableSetValue(forKey: "lists").add(list) }
 
                 context.transactionAuthor = Bundle.main.bundleIdentifier
                 try context.save()
-                if !isAddedToPreviousItem, PasteStack.current.isCollecting { PasteStack.append([pasteboardItem]) }
+                if !isAddedToPreviousItem, PasteStack.current.isCollecting { PasteStack.insert(pasteboardItem, at: stackIndex) }
                 UserDefaults.shared.deletedCopyDigests = []
                 if isFromShortcut, !isAddedToPreviousItem { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
                 

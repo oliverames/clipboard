@@ -97,6 +97,7 @@ extension PasteboardMonitor
         // from Clipboard's own history.
         let reader = PasteboardDaemonReader()
         reader.markerTypes = Array(PrivateCopy.markers) + [UTI.clipping]
+        reader.additionalTypes = { PasteboardFormats.additionalTypes(in: $0, loaded: $1) }
 
         self.readFromDaemon(reader: reader, attempt: 0)
     }

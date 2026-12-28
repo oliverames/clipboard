@@ -20,6 +20,7 @@ private extension PasteboardItemRepresentation.RepresentationType
         case .url: return 2
         case .image: return 3
         case .document: return 4
+        case .other: return -1
         }
     }
 }
@@ -39,6 +40,9 @@ public class PasteboardItem: NSManagedObject, Identifiable
 
     /// The name the person gave the clipping. Lists show it instead of the content.
     @NSManaged public var customTitle: String?
+
+    /// The text of every item, a line each, when several were copied together. Nil for a single one.
+    @NSManaged public private(set) var combinedText: String?
 
     /// What the person wrote about the clipping.
     @NSManaged public var note: String?
@@ -105,6 +109,20 @@ public class PasteboardItem: NSManagedObject, Identifiable
             self.preferredRepresentation = representation
             break
         }
+
+        self.combineText()
+    }
+
+    private func combineText()
+    {
+        self.combinedText = nil
+        guard self.preferredRepresentation?.type.isFile == false else { return }
+
+        let items = Dictionary(grouping: self.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
+        let texts = items.compactMap { (representations) in
+            [.text, .url, .attributedText].lazy.compactMap { (type) in representations.first { $0.type == type }?.stringValue }.first
+        }
+        if texts.count > 1 { self.combinedText = texts.joined(separator: "\n") }
     }
     
     /// Makes a clipping of text that wasn't copied, such as one the person wrote.
@@ -119,10 +137,11 @@ public class PasteboardItem: NSManagedObject, Identifiable
     {
         guard self.isTextEditable, let context = self.managedObjectContext else { return }
 
-        let replaced = self.representations.filter { $0.itemIndex == 0 && !$0.type.isFile }
+        let replaced = self.representations.filter { ($0.itemIndex == 0 || self.combinedText != nil) && !$0.type.isFile }
         let representation = PasteboardItemRepresentation.text(text, context: context)
         self.setRepresentations([representation] + self.representations.filter { !replaced.contains($0) })
         self.preferredRepresentation = representation
+        self.combinedText = nil
         replaced.forEach(context.delete)
 
         self.kindName = nil
@@ -136,17 +155,19 @@ public class PasteboardItem: NSManagedObject, Identifiable
         self._representations = NSSet(array: representations)
     }
 
-    /// Takes the trackers out of a copied link. Formatted text would still have them, so it goes.
+    /// Takes the trackers out of copied links. Formatted text and app formats would still have them, so those go.
     func cleanLinks()
     {
-        guard self.linkURL != nil else { return }
+        guard self.linkURL != nil || self.combinedText != nil else { return }
 
         let cleaned = self.representations.filter { $0.cleanLink() }
         guard !cleaned.isEmpty else { return }
 
-        let formatted = self.representations.filter { $0.type == .attributedText }
+        let cleanedItems = Set(cleaned.map(\.itemIndex))
+        let formatted = self.representations.filter { ($0.type == .attributedText || $0.type == .other) && cleanedItems.contains($0.itemIndex) }
         self.setRepresentations(self.representations.filter { !formatted.contains($0) })
         formatted.forEach { self.managedObjectContext?.delete($0) }
+        self.combineText()
     }
 
     /// Whether a URL is only copied text with its spaces encoded. A real address has no spaces to encode.
@@ -166,6 +187,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
             {
             case .image, .document: return representation.dataValue
             case .text, .url: return representation.stringValue.map { Data($0.trimmingCharacters(in: .whitespacesAndNewlines).utf8) }
+            case .other: return nil // Some hold an ID that changes with each copy.
             case .attributedText: return nil // Its text depends on how the formatting is read.
             }
         }
@@ -180,15 +202,16 @@ public class PasteboardItem: NSManagedObject, Identifiable
     }
 
     /// Takes over what another clipping of the same copy has and this one doesn't: formatting, a document whose name was
-    /// saved alone, and images or documents after the first.
+    /// saved alone, formats of the app it came from, and items after the first.
     func addContent(from item: PasteboardItem) -> Bool
     {
         let hasFormatting = self.representations.contains { $0.type == .attributedText }
         let hasDocument = self.representations.contains { $0.type == .document }
+        let hasOthers = self.representations.contains { $0.type == .other }
         let itemCount = self.itemCount
 
         let additions = item.representations.filter {
-            $0.itemIndex >= itemCount || ($0.type == .attributedText && !hasFormatting) || ($0.type == .document && !hasDocument)
+            $0.itemIndex >= itemCount || ($0.type == .attributedText && !hasFormatting) || ($0.type == .document && !hasDocument) || ($0.type == .other && !hasOthers)
         }
         guard !additions.isEmpty else { return false }
 
@@ -201,6 +224,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
             self.kindName = nil
             self.kindName = ClippingKind(self).storedName
         }
+        self.combineText()
         return true
     }
 
@@ -209,7 +233,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
     {
         func contents(_ item: PasteboardItem) -> [String: NSObject]
         {
-            item.representations.reduce(into: [:]) { (contents, representation) in
+            item.representations.filter { $0.type != .other }.reduce(into: [:]) { (contents, representation) in
                 let value = representation.type.isFile ? representation.dataValue : representation.value
                 contents["\(representation.itemIndex)-\(representation.type.rawValue)"] = value as? NSObject
             }
@@ -221,7 +245,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
     /// Whether the clipping is only spaces and empty lines.
     var isBlank: Bool {
         let blanks = CharacterSet.whitespacesAndNewlines.union(.controlCharacters).union(CharacterSet(charactersIn: "\u{200B}\u{2060}\u{FEFF}"))
-        return self.representations.allSatisfy { (representation) in
+        return self.representations.filter { $0.type != .other }.allSatisfy { (representation) in
             guard representation.type == .text || representation.type == .attributedText, let text = representation.stringValue else { return false }
             return text.unicodeScalars.allSatisfy(blanks.contains)
         }
