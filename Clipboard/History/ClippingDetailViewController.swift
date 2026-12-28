@@ -304,7 +304,7 @@ struct ClippingDetailView: View
         let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
 
         layout {
-            let tile = ClippingTile(kind: kind, icon: self.item.linkURL.flatMap { self.linkPreviews.preview(for: $0)?.icon }, color: self.item.color)
+            let tile = ClippingTile(kind: kind, icon: self.item.linkURL.flatMap { self.linkPreviews.preview(for: $0)?.icon }, color: self.item.color, category: self.item.shownCategory)
                 .frame(width: self.tileSize, height: self.tileSize)
 
             // The text below can be selected, so the whole clipping is dragged by its tile.

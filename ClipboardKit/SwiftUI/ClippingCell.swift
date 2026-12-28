@@ -40,7 +40,7 @@ public struct ClippingCell: View
 
         layout {
             // No image thumbnails here: decoding full images would push the keyboard extension past its memory limit.
-            ClippingTile(kind: kind, icon: preview?.icon, color: self.pasteboardItem.color)
+            ClippingTile(kind: kind, icon: preview?.icon, color: self.pasteboardItem.color, category: self.pasteboardItem.shownCategory)
                 .frame(width: self.tileSize, height: self.tileSize)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -94,17 +94,22 @@ public struct ClippingTile: View
     var thumbnail: UIImage?
     var color: ClippingColor?
     var symbolName: String
+    var tint: Color
 
     @Environment(\.displayScale)
     private var displayScale
 
-    public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil, color: ClippingColor? = nil, symbolName: String? = nil)
+    /// - Parameter category: What text is about, which tells it apart better than being text does.
+    public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil, color: ClippingColor? = nil, symbolName: String? = nil, category: SmartCategory? = nil)
     {
         self.kind = kind
         self.icon = icon
         self.thumbnail = thumbnail
         self.color = color
-        self.symbolName = symbolName ?? kind.symbolName
+
+        let category = (kind == .text || kind == .richText) ? category : nil
+        self.symbolName = category?.symbolName ?? symbolName ?? kind.symbolName
+        self.tint = category?.color ?? kind.color
     }
 
     public var body: some View {
@@ -142,11 +147,11 @@ public struct ClippingTile: View
                 }
                 else
                 {
-                    self.kind.color.opacity(0.16)
+                    self.tint.opacity(0.16)
 
                     Image(systemName: self.symbolName)
                         .font(.system(size: proxy.size.width * 0.42, weight: .semibold))
-                        .foregroundStyle(self.kind.color)
+                        .foregroundStyle(self.tint)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)

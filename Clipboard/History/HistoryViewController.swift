@@ -1010,10 +1010,8 @@ extension HistoryViewController
 
     func updateBackgroundColor()
     {
-        // Cards need a grouped background to stand on; rows sit on the plain one.
-        let color: UIColor = (self.layoutMode == .grid) ? .systemGroupedBackground : .systemBackground
-        self.view.backgroundColor = color
-        self.collectionView.backgroundColor = color
+        self.view.backgroundColor = .systemGroupedBackground
+        self.collectionView.backgroundColor = .systemGroupedBackground
     }
 
     func setLayoutMode(_ layoutMode: HistoryLayout)

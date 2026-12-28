@@ -151,6 +151,9 @@ public extension PasteboardItem
 {
     private static let relativeDateFormatter = RelativeDateTimeFormatter()
 
+    /// The category to show, unless they're turned off.
+    var shownCategory: SmartCategory? { UserDefaults.shared.usesSmartCategories ? self.category : nil }
+
     /// A spoken summary for VoiceOver: kind, content, age, and state, in that order.
     func accessibilityDescription(kind: ClippingKind, title: String?) -> String
     {
