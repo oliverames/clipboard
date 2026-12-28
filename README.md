@@ -59,6 +59,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Older clippings.** The history keeps up to 500 clippings. Ones past your limit stay in Older Clippings for up to 30 days, or until they take more than 200 MB, and you can restore them.
 
 ### Use
+- **Shelf.** Turn on Use as a Shelf for a list, and it holds things for a while. Clippings leave it once you drag them into another app or share them, one at a time or all together, and stay in the history.
 - **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one. Show All lists what's left, to reorder it or take something out.
 - **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
 - **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.

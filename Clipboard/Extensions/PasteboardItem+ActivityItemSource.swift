@@ -6,6 +6,7 @@
 //  Copyright © 2019 Riley Testut. All rights reserved.
 //
 
+import LinkPresentation
 import MobileCoreServices
 import UniformTypeIdentifiers
 
@@ -90,6 +91,17 @@ extension PasteboardItem: UIActivityItemSource
         }
     }
     
+    /// What the top of the share sheet shows.
+    public func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata?
+    {
+        let kind = ClippingKind(self, detectsCode: false)
+        let title = self.customTitle ?? self.linkURL.flatMap { LinkPreviewStore.savedPreview(for: $0, maximumPixelSize: 1).title } ?? self.listTitle ?? kind.title
+
+        let metadata = LPLinkMetadata()
+        metadata.title = title.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return metadata
+    }
+
     public func activityViewController(_ activityViewController: UIActivityViewController, dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String
     {
         return self.preferredRepresentation?.uti ?? kUTTypeImage as String
@@ -101,21 +113,8 @@ extension PasteboardItem: UIActivityItemSource
         
         if activityType == UIActivity.ActivityType.copyToPasteboard
         {
-            let itemProvider = NSItemProvider()            
-            
-            for representation in self.representations
-            {
-                itemProvider.registerItem(forTypeIdentifier: representation.uti) { (completionHandler, expectedClass, options) in
-                    completionHandler?(representation.pasteboardValue as? NSSecureCoding, nil)
-                }
-            }
-
-            // Add our own UTI representation to distinguish from other copies.
-            itemProvider.registerItem(forTypeIdentifier: UTI.clipping) { (completionHandler, expectedClass, options) in
-                completionHandler?([:] as NSDictionary, nil)
-            }
-            
-            return itemProvider
+            // In every format it has, and marked as the app's own copy.
+            return self.itemProviders().first
         }
         else
         {

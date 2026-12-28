@@ -83,6 +83,22 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).count, 22)
     }
 
+    /// Leaving a locked list would show the clipping in the history.
+    @MainActor func testUseTakesAClippingOffShelvesOnly() throws
+    {
+        let lists = ["Shelf", "Locked", "Plain"].map { ClippingList(name: $0, context: self.context) }
+        lists[0].isShelf = true
+        lists[1].isShelf = true
+        lists[1].isLocked = true
+
+        let item = PasteboardItem(text: "Held", context: self.context)
+        item.mutableSetValue(forKey: "lists").addObjects(from: lists)
+
+        XCTAssertTrue(item.takeOffShelves())
+        XCTAssertEqual(item.lists, [lists[1], lists[2]])
+        XCTAssertFalse(item.takeOffShelves())
+    }
+
     /// A clipping trashed after it was lined up is skipped.
     @MainActor func testThePasteStackKeepsItsOrder() throws
     {

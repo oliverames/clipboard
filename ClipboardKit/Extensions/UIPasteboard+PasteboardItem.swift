@@ -64,7 +64,8 @@ public extension UIPasteboard
 public extension PasteboardItem
 {
     /// The clipping in every format it has, with one provider for each thing that was copied.
-    func itemProviders() -> [NSItemProvider]
+    /// `onLoad` is called on any thread, each time something reads one of the formats.
+    func itemProviders(onLoad: (@Sendable () -> Void)? = nil) -> [NSItemProvider]
     {
         let items = Dictionary(grouping: self.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
 
@@ -75,7 +76,7 @@ public extension PasteboardItem
             for representation in representations
             {
                 guard let data = representation.itemProviderData else { continue }
-                itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); return nil }
+                itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); onLoad?(); return nil }
             }
             itemProvider.registerDataRepresentation(forTypeIdentifier: UTI.clipping, visibility: .all) { $0(Data(), nil); return nil }
             return itemProvider

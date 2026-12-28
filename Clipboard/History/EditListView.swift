@@ -13,13 +13,14 @@ struct EditListView: View
 {
     var isNew: Bool
     var isSmart: Bool
-    var onSave: (_ name: String, _ icon: String?, _ color: ClippingList.Color?, _ rule: ListRule, _ isLocked: Bool) -> Void
+    var onSave: (_ name: String, _ icon: String?, _ color: ClippingList.Color?, _ rule: ListRule, _ isLocked: Bool, _ isShelf: Bool) -> Void
 
     @State var name = ""
     @State var icon: String?
     @State var color: ClippingList.Color?
     @State var rule = ListRule()
     @State var isLocked = false
+    @State var isShelf = false
 
     @Environment(\.dismiss)
     private var dismiss
@@ -42,7 +43,15 @@ struct EditListView: View
                     }
                 }
 
-                if self.isSmart { self.rules } else { self.lock }
+                if self.isSmart
+                {
+                    self.rules
+                }
+                else
+                {
+                    self.shelf
+                    self.lock
+                }
 
                 Section("Color") {
                     self.grid(ClippingList.Color.allCases, selection: self.$color, title: \.title) { (color, isSelected) in
@@ -73,7 +82,7 @@ struct EditListView: View
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) {
-                        self.onSave(self.name.trimmingCharacters(in: .whitespacesAndNewlines), self.icon, self.color, self.rule, self.isLocked)
+                        self.onSave(self.name.trimmingCharacters(in: .whitespacesAndNewlines), self.icon, self.color, self.rule, self.isLocked, self.isShelf)
                         self.dismiss()
                     }
                     .disabled(self.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (self.isSmart && self.rule.isEmpty))
@@ -111,6 +120,15 @@ struct EditListView: View
     private static func title(forSymbol symbolName: String) -> String
     {
         symbolName == "chevron.left.forwardslash.chevron.right" ? NSLocalizedString("Code", comment: "") : symbolName.split(separator: ".")[0].capitalized
+    }
+
+    private var shelf: some View {
+        Section {
+            Toggle("Use as a Shelf", isOn: Binding(get: { self.isShelf && !self.isLocked }, set: { self.isShelf = $0 }))
+                .disabled(self.isLocked)
+        } footer: {
+            Text("A place to hold a few things for a while. Clippings leave this list once you drag them into another app or share them, and stay in your history.")
+        }
     }
 
     private var lock: some View {
