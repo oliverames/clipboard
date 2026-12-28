@@ -782,7 +782,8 @@ extension DatabaseManager
                 let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
                 if isNewCopy
                 {
-                    fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+                    fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND (\(PasteboardItem.unlockedFormat) OR ANY lists == %@)", #keyPath(PasteboardItem.isMarkedForDeletion),
+                                                         listID.flatMap { try? context.existingObject(with: $0) } ?? NSNull()) // A locked clipping isn't there to be found, unless this goes to its list.
                 }
                 else if !pasteboardItem.contentDigests.isDisjoint(with: UserDefaults.shared.deletedCopyDigests)
                 {

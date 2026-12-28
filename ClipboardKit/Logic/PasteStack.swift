@@ -76,6 +76,14 @@ public extension PasteStack
         return isCurrent
     }
 
+    /// Takes out clippings that can't be pasted any more, such as ones that have just been locked.
+    static func removeMissing(in context: NSManagedObjectContext)
+    {
+        let uris = self.current.clippingURIs
+        let remaining = uris.filter { self.item(at: $0, in: context) != nil }
+        if remaining != uris { self.replace(uris, with: remaining) }
+    }
+
     static func clear()
     {
         self.update { $0 = PasteStack() }

@@ -178,7 +178,8 @@ struct LibrarySidebar: View
                           let item = DatabaseManager.shared.clipping(at: itemURL), !item.lists.contains(list) else { return }
 
                     item.mutableSetValue(forKey: "lists").add(list)
-                    try? DatabaseManager.shared.saveViewContext()
+                    try? DatabaseManager.shared.saveViewContext(canUndo: !list.isLocked)
+                    if list.isLocked { PasteStack.removeMissing(in: DatabaseManager.shared.persistentContainer.viewContext) }
                     Haptics.success()
                 }
             }

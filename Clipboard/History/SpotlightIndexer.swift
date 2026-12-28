@@ -7,6 +7,7 @@
 
 import CoreData
 import CoreSpotlight
+import UIKit
 import UniformTypeIdentifiers
 
 import ClipboardKit
@@ -26,6 +27,9 @@ final class SpotlightIndexer
     {
         guard self.task == nil else { return self.needsUpdate = true }
 
+        // Clippings that were just locked have to leave the index even if the app is closed right after.
+        let backgroundTask = UIApplication.shared.beginBackgroundTask()
+
         self.task = Task {
             repeat
             {
@@ -35,6 +39,7 @@ final class SpotlightIndexer
             while self.needsUpdate
 
             self.task = nil
+            UIApplication.shared.endBackgroundTask(backgroundTask)
         }
     }
 

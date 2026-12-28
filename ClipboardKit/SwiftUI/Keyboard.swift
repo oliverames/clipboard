@@ -186,7 +186,8 @@ private extension Keyboard
 {
     /// Pins and favorites past the history limit are kept, so they're all here.
     var visibleItems: [PasteboardItem] {
-        let items = self.pasteboardItems.withinHistoryLimit
+        // Locking a list doesn't change its clippings, so the fetch doesn't notice.
+        let items = self.pasteboardItems.filter { !$0.isLocked }.withinHistoryLimit
         switch self.tab
         {
         case .recent: return items

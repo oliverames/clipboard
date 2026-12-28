@@ -10,6 +10,8 @@ import UIKit
 
 extension Notification.Name
 {
+    /// Comes first, while an open clipping can still be told apart.
+    static let willHideLockedClippings = Notification.Name("WillHideLockedClippingsNotification")
     static let listLockDidChange = Notification.Name("ListLockDidChangeNotification")
 }
 
@@ -19,6 +21,8 @@ final class ListLock
     static let shared = ListLock()
 
     private(set) var isUnlocked = false
+    /// Whether locked clippings may have been on screen until now. Only of use while they're being hidden.
+    private(set) var wasUnlocked = false
     private var isAsking = false
 
     private init()
@@ -60,7 +64,9 @@ final class ListLock
 
     func lock()
     {
+        self.wasUnlocked = self.isUnlocked
         self.isUnlocked = false
+        NotificationCenter.default.post(name: .willHideLockedClippings, object: nil)
         NotificationCenter.default.post(name: .listLockDidChange, object: nil)
     }
 }

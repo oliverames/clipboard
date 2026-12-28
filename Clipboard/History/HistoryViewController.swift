@@ -98,6 +98,9 @@ class HistoryViewController: UIViewController
     private var fetchedResultsController: NSFetchedResultsController<PasteboardItem>!
 
     var collection = HistoryCollection.history
+
+    /// The editor of a clipping that isn't saved yet, while it's open.
+    weak var newClippingEditor: UIViewController?
     private var contentFilter = ContentFilter.all
     private var category: SmartCategory?
 
@@ -1368,7 +1371,7 @@ extension HistoryViewController
 
             var listActions: [UIMenuElement] = self.fetchLists().map { list in
                 // Counting a smart list would read every clipping each time the menu opens.
-                let count = list.items.filter { $0.trashedDate == nil && !$0.isMarkedForDeletion }.count
+                let count = list.items.filter { $0.trashedDate == nil && !$0.isMarkedForDeletion && !$0.isLocked }.count
                 let subtitle = list.isLocked ? NSLocalizedString("Locked", comment: "") : list.isSmart ? NSLocalizedString("Smart List", comment: "") : String.localizedStringWithFormat(NSLocalizedString(count == 1 ? "%d clipping" : "%d clippings", comment: ""), count)
                 return UIAction(title: list.name, subtitle: subtitle, image: list.menuImage, state: self.collection == .list(list.objectID) ? .on : .off) { [weak self] _ in
                     self?.select(collection: .list(list.objectID))
@@ -1475,7 +1478,8 @@ extension HistoryViewController
 
             // Save before showing the list, so the list has the permanent object ID its collection needs.
             // Undo mustn't open a lock.
-            self?.saveChanges(canUndo: !changesLock)
+            self?.saveChanges(canUndo: !changesLock && !isLocked)
+            if isLocked { PasteStack.removeMissing(in: DatabaseManager.shared.persistentContainer.viewContext) }
             if changesLock { NotificationCenter.default.post(name: .listLockDidChange, object: nil) }
 
             if item != nil
@@ -1635,8 +1639,15 @@ extension HistoryViewController
             item.mutableSetValue(forKey: "lists").add(list)
         }
 
-        self.saveChanges()
+        self.saveMembership(in: list)
         Haptics.selection()
+    }
+
+    /// Undo would take a clipping back out of a locked list, so there it isn't offered.
+    func saveMembership(in list: ClippingList)
+    {
+        self.saveChanges(canUndo: !list.isLocked)
+        if list.isLocked { PasteStack.removeMissing(in: DatabaseManager.shared.persistentContainer.viewContext) }
     }
 
     func makeAddToListMenu(for item: PasteboardItem) -> UIMenu
@@ -1729,7 +1740,7 @@ extension HistoryViewController
             self?.setSelecting(true, choosing: item)
         }
 
-        let stackAction = UIAction(title: NSLocalizedString("Add to Paste Stack", comment: ""), image: UIImage(systemName: "square.stack.3d.up")) { [weak self] _ in
+        let stackAction = UIAction(title: NSLocalizedString("Add to Paste Stack", comment: ""), image: UIImage(systemName: "square.stack.3d.up"), attributes: item.isLocked ? .disabled : []) { [weak self] _ in
             PasteStack.insert(item)
             self?.confirm(NSLocalizedString("Added to Paste Stack", comment: ""), systemImage: "square.stack.3d.up.fill")
         }
@@ -1899,7 +1910,9 @@ extension HistoryViewController
     @objc func listLockDidChange(_ notification: Notification)
     {
         if self.isLocked { self.setSelecting(false) }
+        self.undoManager?.removeAllActions()
         self.updateFetchedResultsController()
+        SpotlightIndexer.shared.update()
     }
 
     @objc func backgroundSavingDidChange(_ notification: Notification)

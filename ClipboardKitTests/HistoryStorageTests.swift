@@ -101,6 +101,27 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(PasteStack.current.isActive)
     }
 
+    /// Copying the same words again mustn't tell that they're in there, or lose them.
+    @MainActor func testACopyOfALockedClippingIsSavedAgain() async throws
+    {
+        defer { PasteStack.clear() }
+
+        let list = ClippingList(name: "Locked", context: self.context)
+        let locked = PasteboardItem(text: "Same words", context: self.context)
+        locked.mutableSetValue(forKey: "lists").add(list)
+        try self.context.save()
+        PasteStack.load([locked])
+
+        list.isLocked = true
+        try self.context.save()
+        PasteStack.removeMissing(in: self.context)
+        XCTAssertTrue(PasteStack.current.isEmpty)
+
+        try await self.save("Same words")
+        XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).map(\.contentText), ["Same words"])
+        XCTAssertEqual(try self.items().count, 2)
+    }
+
     @MainActor func testSmartListsMatchEveryRule() throws
     {
         let link = PasteboardItem.make(item: NSURL(string: "https://example.com/swift")!, context: self.context)
