@@ -134,7 +134,11 @@ public class PasteboardItemRepresentation: NSManagedObject
     public static func representations(for snapshots: [[String: Data]], in context: NSManagedObjectContext, completionHandler: @escaping ([PasteboardItemRepresentation]) -> Void)
     {
         context.perform {
-            completionHandler(self.combined(snapshots.map { self.representations(for: $0, in: context) }, in: context))
+            let representations = self.combined(snapshots.map { self.representations(for: $0, in: context) }, in: context)
+
+            // Empty formats are left out, but a copy of nothing else is still a copy of empty text.
+            let hasOnlyEmptyText = representations.isEmpty && snapshots.contains { $0.contains { $0.value.isEmpty && PasteboardFormats.isPlainText($0.key) } }
+            completionHandler(hasOnlyEmptyText ? [.text("", context: context)] : representations)
         }
     }
 

@@ -62,6 +62,20 @@ public extension PasteStack
         self.update { $0.clippingURIs.reverse() }
     }
 
+    /// Changes the order or takes some out, unless the stack has moved on since it was read.
+    @discardableResult
+    static func replace(_ clippingURIs: [URL], with newURIs: [URL]) -> Bool
+    {
+        var isCurrent = false
+        self.update { (stack) in
+            isCurrent = (stack.clippingURIs == clippingURIs)
+            guard isCurrent else { return }
+            stack.total -= clippingURIs.count - newURIs.count
+            stack.clippingURIs = newURIs
+        }
+        return isCurrent
+    }
+
     static func clear()
     {
         self.update { $0 = PasteStack() }
@@ -90,7 +104,7 @@ public extension PasteStack
         return next
     }
 
-    private static func item(at uri: URL, in context: NSManagedObjectContext) -> PasteboardItem?
+    static func item(at uri: URL, in context: NSManagedObjectContext) -> PasteboardItem?
     {
         guard let objectID = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: uri),
               let item = try? context.existingObject(with: objectID) as? PasteboardItem,

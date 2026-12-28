@@ -227,7 +227,7 @@ private extension Keyboard
                 self.tabButton("Favorites", systemImage: "star", tab: .favorites)
 
                 ForEach(self.lists, id: \.objectID) { list in
-                    self.tabButton(list.name, systemImage: list.isSmart ? "gearshape" : "list.bullet", tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
+                    self.tabButton(list.name, systemImage: list.symbolName, tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
                 }
             }
             .padding(.horizontal, 16)

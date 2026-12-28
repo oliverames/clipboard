@@ -395,11 +395,11 @@ struct ClippingDetailView: View
         else
         {
             VStack(alignment: .leading, spacing: 10) {
-                if kind.isCode
+                if case .code(let language) = kind
                 {
                     // Code keeps its line structure; long lines scroll sideways instead of wrapping.
                     ScrollView(.horizontal) {
-                        CodeText(code: String((self.item.contentText ?? "").prefix(Self.displayLimit)), kind: kind)
+                        CodeText(code: String((self.item.contentText ?? "").prefix(Self.displayLimit)), language: language)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: true, vertical: false)
                     }
@@ -542,19 +542,19 @@ struct ClippingDetailView: View
 }
 
 /// Code, which gets its colors a moment after it appears.
-private struct CodeText: View
+struct CodeText: View
 {
     var code: String
-    var kind: ClippingKind
+    var language: CodeLanguage
+    var font = Font.callout.monospaced()
 
     @State private var highlighted: AttributedString?
 
     var body: some View {
         Text(self.highlighted ?? AttributedString(self.code))
-            .font(.callout.monospaced())
+            .font(self.font)
             .task(id: self.code) {
-                guard case .code(let language) = self.kind else { return }
-                let code = self.code
+                let (code, language) = (self.code, self.language)
                 self.highlighted = await Task.detached { CodeHighlighter.highlight(code, language: language) }.value
             }
     }

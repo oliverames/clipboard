@@ -74,7 +74,9 @@ public struct ClippingColor: Equatable
         {
         case 6, 8:
             // As is "#104582", unless its digits come in pairs, as in "#112233".
-            guard hex.contains(where: \.isLetter) || stride(from: 0, to: hex.count, by: 2).allSatisfy({ Array(hex)[$0] == Array(hex)[$0 + 1] }) else { return nil }
+            // The last two of eight are the opacity.
+            let characters = Array(hex)
+            guard hex.contains(where: \.isLetter) || [0, 2, 4].allSatisfy({ characters[$0] == characters[$0 + 1] }) else { return nil }
         case 3, 4:
             // "#482" is more often a number, such as an issue's.
             guard hex.contains(where: \.isLetter) else { return nil }

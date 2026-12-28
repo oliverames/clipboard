@@ -13,6 +13,7 @@ public class ClippingList: NSManagedObject
     @NSManaged public var name: String
     @NSManaged public private(set) var date: Date?
     @NSManaged private var colorName: String?
+    @NSManaged private var iconName: String?
     @NSManaged private var ruleData: Data?
 
     /* Relationships */
@@ -84,7 +85,23 @@ public extension ClippingList
 
     var isSmart: Bool { self.ruleData != nil }
 
-    var symbolName: String { self.isSmart ? "gearshape" : "list.bullet.rectangle" }
+    /// The symbols to choose from.
+    static let icons = [
+        "bookmark", "tag", "flag", "heart", "bolt", "lightbulb", "folder", "tray", "archivebox", "paperclip",
+        "briefcase", "building.2", "house", "cart", "creditcard", "gift", "fork.knife", "airplane", "car", "map",
+        "person.2", "bubble.left", "envelope", "phone", "globe", "book", "graduationcap", "newspaper", "pencil", "quote.opening",
+        "chevron.left.forwardslash.chevron.right", "terminal", "wrench.and.screwdriver", "paintpalette", "camera", "photo", "film", "music.note", "gamecontroller", "leaf"
+    ]
+
+    /// The symbol chosen for it. Nil for the usual one.
+    var icon: String? {
+        get { self.iconName }
+        set { self.iconName = newValue }
+    }
+
+    static func defaultSymbolName(isSmart: Bool) -> String { isSmart ? "gearshape" : "list.bullet.rectangle" }
+
+    var symbolName: String { self.iconName ?? Self.defaultSymbolName(isSmart: self.isSmart) }
 
     /// The list's symbol in its color, for menus, which drop a tint unless the image insists.
     var menuImage: UIImage? {

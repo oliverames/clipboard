@@ -19,6 +19,8 @@ public enum PasteboardFormats
         "com.apple.traditional-mac-plain-text"
     ]
 
+    static func isPlainText(_ typeIdentifier: String) -> Bool { self.plainText.contains(typeIdentifier) }
+
     /// Files that are also text or pictures to iOS, but mean little as either.
     private static let structuredTypes: [UTType] = [.vCard, .calendarEvent, .svg]
 

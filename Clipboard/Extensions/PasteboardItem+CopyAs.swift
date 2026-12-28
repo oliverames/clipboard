@@ -35,9 +35,9 @@ extension ClippingTransform
         switch self
         {
         case .uppercase, .lowercase, .titleCase, .camelCase, .snakeCase, .kebabCase: return .letterCase
-        case .prettyJSON, .minifiedJSON, .stripMarkdown, .fillPlaceholders: return .format
-        case .urlEncode, .urlDecode, .base64Encode, .base64Decode, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .sha256: return .encoding
-        case .trimWhitespace, .sortLines, .removeDuplicateLines: return .lines
+        case .prettyJSON, .minifiedJSON, .stripMarkdown, .stripHTML, .markdownQuote, .fillPlaceholders: return .format
+        case .urlEncode, .urlDecode, .base64Encode, .base64Decode, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .sha256, .jsonEscape: return .encoding
+        case .trimWhitespace, .singleLine, .smartPunctuation, .sortLines, .removeDuplicateLines: return .lines
         case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers: return .contents
         }
     }
@@ -65,6 +65,11 @@ extension ClippingTransform
         case .decodeJWT: return "key.horizontal"
         case .sha256: return "number"
         case .fillPlaceholders: return "curlybraces.square"
+        case .singleLine: return "arrow.right.to.line"
+        case .smartPunctuation: return "quote.opening"
+        case .jsonEscape: return "curlybraces"
+        case .stripHTML: return "chevron.left.forwardslash.chevron.right"
+        case .markdownQuote: return "text.quote"
         }
     }
 }
@@ -84,7 +89,7 @@ private extension ClippingTransform
     var isHiddenWhenUnavailable: Bool {
         switch self
         {
-        case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .fillPlaceholders: return true
+        case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .fillPlaceholders, .stripHTML: return true
         default: return false
         }
     }

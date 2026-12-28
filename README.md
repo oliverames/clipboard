@@ -11,7 +11,7 @@
 <p align="center">
   <code>iOS 27.2+</code> &bull;
   <code>History stays on device</code> &bull;
-  <code>31 Copy As formats</code>
+  <code>36 Copy As formats</code>
 </p>
 
 <p align="center">
@@ -49,20 +49,20 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 ### Organize
 - **Favorites and pins.** Mark clippings as favorites to find them in one place. Pinned clippings stay at the top of the history.
 - **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
-- **Lists.** Group related clippings into named lists, each with a color if you like. A smart list fills itself with clippings that match its type, category, age and text. On an iPad or an open iPhone Duo, drag clippings onto a list in the sidebar.
+- **Lists.** Group related clippings into named lists, each with its own symbol and color. A smart list fills itself with clippings that match its type, category, age and text. On an iPad or an open iPhone Duo, drag clippings onto a list in the sidebar.
 - **Titles, notes and edits.** Give a clipping a title or a note, change its text, or write a new one.
-- **Select.** Choose several clippings to merge, add to a list, move to the Trash, or line up in the Paste Stack.
+- **Select.** Choose several clippings to merge, add to a list, move to the Trash, or line up in the Paste Stack. Each shows its number, because the order you choose them in is the order they're used in.
 - **Filters.** Chips above the history show only text, rich text, images, links, code, colors, or documents.
-- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents. It also looks through titles, notes, and the words in images. An optional setting lets Spotlight find clippings from the Home Screen.
+- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents. Type the start of Links, Food or Last Week to narrow the search to that. It also looks through titles, notes, and the words in images. An optional setting lets Spotlight find clippings from the Home Screen.
 - **Trash.** Deleted clippings move to Trash. Restore them, or empty Trash when you're done.
 - **Older clippings.** The history keeps up to 500 clippings. Ones past your limit stay in Older Clippings for up to 30 days, or until they take more than 200 MB, and you can restore them.
 
 ### Use
-- **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one.
+- **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one. Show All lists what's left, to reorder it or take something out.
 - **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
 - **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.
 - **My Filters.** Save several changes under one name, such as a find and replace followed by a trim, and use them from Copy As and the keyboard.
-- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
+- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Escape for JSON, Strip Markdown, Markdown Quote, Smart Punctuation, Single Line, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, the text of HTML, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
 - **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard, or touch and hold it for Insert As. To search, type a word with another keyboard, switch to this one, and tap the word. Tap an image, or a clipping's copy button, to copy it.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping, and Get Next from Paste Stack takes the next one. Those two are off until you turn on Allow Shortcuts Access, and they require an unlocked device.
 - **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.

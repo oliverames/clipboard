@@ -119,6 +119,9 @@ class HistoryViewController: UIViewController
     private var listedFilter: ContentFilter?
     private var layoutMode = HistoryLayout.saved
     private var searchText: String?
+    private var searchTokens = [SearchToken]()
+
+    private var isSearching: Bool { self.searchText?.isEmpty == false || !self.searchTokens.isEmpty }
 
     /// The clippings chosen while selecting, in the order they were chosen.
     var chosenObjectIDs = [NSManagedObjectID]()
@@ -286,7 +289,7 @@ class HistoryViewController: UIViewController
 
         var configuration: UIContentUnavailableConfiguration
 
-        if let searchText, !searchText.isEmpty
+        if self.isSearching
         {
             configuration = .search()
             configuration.secondaryText = NSLocalizedString("Check the spelling or try a different search.", comment: "")
@@ -374,11 +377,13 @@ extension HistoryViewController
         self.setSelecting(false)
 
         // One opened from Spotlight can be hidden by a filter or a search.
-        if self.dataSource.indexPath(for: item.objectID) == nil, self.contentFilter != .all || self.searchText?.isEmpty == false
+        if self.dataSource.indexPath(for: item.objectID) == nil, self.contentFilter != .all || self.isSearching
         {
             self.contentFilter = .all
             self.searchText = nil
+            self.searchTokens = []
             self.navigationItem.searchController?.searchBar.text = nil
+            self.navigationItem.searchController?.searchBar.searchTextField.tokens = []
             self.applySnapshot(animated: false)
             self.refreshFilterBar()
         }
@@ -435,23 +440,23 @@ extension HistoryViewController
         let listRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, NSManagedObjectID> { [weak self] (cell, indexPath, objectID) in
             guard let self, let content = self.content(for: objectID) else { return }
 
-            cell.contentConfiguration = UIHostingConfiguration { HistoryRow(content: content) }
-                .margins(.horizontal, 16)
-                .margins(.vertical, 8)
-            cell.configurationUpdateHandler = { (cell, state) in
+            cell.configurationUpdateHandler = { [weak self] (cell, state) in
+                cell.contentConfiguration = UIHostingConfiguration { HistoryRow(content: content, isSelecting: state.isEditing, selectionNumber: state.isEditing ? self?.selectionNumber(of: objectID) : nil) }
+                    .margins(.horizontal, 16)
+                    .margins(.vertical, 8)
+
                 var background = UIBackgroundConfiguration.listCell().updated(for: state)
                 if state.isSelected { background.backgroundColor = .tintColor.withAlphaComponent(0.14) }
                 cell.backgroundConfiguration = background
             }
-            cell.accessories = [.multiselect(displayed: .whenEditing)]
             self.configureAccessibility(of: cell, content: content)
         }
 
         let gridRegistration = UICollectionView.CellRegistration<UICollectionViewCell, NSManagedObjectID> { [weak self] (cell, indexPath, objectID) in
             guard let self, let content = self.content(for: objectID) else { return }
 
-            cell.configurationUpdateHandler = { (cell, state) in
-                cell.contentConfiguration = UIHostingConfiguration { HistoryCard(content: content, isSelected: state.isSelected) }
+            cell.configurationUpdateHandler = { [weak self] (cell, state) in
+                cell.contentConfiguration = UIHostingConfiguration { HistoryCard(content: content, isSelected: state.isSelected, selectionNumber: state.isEditing ? self?.selectionNumber(of: objectID) : nil) }
                     .margins(.all, 0)
             }
             self.configureAccessibility(of: cell, content: content)
@@ -558,7 +563,10 @@ extension HistoryViewController
         let categories = UserDefaults.shared.usesSmartCategories ? Set(items.compactMap(\.category)) : []
         self.availableCategories = SmartCategory.allCases.filter { categories.contains($0) }
 
-        items = items.filter { self.contentFilter.matches(self.kind(for: $0)) && (self.category == nil || $0.category == self.category) }
+        items = items.filter { (item) in
+            let kind = self.kind(for: item)
+            return self.contentFilter.matches(kind) && (self.category == nil || item.category == self.category) && self.searchTokens.allSatisfy { $0.matches(item, kind: kind) }
+        }
 
         guard let searchText = self.searchText?.trimmingCharacters(in: .whitespacesAndNewlines), !searchText.isEmpty else { return items }
 
@@ -806,7 +814,28 @@ extension HistoryViewController
                                   thumbnail: kind == .image || kind == .document ? self.thumbnail(for: item) : nil,
                                   linkPreview: linkPreview,
                                   isLinkAddress: isLinkAddress,
-                                  fileCount: item.files.count)
+                                  fileCount: item.files.count,
+                                  isSearchHit: match != nil,
+                                  size: self.layoutMode == .grid ? self.sizeText(for: item, kind: kind) : nil)
+    }
+
+    /// What a card says about a clipping's size: pixels, characters or bytes.
+    func sizeText(for item: PasteboardItem, kind: ClippingKind) -> String?
+    {
+        switch kind
+        {
+        case .link, .color: return nil
+        case .image, .document:
+            if kind == .image, item.files.count == 1, let size = self.imageSize(for: item) { return "\(Int(size.width)) × \(Int(size.height))" }
+            return Int64(item.files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) }).formatted(.byteCount(style: .file))
+        case .text, .richText, .code:
+            // Counting characters in a very long text would hold up scrolling.
+            guard let text = item.contentText else { return nil }
+            let count = text.utf16.count
+            guard count <= 100_000 else { return Int64(text.utf8.count).formatted(.byteCount(style: .file)) }
+            let characterCount = text.count
+            return String.localizedStringWithFormat(NSLocalizedString(characterCount == 1 ? "%d character" : "%d characters", comment: ""), characterCount)
+        }
     }
 
     /// Marks the characters a search matched, the way Spotlight and Mail mark search hits.
@@ -1042,6 +1071,8 @@ extension HistoryViewController
                                    guard let item = PasteStack.takeNext(in: DatabaseManager.shared.persistentContainer.viewContext) else { return }
                                    self?.copy(item)
                                },
+                               secondaryTitle: NSLocalizedString("Show All", comment: ""),
+                               secondaryAction: count == 0 ? nil : { [weak self] in self?.present(UIHostingController(rootView: PasteStackView()), animated: true) },
                                onDismiss: { PasteStack.clear() })
         }
 
@@ -1062,7 +1093,7 @@ extension HistoryViewController
                                symbolName: status.symbolName,
                                actionTitle: NSLocalizedString("Settings", comment: ""),
                                action: { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) },
-                               onExplain: { [weak self] in self?.showHowItWorks() })
+                               secondaryAction: { [weak self] in self?.showHowItWorks() })
 
         case .needsNotifications, .needsBanners:
             return HistoryNote(title: status == .needsBanners ? NSLocalizedString("Banners Are Off", comment: "") : NSLocalizedString("Notifications Are Off", comment: ""),
@@ -1070,7 +1101,7 @@ extension HistoryViewController
                                symbolName: status.symbolName,
                                actionTitle: NSLocalizedString("Turn On", comment: ""),
                                action: { Task { await CopyNotifier.shared.turnOnNotifications(); update() } },
-                               onExplain: { [weak self] in self?.showHowItWorks() })
+                               secondaryAction: { [weak self] in self?.showHowItWorks() })
 
         case .paused:
             return HistoryNote(title: status.title,
@@ -1175,8 +1206,8 @@ extension HistoryViewController
 
             let listMenu = UIMenu(children: [
                 UIMenu(title: NSLocalizedString("Color", comment: ""), options: [.displayInline, .displayAsPalette], children: colorActions),
-                UIAction(title: list?.isSmart == true ? NSLocalizedString("Edit Smart List…", comment: "") : NSLocalizedString("Rename List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
-                    if let list, list.isSmart { self?.presentSmartList(list) } else { self?.renameCurrentList() }
+                UIAction(title: NSLocalizedString("Edit List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    if let list { self?.presentListEditor(for: list, isSmart: list.isSmart) }
                 },
                 UIAction(title: NSLocalizedString("Delete List…", comment: ""), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                     self?.deleteCurrentList()
@@ -1275,7 +1306,7 @@ extension HistoryViewController
         {
             actions += [
                 UIAction(title: NSLocalizedString("New List…", comment: ""), image: UIImage(systemName: "list.bullet.rectangle")) { [weak self] _ in self?.presentNewList(adding: nil) },
-                UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.presentSmartList(nil) }
+                UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.presentListEditor(for: nil, isSmart: true) }
             ]
         }
 
@@ -1312,7 +1343,7 @@ extension HistoryViewController
             })
 
             listActions.append(UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape")) { [weak self] _ in
-                self?.presentSmartList(nil)
+                self?.presentListEditor(for: nil, isSmart: true)
             })
 
             completion([UIMenu(title: NSLocalizedString("Lists", comment: ""), options: .displayInline, children: listActions)])
@@ -1381,77 +1412,41 @@ extension HistoryViewController
 
     func presentNewList(adding item: PasteboardItem?)
     {
-        let alertController = UIAlertController(title: NSLocalizedString("New List", comment: ""), message: nil, preferredStyle: .alert)
-        alertController.addTextField { (textField) in
-            textField.placeholder = NSLocalizedString("Name", comment: "")
-            textField.autocapitalizationType = .words
-            textField.clearButtonMode = .whileEditing
-        }
-        alertController.addAction(.cancel)
+        self.presentListEditor(for: nil, isSmart: false, adding: item)
+    }
 
-        alertController.addAction(UIAlertAction(title: NSLocalizedString("Create", comment: ""), style: .default) { [weak self, weak alertController] _ in
-            let name = alertController?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !name.isEmpty else { return }
+    /// Makes a list, or changes one.
+    func presentListEditor(for list: ClippingList?, isSmart: Bool, adding item: PasteboardItem? = nil)
+    {
+        let view = EditListView(isNew: list == nil, isSmart: isSmart, onSave: { [weak self] (name, icon, color, rule) in
+            let savedList = list ?? ClippingList(name: name, context: DatabaseManager.shared.persistentContainer.viewContext)
+            guard !savedList.isDeleted, savedList.managedObjectContext != nil else { return }
 
-            let list = ClippingList(name: name, context: DatabaseManager.shared.persistentContainer.viewContext)
-            item?.mutableSetValue(forKey: "lists").add(list)
-            self?.saveChanges()
+            savedList.name = name
+            savedList.icon = icon
+            savedList.color = color
+            if isSmart { savedList.rule = rule }
+            if let item, !item.isGone { item.mutableSetValue(forKey: "lists").add(savedList) }
 
             // Save before showing the list, so the list has the permanent object ID its collection needs.
-            if item == nil
-            {
-                self?.select(collection: .list(list.objectID))
-            }
-            else
+            self?.saveChanges()
+
+            if item != nil
             {
                 self?.confirm(String(format: NSLocalizedString("Added to %@", comment: ""), name), systemImage: "text.badge.plus")
             }
-        })
-
-        self.present(alertController, animated: true)
-    }
-
-    /// Makes a smart list, or changes one.
-    func presentSmartList(_ list: ClippingList?)
-    {
-        let view = EditSmartListView(isNew: list == nil, onSave: { [weak self] (name, rule) in
-            let savedList = list ?? ClippingList(name: name, context: DatabaseManager.shared.persistentContainer.viewContext)
-            guard !savedList.isDeleted, savedList.managedObjectContext != nil else { return }
-            savedList.name = name
-            savedList.rule = rule
-            self?.saveChanges()
-
-            if list == nil { self?.select(collection: .list(savedList.objectID)) }
+            else if list == nil
+            {
+                self?.select(collection: .list(savedList.objectID))
+            }
             else
             {
                 self?.applySnapshot(animated: true)
                 self?.navigationItem.title = name
+                self?.updateNavigationItems()
             }
-        }, name: list?.name ?? "", rule: list?.rule ?? ListRule())
+        }, name: list?.name ?? "", icon: list?.icon, color: list?.color, rule: list?.rule ?? ListRule())
         self.present(UIHostingController(rootView: view), animated: true)
-    }
-
-    func renameCurrentList()
-    {
-        guard let list = self.currentList() else { return }
-
-        let alertController = UIAlertController(title: NSLocalizedString("Rename List", comment: ""), message: nil, preferredStyle: .alert)
-        alertController.addTextField { (textField) in
-            textField.text = list.name
-            textField.autocapitalizationType = .words
-            textField.clearButtonMode = .whileEditing
-        }
-        alertController.addAction(.cancel)
-
-        alertController.addAction(UIAlertAction(title: NSLocalizedString("Save", comment: ""), style: .default) { [weak self, weak alertController] _ in
-            guard let name = alertController?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
-
-            list.name = name
-            self?.saveChanges()
-            self?.navigationItem.title = name
-        })
-
-        self.present(alertController, animated: true)
     }
 
     func deleteCurrentList()
@@ -1956,8 +1951,31 @@ extension HistoryViewController: UISearchResultsUpdating
 {
     func updateSearchResults(for searchController: UISearchController)
     {
-        self.searchText = searchController.searchBar.text
+        let searchBar = searchController.searchBar
+        self.searchText = searchBar.text
+        self.searchTokens = searchBar.searchTextField.tokens.compactMap { $0.representedObject as? SearchToken }
+
+        searchController.searchSuggestions = SearchToken.suggestions(for: searchBar.text ?? "", excluding: self.searchTokens).map { (token) in
+            let item = UISearchSuggestionItem(localizedSuggestion: token.title, localizedDescription: nil, iconImage: UIImage(systemName: token.symbolName))
+            item.representedObject = token
+            return item
+        }
+
         self.applySnapshot(animated: false)
+    }
+
+    func updateSearchResults(for searchController: UISearchController, selecting searchSuggestion: any UISearchSuggestion)
+    {
+        guard let token = searchSuggestion.representedObject as? SearchToken else { return }
+
+        let textField = searchController.searchBar.searchTextField
+        let searchToken = UISearchToken(icon: UIImage(systemName: token.symbolName), text: token.title)
+        searchToken.representedObject = token
+
+        let text = SearchToken.removingLastWord(from: textField.text ?? "")
+        textField.tokens = textField.tokens.filter { ($0.representedObject as? SearchToken).map(token.replaces) != true } + [searchToken]
+        searchController.searchBar.text = text
+        self.updateSearchResults(for: searchController)
     }
 }
 
@@ -2030,7 +2048,7 @@ private extension HistoryViewController
         case "filter-documents": self.setContentFilter(.document)
         case "how-it-works": self.showHowItWorks()
         case "filters": self.present(UIHostingController(rootView: NavigationStack { CustomFiltersView() }), animated: true)
-        case "smart-list": self.presentSmartList(nil)
+        case "smart-list": self.presentListEditor(for: nil, isSmart: true)
         case "grid": self.setLayoutMode(.grid)
         case "grid-favorites":
             self.setLayoutMode(.grid)
@@ -2055,6 +2073,10 @@ private extension HistoryViewController
         case "edit": self.presentEditor(for: items.first { $0.isTextEditable })
         case "new": self.presentNewClipping()
         case "stack": PasteStack.load(Array(items.prefix(3)))
+        case "stack-items":
+            PasteStack.load(Array(items.prefix(5)))
+            self.present(UIHostingController(rootView: PasteStackView()), animated: true)
+        case "new-list": self.presentNewList(adding: nil)
         case "detail-images": showDetail { $0.files.count > 1 }
         case "expired":
             items.suffix(3).forEach { $0.setValue(Date(), forKey: #keyPath(PasteboardItem.expiredDate)) }

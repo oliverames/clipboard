@@ -21,6 +21,10 @@ struct HistoryItemContent
     var linkPreview: LinkPreview?
     var isLinkAddress: Bool
     var fileCount = 0
+    var isSearchHit = false
+
+    /// Only filled in for cards.
+    var size: String?
 
     var icon: UIImage? { self.linkPreview?.icon }
 
@@ -35,6 +39,8 @@ struct HistoryItemContent
 struct HistoryRow: View
 {
     var content: HistoryItemContent
+    var isSelecting = false
+    var selectionNumber: Int?
 
     @Environment(\.dynamicTypeSize)
     private var dynamicTypeSize
@@ -46,23 +52,30 @@ struct HistoryRow: View
         let isAccessibilitySize = self.dynamicTypeSize.isAccessibilitySize
         let layout = isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
 
-        layout {
-            ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName)
-                .frame(width: self.tileSize, height: self.tileSize)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(self.content.title)
-                    .font(self.content.kind.isCode ? .callout.monospaced() : .body)
-                    .lineLimit(self.content.isLinkAddress ? 1 : (isAccessibilitySize ? 4 : 2))
-                    .truncationMode(self.content.isLinkAddress ? .middle : .tail)
-
-                HistoryMetadata(content: self.content)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // Separators start where the text does, as in Mail and Messages, whichever side the outer display's column is on.
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        HStack(spacing: 12) {
+            if self.isSelecting { SelectionBadge(number: self.selectionNumber) }
+            layout { self.contents(isAccessibilitySize: isAccessibilitySize) }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func contents(isAccessibilitySize: Bool) -> some View
+    {
+        ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color, symbolName: self.content.symbolName)
+            .frame(width: self.tileSize, height: self.tileSize)
+
+        VStack(alignment: .leading, spacing: 3) {
+            Text(self.content.title)
+                .font(self.content.kind.isCode ? .callout.monospaced() : .body)
+                .lineLimit(self.content.isLinkAddress ? 1 : (isAccessibilitySize ? 4 : 2))
+                .truncationMode(self.content.isLinkAddress ? .middle : .tail)
+
+            HistoryMetadata(content: self.content)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Separators start where the text does, as in Mail and Messages, whichever side the outer display's column is on.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 }
 
@@ -72,48 +85,57 @@ struct HistoryCard: View
 {
     var content: HistoryItemContent
     var isSelected = false
+    var selectionNumber: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: kind and age, as in Paste's cards.
-            HStack(spacing: 6) {
-                Image(systemName: self.content.symbolName)
-                    .foregroundStyle(self.content.kind.color)
-                Text(self.content.kind.title)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                if self.content.item.isPinned
-                {
-                    Image(systemName: "pin.fill").foregroundStyle(.orange)
-                }
-
-                if self.content.item.isFavorite
-                {
-                    Image(systemName: "star.fill").foregroundStyle(.yellow)
-                }
-
-                Text(self.content.item.ageText())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .font(.caption)
-            .imageScale(.small)
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-
             self.preview
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            self.footer
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(self.isSelected ? Color.accentColor : Color(uiColor: .separator).opacity(0.4), lineWidth: self.isSelected ? 2.5 : 0.5)
         }
+        .overlay(alignment: .topTrailing) {
+            if let selectionNumber = self.selectionNumber { NumberBadge(number: selectionNumber).padding(8) }
+        }
+    }
+
+    /// What it is, how big and how old, on one line.
+    private var footer: some View {
+        HStack(spacing: 5) {
+            Image(systemName: self.content.symbolName)
+                .foregroundStyle(self.content.kind.color)
+                .accessibilityHidden(true)
+
+            Text(self.content.size ?? self.content.subtitle ?? self.content.kind.title)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            if self.content.item.isPinned
+            {
+                Image(systemName: "pin.fill").foregroundStyle(.orange)
+            }
+
+            if self.content.item.isFavorite
+            {
+                Image(systemName: "star.fill").foregroundStyle(.yellow)
+            }
+
+            Text(self.content.item.ageText())
+                .lineLimit(1)
+                .layoutPriority(1)
+        }
+        .font(.caption)
+        .imageScale(.small)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder
@@ -130,23 +152,12 @@ struct HistoryCard: View
                 .overlay(alignment: .bottomLeading) {
                     if self.content.fileCount > 1
                     {
-                        Label(self.content.fileCount.formatted(), systemImage: "square.on.square")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(.regularMaterial, in: .capsule)
-                            .padding(8)
+                        self.caption(Text("\(Image(systemName: "square.on.square")) \(self.content.fileCount)"))
                             .accessibilityHidden(true)
                     }
                     else if self.content.kind == .document
                     {
-                        Text(self.content.title)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(.regularMaterial, in: .capsule)
-                            .padding(8)
+                        self.caption(Text(self.content.title))
                     }
                 }
         }
@@ -154,60 +165,89 @@ struct HistoryCard: View
         {
             // The checkerboard of the system's color picker would be too busy here, so a clear color fades into the card.
             color.color
-                .overlay(alignment: .bottomLeading) {
-                    Text(self.content.title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.regularMaterial, in: .capsule)
-                        .padding(8)
-                }
+                .overlay(alignment: .bottomLeading) { self.caption(Text(self.content.title)) }
         }
         else if self.content.kind == .link
         {
-            let photoPreview = self.content.linkPreview.flatMap { $0.hasPhoto ? $0 : nil }
-
-            VStack(alignment: .leading, spacing: 8) {
-                if let photoPreview
-                {
-                    LinkPhoto(preview: photoPreview)
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, -12)
-                }
-                else
-                {
-                    ClippingTile(kind: .link, icon: self.content.icon)
-                        .frame(width: 40, height: 40)
-                }
-
-                Text(self.content.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(photoPreview == nil ? 3 : 2)
-                    .fixedSize(horizontal: false, vertical: photoPreview != nil)
-                    .truncationMode(self.content.isLinkAddress ? .middle : .tail)
-
-                if photoPreview == nil { Spacer(minLength: 0) }
-
-                if let subtitle = self.content.subtitle
-                {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .padding([.horizontal, .bottom], 12)
+            self.link
         }
         else
         {
-            Text(self.content.title)
-                .font(self.content.kind.isCode ? .caption.monospaced() : .subheadline)
-                .padding([.horizontal, .bottom], 12)
-                // The card's fixed height decides how many lines fit; a fade marks where the text continues.
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+            Group {
+                if case .code(let language) = self.content.kind, !self.content.isSearchHit
+                {
+                    CodeText(code: String(String(self.content.title.characters).prefix(600)), language: language, font: .caption.monospaced())
                 }
+                else
+                {
+                    Text(self.content.title).font(self.content.kind.isCode ? .caption.monospaced() : .subheadline)
+                }
+            }
+            .padding([.horizontal, .top], 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // The card's fixed height decides how many lines fit; a fade marks where the text continues.
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var link: some View {
+        let photoPreview = self.content.linkPreview.flatMap { $0.hasPhoto ? $0 : nil }
+
+        VStack(alignment: .leading, spacing: 8) {
+            if let photoPreview
+            {
+                LinkPhoto(preview: photoPreview)
+                    .frame(maxWidth: .infinity)
+            }
+            else
+            {
+                ClippingTile(kind: .link, icon: self.content.icon)
+                    .frame(width: 36, height: 36)
+                    .padding([.horizontal, .top], 12)
+            }
+
+            Text(self.content.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(photoPreview == nil ? 3 : 2)
+                .fixedSize(horizontal: false, vertical: photoPreview != nil)
+                .truncationMode(self.content.isLinkAddress ? .middle : .tail)
+                .padding(.horizontal, 12)
+        }
+    }
+
+    private func caption(_ text: Text) -> some View
+    {
+        text
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.regularMaterial, in: .capsule)
+            .padding(8)
+    }
+}
+
+/// An empty circle, or the clipping's place in the order chosen.
+private struct SelectionBadge: View
+{
+    var number: Int?
+
+    @ScaledMetric(relativeTo: .footnote)
+    private var size = 24.0
+
+    var body: some View {
+        if let number = self.number
+        {
+            NumberBadge(number: number)
+        }
+        else
+        {
+            Circle()
+                .strokeBorder(Color(uiColor: .tertiaryLabel), lineWidth: 1.5)
+                .frame(width: self.size, height: self.size)
         }
     }
 }
@@ -248,8 +288,9 @@ struct HistoryNote
     var symbolName: String?
     var actionTitle: String?
     var action: () -> Void = {}
-    /// Opens the page about how copies are saved, when that explains the problem.
-    var onExplain: (() -> Void)?
+    /// By default, opens the page about how copies are saved.
+    var secondaryTitle = NSLocalizedString("How It Works", comment: "")
+    var secondaryAction: (() -> Void)?
     /// Nil when only fixing the problem makes the note go away.
     var onDismiss: (() -> Void)?
 }
@@ -288,7 +329,7 @@ struct HistoryNoteView: View
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
-                if self.note.actionTitle != nil || self.note.onExplain != nil
+                if self.note.actionTitle != nil || self.note.secondaryAction != nil
                 {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { self.buttons }
@@ -325,9 +366,9 @@ struct HistoryNoteView: View
                     .buttonStyle(.borderedProminent)
             }
 
-            if let onExplain = self.note.onExplain
+            if let secondaryAction = self.note.secondaryAction
             {
-                Button("How It Works", action: onExplain)
+                Button(self.note.secondaryTitle, action: secondaryAction)
                     .buttonStyle(.bordered)
             }
         }

@@ -140,22 +140,29 @@ struct LibrarySidebar: View
                 }
             }
 
-            if !self.lists.isEmpty
-            {
-                Section("Lists") {
-                    ForEach(self.lists, id: \.objectID) { list in
-                        self.row(.collection(.list(list.objectID)), title: list.name, symbolName: list.symbolName, count: counts.lists[list.objectID] ?? 0, tint: list.color.map { Color(uiColor: $0.uiColor) } ?? .accentColor)
-                            .onDrop(of: [.data, .text, .url, .image], isTargeted: nil) { (itemProviders) in
-                                guard !list.isSmart else { return false }
-                                self.add(itemProviders, to: list)
-                                return true
-                            }
-                    }
-                }
-            }
+            self.section("Lists", self.lists.filter { !$0.isSmart }, counts: counts)
+            self.section("Smart Lists", self.lists.filter(\.isSmart), counts: counts)
         }
         .listStyle(.sidebar)
         .onAppear { self.model.startCounting() }
+    }
+
+    @ViewBuilder
+    private func section(_ title: LocalizedStringKey, _ lists: [ClippingList], counts: SidebarCounts) -> some View
+    {
+        if !lists.isEmpty
+        {
+            Section(title) {
+                ForEach(lists, id: \.objectID) { list in
+                    self.row(.collection(.list(list.objectID)), title: list.name, symbolName: list.symbolName, count: counts.lists[list.objectID] ?? 0, tint: list.color.map { Color(uiColor: $0.uiColor) } ?? .accentColor)
+                        .onDrop(of: [.data, .text, .url, .image], isTargeted: nil) { (itemProviders) in
+                            guard !list.isSmart else { return false }
+                            self.add(itemProviders, to: list)
+                            return true
+                        }
+                }
+            }
+        }
     }
 
     /// Files clippings dragged from the history, and saves anything dragged from another app.

@@ -87,7 +87,9 @@
 		9BF5911D160B607AFDD23D3F /* SmartCategorizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */; };
 		CB9700000000000000000403 /* ImageTextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000303 /* ImageTextReader.swift */; };
 		CB9700000000000000000419 /* DocumentThumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000319 /* DocumentThumbnail.swift */; };
-		CB9700000000000000000416 /* EditSmartListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000316 /* EditSmartListView.swift */; };
+		CB9700000000000000000416 /* EditListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000316 /* EditListView.swift */; };
+		CB9700000000000000000422 /* SearchToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000322 /* SearchToken.swift */; };
+		CB9700000000000000000421 /* PasteStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000321 /* PasteStackView.swift */; };
 		CB9700000000000000000413 /* WritingToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000313 /* WritingToolsView.swift */; };
 		CB9700000000000000000412 /* CodeHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000312 /* CodeHighlighter.swift */; };
 		CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000311 /* SpotlightIndexer.swift */; };
@@ -350,7 +352,9 @@
 		0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCategorizer.swift; sourceTree = "<group>"; };
 		CB9700000000000000000303 /* ImageTextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTextReader.swift; sourceTree = "<group>"; };
 		CB9700000000000000000319 /* DocumentThumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentThumbnail.swift; sourceTree = "<group>"; };
-		CB9700000000000000000316 /* EditSmartListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditSmartListView.swift; sourceTree = "<group>"; };
+		CB9700000000000000000316 /* EditListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditListView.swift; sourceTree = "<group>"; };
+		CB9700000000000000000322 /* SearchToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchToken.swift; sourceTree = "<group>"; };
+		CB9700000000000000000321 /* PasteStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000313 /* WritingToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingToolsView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000312 /* CodeHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeHighlighter.swift; sourceTree = "<group>"; };
 		CB9700000000000000000311 /* SpotlightIndexer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexer.swift; sourceTree = "<group>"; };
@@ -625,7 +629,9 @@
 				0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */,
 				CB9700000000000000000303 /* ImageTextReader.swift */,
 				CB9700000000000000000319 /* DocumentThumbnail.swift */,
-				CB9700000000000000000316 /* EditSmartListView.swift */,
+				CB9700000000000000000316 /* EditListView.swift */,
+				CB9700000000000000000322 /* SearchToken.swift */,
+				CB9700000000000000000321 /* PasteStackView.swift */,
 				CB9700000000000000000313 /* WritingToolsView.swift */,
 				CB9700000000000000000312 /* CodeHighlighter.swift */,
 				CB9700000000000000000311 /* SpotlightIndexer.swift */,
@@ -1209,7 +1215,9 @@
 				9BF5911D160B607AFDD23D3F /* SmartCategorizer.swift in Sources */,
 				CB9700000000000000000403 /* ImageTextReader.swift in Sources */,
 				CB9700000000000000000419 /* DocumentThumbnail.swift in Sources */,
-				CB9700000000000000000416 /* EditSmartListView.swift in Sources */,
+				CB9700000000000000000416 /* EditListView.swift in Sources */,
+				CB9700000000000000000422 /* SearchToken.swift in Sources */,
+				CB9700000000000000000421 /* PasteStackView.swift in Sources */,
 				CB9700000000000000000413 /* WritingToolsView.swift in Sources */,
 				CB9700000000000000000412 /* CodeHighlighter.swift in Sources */,
 				CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */,

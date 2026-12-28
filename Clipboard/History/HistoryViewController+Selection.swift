@@ -7,6 +7,7 @@
 
 import UIKit
 import SwiftUI
+import CoreData
 
 import ClipboardKit
 
@@ -45,6 +46,15 @@ extension HistoryViewController
         let selected = (self.collectionView.indexPathsForSelectedItems ?? []).compactMap { self.dataSource.itemIdentifier(for: $0) }
         self.chosenObjectIDs = self.chosenObjectIDs.filter(selected.contains) + selected.filter { !self.chosenObjectIDs.contains($0) }
         self.updateSelectionItems()
+
+        // Taking one out moves the rest up.
+        self.collectionView.visibleCells.forEach { $0.setNeedsUpdateConfiguration() }
+    }
+
+    /// A clipping's place in the order chosen, counting from 1.
+    func selectionNumber(of objectID: NSManagedObjectID) -> Int?
+    {
+        self.chosenObjectIDs.firstIndex(of: objectID).map { $0 + 1 }
     }
 
     func updateSelectionItems()
