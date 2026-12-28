@@ -130,6 +130,18 @@ private extension SceneDelegate
 {
     func open(_ context: UIOpenURLContext)
     {
+        if context.url.isFileURL
+        {
+            // It can wait for a new launch to have a window and a history.
+            return DatabaseManager.shared.prepare { (result) in
+                guard case .success = result else { return }
+                DispatchQueue.main.async {
+                    guard let presenter = self.window?.rootViewController else { return }
+                    HistoryFiles.open(context.url, from: presenter)
+                }
+            }
+        }
+
         guard context.url.scheme?.lowercased() == "clipboard" else { return }
         
         switch context.url.host?.lowercased()
