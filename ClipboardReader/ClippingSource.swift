@@ -75,11 +75,10 @@ struct ClippingSourceQuery: EntityQuery
 
 extension ClippingSource
 {
-    /// The newest ones. Widgets get little memory, so only what shows is loaded.
+    /// The ones to show, in the app's order. Widgets get little memory, so only what shows is loaded.
     func items(limit: Int, in context: NSManagedObjectContext) -> [PasteboardItem]
     {
         let fetchRequest = PasteboardItem.historyFetchRequest()
-        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
         fetchRequest.fetchLimit = limit
 
         var predicates = [fetchRequest.predicate!]
@@ -90,15 +89,25 @@ extension ClippingSource
 
         switch self.id
         {
-        case Self.recent.id: break
+        case Self.recent.id: fetchRequest.sortDescriptors?.removeFirst()
         case Self.favorites.id: predicates = [kept, NSPredicate(format: "isFavorite == YES")]
         case Self.pinned.id: predicates.append(NSPredicate(format: "isPinned == YES"))
         default:
             guard let objectID = URL(string: self.id).flatMap({ context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: $0) }),
                   let list = try? context.existingObject(with: objectID) as? ClippingList, !list.isLocked else { return [] }
 
-            rule = list.rule
-            if list.isSmart { fetchRequest.fetchLimit = 0; fetchRequest.fetchBatchSize = 20 } else { predicates = [kept, NSPredicate(format: "ANY lists == %@", list)] }
+            if list.isSmart
+            {
+                guard let listRule = list.rule, let history = try? PasteboardItem.historyPredicate(in: context) else { return [] }
+                rule = listRule
+                predicates = [history]
+                fetchRequest.fetchLimit = 0
+                fetchRequest.fetchBatchSize = 20
+            }
+            else
+            {
+                predicates = [kept, NSPredicate(format: "ANY lists == %@", list)]
+            }
         }
 
         // A sign-in code would stay on the Home Screen after it's deleted.
@@ -109,13 +118,14 @@ extension ClippingSource
         guard let rule else { return items }
 
         var matches = [PasteboardItem]()
-        for item in items where matches.count < limit
+        for item in items
         {
             autoreleasepool {
                 if rule.matches(item) { return matches.append(item) }
-                item.representations.forEach { context.refresh($0, mergeChanges: false) }
+                if !item.hasFault(forRelationshipNamed: "representations") { item.representations.forEach { context.refresh($0, mergeChanges: false) } }
                 context.refresh(item, mergeChanges: false)
             }
+            if matches.count == limit { break }
         }
         return matches
     }

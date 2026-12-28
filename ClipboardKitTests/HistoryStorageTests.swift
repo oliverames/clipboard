@@ -702,6 +702,28 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(manager.persistentContainer.viewContext.hasChanges)
     }
 
+    /// Undo put back all of a clipping's old lists, which took it out of a locked one it had gone into since.
+    @MainActor func testUndoLeavesAClippingInItsLockedList() async throws
+    {
+        let (manager, _, list) = try await self.makeManagerOnDisk(clippings: 1)
+        let context = manager.persistentContainer.viewContext
+        let undoManager = UndoManager()
+        manager.undoManager = undoManager
+
+        let item = try XCTUnwrap(list.fetchedObjects?.first)
+        let lists = ["Plain", "Locked"].map { ClippingList(name: $0, context: context) }
+        lists[1].isLocked = true
+        try manager.saveViewContext(canUndo: false)
+
+        item.mutableSetValue(forKey: "lists").add(lists[0])
+        try manager.saveViewContext()
+        item.mutableSetValue(forKey: "lists").add(lists[1])
+        try manager.saveViewContext(canUndo: false)
+
+        undoManager.undo()
+        XCTAssertTrue(item.isLocked)
+    }
+
     /// A manager with a real store, a second container on the same store that stands in for the widget, and the list of clippings that aren't in the trash.
     @MainActor private func makeManagerOnDisk(clippings: Int) async throws -> (DatabaseManager, NSPersistentContainer, NSFetchedResultsController<PasteboardItem>)
     {
