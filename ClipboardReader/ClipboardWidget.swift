@@ -143,6 +143,10 @@ struct ClipboardWidgetView: View
 
     private static let amber = Color(red: 0.95, green: 0.55, blue: 0.15)
 
+    /// As wide as a row's icon.
+    @ScaledMetric(relativeTo: .caption)
+    private var iconSize = 20
+
     private var accent: Color { self.renderingMode == .fullColor ? Self.amber : .primary }
 
     var body: some View
@@ -268,29 +272,38 @@ struct ClipboardWidgetView: View
             WidgetCard(clipping: newest)
 
         case .systemLarge:
+            // A few clippings share the room as cards. With more, the card takes what the rows don't need.
             VStack(spacing: 8) {
                 self.link(to: newest) { WidgetCard(clipping: newest) }
-                    .containerRelativeFrame(.vertical) { (height, _) in height * (self.hasTallCard ? 0.4 : 0.27) }
-                self.rows(others)
+                if others.count < 3
+                {
+                    ForEach(others) { (clipping) in self.link(to: clipping) { WidgetCard(clipping: clipping) } }
+                }
+                else
+                {
+                    self.rows(others, count: others.count)
+                        .containerRelativeFrame(.vertical) { (height, _) in height * (self.hasTallCard ? 0.4 : 0.53) * Double(others.count) / Double(self.rowCount) }
+                }
             }
 
         default:
             HStack(spacing: 8) {
                 self.link(to: newest) { WidgetCard(clipping: newest) }
-                if !others.isEmpty { self.rows(others) }
+                if others.count == 1, let other = others.first { self.link(to: other) { WidgetCard(clipping: other) } }
+                else if !others.isEmpty { self.rows(others, count: self.rowCount) }
             }
         }
     }
 
     /// One panel of rows with hairlines between them. Fewer clippings than rows leave the rest of it empty.
-    private func rows(_ clippings: [WidgetClipping]) -> some View
+    private func rows(_ clippings: [WidgetClipping], count: Int) -> some View
     {
         VStack(spacing: 0) {
-            ForEach(0 ..< self.rowCount, id: \.self) { (index) in
+            ForEach(0 ..< count, id: \.self) { (index) in
                 if clippings.indices.contains(index)
                 {
                     self.link(to: clippings[index]) { WidgetRow(clipping: clippings[index], showsDate: self.family == .systemLarge) }
-                        .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 36) } }
+                        .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, self.iconSize + 16) } }
                 }
                 else
                 {
@@ -374,6 +387,9 @@ struct WidgetRow: View
     var clipping: WidgetClipping
     var showsDate = false
 
+    @ScaledMetric(relativeTo: .caption)
+    private var iconSize = 20
+
     @Environment(\.widgetRenderingMode)
     private var renderingMode
 
@@ -381,7 +397,7 @@ struct WidgetRow: View
     {
         HStack(spacing: 8) {
             self.icon
-                .frame(width: 20, height: 20)
+                .frame(width: self.iconSize, height: self.iconSize)
 
             Text(self.clipping.title.isEmpty ? self.clipping.kind.title : self.clipping.title)
                 .font(self.clipping.kind.isCode ? .caption.monospaced() : .caption.weight(.medium))
@@ -413,7 +429,7 @@ struct WidgetRow: View
                 .resizable()
                 .widgetAccentedRenderingMode(.desaturated)
                 .scaledToFill()
-                .frame(width: 20, height: 20)
+                .frame(width: self.iconSize, height: self.iconSize)
                 .clipShape(.rect(cornerRadius: 5, style: .continuous))
                 .privacySensitive()
         }
@@ -426,7 +442,7 @@ struct WidgetRow: View
         else
         {
             Image(systemName: self.clipping.kind.symbolName)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: self.iconSize * 0.6, weight: .semibold))
                 .foregroundStyle(self.renderingMode == .fullColor ? AnyShapeStyle(self.clipping.kind.color) : AnyShapeStyle(.primary))
         }
     }
@@ -607,10 +623,13 @@ enum ClipboardStore
     ClipboardEntry(date: .now, count: 24, clippings: WidgetClipping.samples)
     ClipboardEntry(date: .now, count: 24, clippings: WidgetClipping.samples, pauseEndDate: .now.addingTimeInterval(600))
     ClipboardEntry(date: .now, count: 0)
+    ClipboardEntry(date: .now, count: 24, clippings: Array(WidgetClipping.samples.suffix(2)), sourceName: "Travel")
 }
 
 #Preview("Large", as: .systemLarge) { ClipboardWidget() } timeline: {
     ClipboardEntry(date: .now, count: 24, clippings: WidgetClipping.samples)
+    ClipboardEntry(date: .now, count: 24, clippings: Array(WidgetClipping.samples.dropFirst()))
+    ClipboardEntry(date: .now, count: 24, clippings: Array(WidgetClipping.samples.suffix(2)), sourceName: "Travel")
 }
 
 #Preview("Small", as: .systemSmall) { ClipboardWidget() } timeline: {
