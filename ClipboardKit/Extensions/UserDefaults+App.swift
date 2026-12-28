@@ -206,6 +206,12 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Whether copying a text or link that's in the history already moves it to the top, instead of saving it twice.
+    @objc dynamic var movesRepeatedCopies: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     /// Whether copying a clipping leaves the formatting of its text behind.
     @objc dynamic var copiesPlainText: Bool {
         get { self.bool(forKey: #function) }
@@ -297,6 +303,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
             #keyPath(UserDefaults.generateLinkPreviews): true,
             #keyPath(UserDefaults.usesSmartCategories): true,
+            #keyPath(UserDefaults.movesRepeatedCopies): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,
             #keyPath(UserDefaults.captureDiagnosticsEnabled): true
         ])
