@@ -665,7 +665,7 @@ extension HistoryViewController
             {
                 autoreleasepool {
                     let item = try? context.existingObject(with: objectID) as? PasteboardItem
-                    searchTexts[objectID] = item?.searchableText ?? ""
+                    searchTexts[objectID] = item?.allSearchText ?? ""
                 }
             }
 
