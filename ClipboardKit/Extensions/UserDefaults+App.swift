@@ -206,6 +206,12 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Whether copying a text or link that's in the history already moves it to the top, instead of saving it twice.
+    @objc dynamic var movesRepeatedCopies: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     /// Until when nothing is saved. The distant future means until the person resumes.
     @objc dynamic var savingPauseEndDate: Date? {
         get { self.object(forKey: #function) as? Date }
@@ -291,6 +297,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.maximumClippingSize): 10 * .bytesPerMegabyte,
             #keyPath(UserDefaults.generateLinkPreviews): true,
             #keyPath(UserDefaults.usesSmartCategories): true,
+            #keyPath(UserDefaults.movesRepeatedCopies): true,
             #keyPath(UserDefaults.usesPasteboardDaemonReader): true,
             #keyPath(UserDefaults.captureDiagnosticsEnabled): true
         ])

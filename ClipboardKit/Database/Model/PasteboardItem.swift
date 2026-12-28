@@ -268,6 +268,30 @@ public class PasteboardItem: NSManagedObject, Identifiable
         return contents(self) == contents(item)
     }
 
+    /// The clipping in the history that this new copy repeats. Only text and links are compared, because reading every image takes too much memory.
+    func earlierCopy(isFromShortcut: Bool, in context: NSManagedObjectContext) throws -> PasteboardItem?
+    {
+        guard self.itemCount == 1, self.files.isEmpty else { return nil }
+
+        let content: NSPredicate
+        if let text = self.representations.first(where: { $0.type == .text })?.stringValue { content = NSPredicate(format: "ANY representations.string == %@", text) }
+        else if let url = self.representations.first(where: { $0.type == .url })?.urlValue { content = NSPredicate(format: "ANY representations.url == %@", url as NSURL) }
+        else { return nil }
+
+        // A sign-in code that's about to go stays that way.
+        let fetchRequest = Self.historyFetchRequest()
+        fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [fetchRequest.predicate!, content, NSPredicate(format: "deletionDate == nil")])
+        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+        fetchRequest.includesPendingChanges = false
+
+        return try context.fetch(fetchRequest).first { (item) in
+            if self.isIdentical(to: item) { return true }
+
+            // A shortcut gets the words alone, so the earlier copy can have formatting this one lacks.
+            return isFromShortcut && item.itemCount == 1 && item.files.isEmpty && self.contentText != nil && item.contentText == self.contentText && item.linkURL == self.linkURL
+        }
+    }
+
     /// Whether the clipping is only spaces and empty lines.
     var isBlank: Bool {
         let blanks = CharacterSet.whitespacesAndNewlines.union(.controlCharacters).union(CharacterSet(charactersIn: "\u{200B}\u{2060}\u{FEFF}"))

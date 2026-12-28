@@ -132,6 +132,31 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(PasteStack.current.isActive)
     }
 
+    @MainActor func testCopyingSomethingAgainMovesItToTheTop() async throws
+    {
+        let first = PasteboardItem.make(item: "First" as NSString, date: Date().addingTimeInterval(-60), context: self.context)
+        first.customTitle = "Mine"
+        first.isFavorite = true
+        _ = PasteboardItem.make(item: "Second" as NSString, date: Date().addingTimeInterval(-30), context: self.context)
+        try self.context.save()
+
+        func texts() throws -> [String?]
+        {
+            self.context.refreshAllObjects()
+            return try self.context.fetch(PasteboardItem.historyFetchRequest()).map(\.contentText)
+        }
+
+        try await self.save("First")
+        XCTAssertEqual(try texts(), ["First", "Second"])
+        XCTAssertEqual(first.customTitle, "Mine")
+        XCTAssertTrue(first.isFavorite)
+
+        UserDefaults.shared.movesRepeatedCopies = false
+        defer { UserDefaults.shared.removeObject(forKey: "movesRepeatedCopies") }
+        try await self.save("Second")
+        XCTAssertEqual(try texts(), ["Second", "First", "Second"])
+    }
+
     /// Copying the same words again mustn't tell that they're in there, or lose them.
     @MainActor func testACopyOfALockedClippingIsSavedAgain() async throws
     {
