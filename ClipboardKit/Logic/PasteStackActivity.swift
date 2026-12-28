@@ -40,12 +40,13 @@ public extension PasteStack
         let stack = self.current
         guard stack.isActive else { return nil }
 
-        let next = self.next(in: context)
+        let remaining = self.remaining(in: context)
+        let next = remaining.first
         guard next != nil || stack.isCollecting else { return nil }
 
         let kind = next.map { ClippingKind($0, detectsCode: false) }
         let title = next.flatMap { (item) in item.customTitle ?? item.linkURL.flatMap { LinkPreviewStore.savedPreview(for: $0, maximumPixelSize: 1).title } ?? item.listTitle } ?? kind?.title ?? ""
-        return PasteStackAttributes.ContentState(remaining: next == nil ? 0 : stack.clippingURIs.count, total: stack.total,
+        return PasteStackAttributes.ContentState(remaining: remaining.count, total: stack.total,
                                                  nextTitle: title.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "), nextKind: kind)
     }
 }

@@ -7,6 +7,7 @@
 //
 
 import ActivityKit
+import CoreData
 import CoreLocation
 import UIKit
 
@@ -26,6 +27,11 @@ final class PasteStackActivityController: NSObject
     func start()
     {
         self.locationManager.delegate = self
+
+        // A clipping in the stack can be trashed, renamed or locked, which leaves the stack itself as it was.
+        NotificationCenter.default.addObserver(forName: .NSManagedObjectContextObjectsDidChange, object: DatabaseManager.shared.persistentContainer.viewContext, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
 
         for name in [Notification.Name.backgroundSavingDidChange, UIApplication.didBecomeActiveNotification]
         {
@@ -64,6 +70,7 @@ final class PasteStackActivityController: NSObject
         let content = ActivityContent(state: state, staleDate: nil)
         if let activity = activities.first(where: { $0.activityState == .active })
         {
+            self.wasShown = true
             if activity.content.state != state { await activity.update(content) }
         }
         // Without location access iOS suspends the app, and what the keyboard pastes would go unnoticed.

@@ -166,7 +166,7 @@ public struct MarkdownDocument
             let isFirst = common < block.path.count - 1
             close(downTo: common)
 
-            for element in block.path.dropFirst(common)
+            for (index, element) in block.path.enumerated().dropFirst(common)
             {
                 switch element.kind
                 {
@@ -178,7 +178,15 @@ public struct MarkdownDocument
                 default: break
                 }
 
-                html += Self.tags(for: element.kind, in: open.last?.kind, isFirst: isFirst).open
+                // A list can go on from an earlier one, with something else in between.
+                if element.kind == .orderedList, index + 1 < block.path.count, case .listItem(let ordinal) = block.path[index + 1].kind, ordinal != 1
+                {
+                    html += "<ol start=\"\(ordinal)\">\n"
+                }
+                else
+                {
+                    html += Self.tags(for: element.kind, in: open.last?.kind, isFirst: isFirst).open
+                }
                 open.append(element)
             }
 
@@ -223,7 +231,7 @@ public struct MarkdownDocument
     private static func html(for run: Run) -> String
     {
         if run.intent.contains(.lineBreak) { return "<br>\n" }
-        if run.intent.contains(.inlineHTML) || run.intent.contains(.blockHTML) { return run.text }
+        if run.intent.contains(.inlineHTML) || run.intent.contains(.blockHTML) { return self.escapingUnknownTags(in: run.text) }
 
         var html = self.escaped(run.text)
         if let image = run.image { html = "<img src=\"\(self.escaped(image.absoluteString))\" alt=\"\(html)\">" }
@@ -233,6 +241,17 @@ public struct MarkdownDocument
         if run.intent.contains(.stronglyEmphasized) { html = "<strong>\(html)</strong>" }
         if let link = run.link { html = "<a href=\"\(self.escaped(link.absoluteString))\">\(html)</a>" }
         return html
+    }
+
+    private static let knownTags: Set<String> = ["a", "abbr", "b", "blockquote", "br", "caption", "center", "cite", "code", "dd", "del", "details", "div", "dl", "dt", "em", "figcaption", "figure", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "ins", "kbd", "li", "mark", "ol", "p", "picture", "pre", "q", "s", "samp", "small", "source", "span", "strike", "strong", "sub", "summary", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "tt", "u", "ul", "var"]
+
+    /// Markdown takes anything in angle brackets for HTML, such as the type in `Vector<String>`, which would then not show at all.
+    private static func escapingUnknownTags(in text: String) -> String
+    {
+        text.replacing(#/<(\/?)([A-Za-z][A-Za-z0-9\-]*)?/#) { (match) in
+            guard let name = match.2 else { return text[match.range.upperBound...].hasPrefix("!--") ? "<" : "&lt;" + match.1 }
+            return self.knownTags.contains(name.lowercased()) ? String(match.0) : "&lt;" + match.1 + name
+        }
     }
 
     private static func escaped(_ text: String) -> String
@@ -263,7 +282,7 @@ public extension NSAttributedString
             let depth = style?.textLists.count ?? 0
 
             // The marker is part of the text, between tabs.
-            if let match = substring.firstMatch(of: depth > 0 ? #/^[\t ]*([^\t\s]{1,6})[\t ]+/# : #/^[\t ]*([•◦▪‣⁃]|\d{1,3}[.)])[\t ]+/#)
+            if let match = substring.firstMatch(of: depth > 0 ? #/^[\t ]*([^\t\s]{1,6})\t+/# : #/^[\t ]*([•◦▪‣⁃]|\d{1,3}[.)])[\t ]+/#)
             {
                 let marker = match.1
                 isListItem = true
@@ -274,6 +293,12 @@ public extension NSAttributedString
                 range = NSRange(location: range.location + length, length: range.length - length)
             }
 
+            else if depth > 0
+            {
+                isListItem = true
+                prefix = String(repeating: "    ", count: depth - 1) + "- "
+            }
+
             var level = 0
             if !isListItem, range.length < 200
             {
@@ -282,7 +307,9 @@ public extension NSAttributedString
             }
             if level > 0 { prefix = String(repeating: "#", count: level) + " " }
 
-            lines.append((prefix + self.inlineMarkdown(in: range, isHeading: level > 0), isListItem ? .listItem : .text))
+            // These only mean something at the start of a line.
+            let content = self.inlineMarkdown(in: range, of: string, isHeading: level > 0).replacing(#/^(?=#{1,6}\s|>)/#) { _ in "\\" }
+            lines.append((prefix + content, isListItem ? .listItem : .text))
         }
 
         // Blank lines only count inside code.
@@ -333,7 +360,7 @@ public extension NSAttributedString
         return lengths.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? 12
     }
 
-    private func inlineMarkdown(in range: NSRange, isHeading: Bool) -> String
+    private func inlineMarkdown(in range: NSRange, of string: NSString, isHeading: Bool) -> String
     {
         // Runs that differ only in color or size are one run here, or the marks would pile up between them.
         struct Style: Equatable
@@ -348,7 +375,7 @@ public extension NSAttributedString
             let link = (attributes[.link] as? URL)?.absoluteString ?? attributes[.link] as? String
             let style = Style(isBold: traits.contains(.traitBold) && !isHeading, isItalic: traits.contains(.traitItalic), isCode: traits.contains(.traitMonoSpace),
                               isStruck: (attributes[.strikethroughStyle] as? Int ?? 0) != 0, link: link)
-            let text = (self.string as NSString).substring(with: range).replacing("\u{2028}", with: "\n").replacing("\u{FFFC}", with: "")
+            let text = string.substring(with: range).replacing("\u{2028}", with: "\n").replacing("\u{FFFC}", with: "")
 
             if runs.last?.style == style { runs[runs.count - 1].text += text } else { runs.append((style, text)) }
         }
@@ -362,7 +389,7 @@ public extension NSAttributedString
 
             var markdown = content
             if style.isCode { markdown = content.contains("`") ? "`` \(content) ``" : "`\(content)`" }
-            else { markdown = content.replacing(#/[\\`*\[\]]|(?:\b_|_\b)/#) { "\\" + $0.output } }
+            else { markdown = content.replacing(#/[\\`*\[\]]|(?:\b_|_\b)|<(?=[A-Za-z\/!?])/#) { "\\" + $0.output } }
 
             if style.isStruck { markdown = "~~\(markdown)~~" }
             if style.isItalic { markdown = "*\(markdown)*" }

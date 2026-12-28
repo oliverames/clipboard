@@ -125,15 +125,19 @@ extension PasteboardItem
         // The previews are only worked out when the menu opens, and off the main thread.
         let actions = UIDeferredMenuElement.uncached { [weak self] (completionHandler) in
             guard let self, let text = self.contentText else { return completionHandler([]) }
-            let formatActions = self.makeFormatActions(for: text, onCopy: onCopy)
+            let formattedText = text.utf8.count <= 500_000 ? self.representations.first { $0.type == .attributedText }?.attributedStringValue : nil
 
             // Code has marks and indents that only look like Markdown.
             let isCode = if case .code = ClippingKind(self) { true } else { false }
 
             DispatchQueue.global(qos: .userInitiated).async {
                 let document = isCode ? nil : MarkdownDocument(text).flatMap { $0.isFormatted ? $0 : nil }
+                let markdown = formattedText?.markdown
                 let previews = Dictionary(uniqueKeysWithValues: ClippingTransform.allCases.map { ($0, $0 == .markdownToHTML && document == nil ? nil : $0.preview(of: text)) })
-                DispatchQueue.main.async { completionHandler(Self.makeRichTextAction(for: document, onCopy: onCopy) + formatActions + Self.makeCustomFilterMenu(for: text, onCopy: onCopy) + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
+                DispatchQueue.main.async {
+                    let formatActions = self.makeFormatActions(for: text, markdown: markdown, onCopy: onCopy)
+                    completionHandler(Self.makeRichTextAction(for: document, onCopy: onCopy) + formatActions + Self.makeCustomFilterMenu(for: text, onCopy: onCopy) + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy))
+                }
             }
         }
 
@@ -150,7 +154,7 @@ extension PasteboardItem
     }
 
     /// Copies that depend on what the clipping is, not only on its text.
-    @MainActor private func makeFormatActions(for text: String, onCopy: (() -> Void)?) -> [UIMenuElement]
+    @MainActor private func makeFormatActions(for text: String, markdown: String?, onCopy: (() -> Void)?) -> [UIMenuElement]
     {
         func action(_ title: String, _ symbolName: String, _ result: String) -> UIAction
         {
@@ -162,10 +166,10 @@ extension PasteboardItem
 
         var actions = [UIAction]()
 
-        if let representation = self.representations.first(where: { $0.type == .attributedText })
+        if self.representations.contains(where: { $0.type == .attributedText })
         {
             actions.append(action(NSLocalizedString("Plain Text", comment: ""), "text.alignleft", text))
-            if text.utf8.count <= 500_000, let markdown = representation.attributedStringValue?.markdown, !markdown.isEmpty
+            if let markdown, !markdown.isEmpty
             {
                 actions.append(action(NSLocalizedString("Markdown", comment: ""), "number", markdown))
             }

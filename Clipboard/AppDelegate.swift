@@ -58,7 +58,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DemoClippings.seedIfRequested()
             #endif
 
-            if case .success = result { DatabaseManager.shared.classifyClippings() }
+            if case .success = result
+            {
+                DatabaseManager.shared.classifyClippings()
+                DispatchQueue.main.async { PasteStackActivityController.shared.update() }
+            }
         }
         
         ApplicationMonitor.shared.start()

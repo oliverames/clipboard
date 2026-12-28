@@ -79,6 +79,9 @@ public extension PasteStack
     /// Takes out clippings that can't be pasted any more, such as ones that have just been locked.
     static func removeMissing(in context: NSManagedObjectContext)
     {
+        // Without its store, everything would seem to be missing.
+        guard context.persistentStoreCoordinator?.persistentStores.isEmpty == false else { return }
+
         let uris = self.current.clippingURIs
         let remaining = uris.filter { self.item(at: $0, in: context) != nil }
         if remaining != uris { self.replace(uris, with: remaining) }
@@ -87,6 +90,12 @@ public extension PasteStack
     static func clear()
     {
         self.update { $0 = PasteStack() }
+    }
+
+    /// The clippings still to paste, without ones deleted, trashed or locked meanwhile.
+    static func remaining(in context: NSManagedObjectContext) -> [PasteboardItem]
+    {
+        self.current.clippingURIs.compactMap { self.item(at: $0, in: context) }
     }
 
     /// The clipping to paste next. Ones deleted, trashed or locked meanwhile are left out.

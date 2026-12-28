@@ -30,7 +30,8 @@ struct LinkCleanerTests
         (.markdownQuote, "a\n\nb\n", "> a\n>\n> b\n"),
         (.stripMarkdown, "# Hi *you*\n\n- a\n  1. b\n\n| x | y |\n| - | - |\n|  | [z](https://a.com) |", "Hi you\n\n• a\n    1. b\n\nx\ty\n\tz"),
         (.stripMarkdown, "  2 * 3 * 4,\n\n\nsnake_case_name", "  2 * 3 * 4,\n\n\nsnake_case_name"),
-        (.markdownToHTML, "1. a **b**\n\n   c\n2. `<d>`", "<ol>\n<li>a <strong>b</strong><p>c</p>\n</li>\n<li><code>&lt;d&gt;</code></li>\n</ol>")
+        (.markdownToHTML, "1. a **b**\n\n   c\n2. `<d>`", "<ol>\n<li>a <strong>b</strong><p>c</p>\n</li>\n<li><code>&lt;d&gt;</code></li>\n</ol>"),
+        (.markdownToHTML, "3. `a`\n4. Vector<String><br>", "<ol start=\"3\">\n<li><code>a</code></li>\n<li>Vector&lt;String><br></li>\n</ol>")
     ])
     func textIsTransformed(_ transform: ClippingTransform, _ text: String, _ result: String)
     {
@@ -61,7 +62,7 @@ struct ClippingTransformTests
 {
     @Test func markdownSurvivesTheWayThereAndBack() throws
     {
-        let text = "# Title\n\nSome **bold**, *italic* and ~~old~~ [link](https://example.com/a).\n\n- One\n    1. Two\n- Three\n\n```\nlet a = 1\n\nlet b = 2\n```"
+        let text = "# Title\n\nSome **bold**, *italic* and ~~old~~ [link](https://example.com/a).\n\n- One\n    1. Two\n- Three\n\n\\# 1 \\<T>\n\n```\nlet a = 1\n\nlet b = 2\n```"
         #expect(try #require(MarkdownDocument(text)).attributedString.markdown == text)
     }
 

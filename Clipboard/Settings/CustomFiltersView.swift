@@ -201,11 +201,7 @@ private struct StepRow: View
         case .script(let script):
             VStack(alignment: .leading, spacing: 10) {
                 Text(self.step.title).font(.footnote).foregroundStyle(.secondary)
-                TextField("return text", text: self.$step.first, axis: .vertical)
-                    .font(.callout.monospaced())
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.asciiCapable)
+                CodeField(title: "return text", text: self.$step.first)
                 if let error = FilterScript.syntaxError(in: script) { Text(error).font(.footnote).foregroundStyle(.red) }
                 Text("Gets the clipping as text and returns the new text. It can't reach the internet or your files, and stops after half a second.")
                     .font(.footnote)
@@ -214,14 +210,79 @@ private struct StepRow: View
         }
     }
 
-    /// Quotes and dashes have to stay as typed.
     private func field(_ title: LocalizedStringKey, text: Binding<String>) -> some View
     {
-        TextField(title, text: text)
-            .font(.body.monospaced())
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
-            .keyboardType(.asciiCapable)
+        CodeField(title: title, text: text)
+    }
+}
+
+/// A text field that leaves quotes and dashes as they're typed. SwiftUI's own can't be told to.
+private struct CodeField: View
+{
+    var title: LocalizedStringKey
+    @Binding var text: String
+
+    var body: some View {
+        CodeTextView(text: self.$text)
+            .overlay(alignment: .topLeading) {
+                if self.text.isEmpty
+                {
+                    Text(self.title)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel(Text(self.title))
+    }
+}
+
+private struct CodeTextView: UIViewRepresentable
+{
+    @Binding var text: String
+
+    func makeUIView(context: Context) -> UITextView
+    {
+        let textView = UITextView()
+        textView.delegate = context.coordinator
+        textView.font = UIFontMetrics(forTextStyle: .callout).scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
+        textView.adjustsFontForContentSizeCategory = true
+        textView.backgroundColor = .clear
+        textView.isScrollEnabled = false
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.smartQuotesType = .no
+        textView.smartDashesType = .no
+        textView.smartInsertDeleteType = .no
+        textView.autocorrectionType = .no
+        textView.autocapitalizationType = .none
+        textView.spellCheckingType = .no
+        textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return textView
+    }
+
+    func updateUIView(_ textView: UITextView, context: Context)
+    {
+        context.coordinator.text = self.$text
+        if textView.text != self.text { textView.text = self.text }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize?
+    {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: self.$text) }
+
+    final class Coordinator: NSObject, UITextViewDelegate
+    {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        func textViewDidChange(_ textView: UITextView) { self.text.wrappedValue = textView.text }
     }
 }
 
@@ -243,8 +304,7 @@ private extension CustomFilter.Step
             {
             case .replace(_, let replacement, let isPattern): self = .replace(find: newValue, replacement: replacement, isPattern: isPattern)
             case .surround(_, let after): self = .surround(before: newValue, after: after)
-            // Curly quotes don't work in a script.
-            case .script: self = .script(newValue.replacing(#/[“”]/#, with: "\"").replacing(#/[‘’]/#, with: "'"))
+            case .script: self = .script(newValue)
             case .transform: break
             }
         }
