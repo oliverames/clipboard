@@ -63,14 +63,18 @@ Provisional permission doesn't start the automation, so the app asks for full pe
 passive unless Show a Banner is chosen, and a passive one starts the automation without showing a banner. The runs of
 50 and 5 copies used ordinary notifications, so long runs with hidden ones are still to be measured. Turning banners
 off in iOS's own settings is not tested. The pasteboard holds one item, so when copies come close together a read only gets the newest.
-The app counts the others, and any copy not read within a minute, as possibly missed and says so in Settings.
+The app counts the others as possibly missed and says so in Settings.
+
+If a copy isn't saved, the app starts the automation again after 6, 20, 45, 120 and 300 seconds, and then counts the copy as
+possibly missed. The late tries are for Shortcuts, which can stop running automations for minutes: on December 28 an iPhone
+logged one that answered after 67 seconds, just as the next copy arrived, and more than three minutes with none at all.
 
 The notification goes once its copy is saved, 10 seconds after it arrives, when the phone locks, or, if it was pulled
 down, when it's closed. A banner stayed up for about 7.3 seconds in the simulator, and still has to be timed on a
 phone. `LockMonitor` listens to the lock screen's `com.apple.springboard.lockstate` signal, because the public one is
 about protected data, which needs a passcode and can come after the Lock Screen shows. Nothing is posted while the
-phone is locked, so copies that arrive then count as possibly missed. An app can read its Lock Screen and banner style
-settings but not change them, so Settings explains them and links there.
+phone is locked. If a copy arrives then, the automation starts once the phone is unlocked, and gets the last one. An app can
+read its Lock Screen and banner style settings but not change them, so Settings explains them and links there.
 
 The Picture in Picture window is on the `capture-window` branch.
 
