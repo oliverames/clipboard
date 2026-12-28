@@ -178,8 +178,9 @@ struct AddImageOrFormattedTextIntent: AppIntent
 
     // Optional because a copy replaced while Shortcuts reads it arrives as nothing. A required one would stop to ask for
     // a file, and no later copy is saved until someone answers.
-    // The documents match `PasteboardItemRepresentation.documentType(in:)`, but the list has to be written out here.
-    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent, .font, .threeDContent, .database], inputConnectionBehavior: .connectToPreviousIntentResult)
+    // Shortcuts passes on the first type here that the copy can become, so rich text and images come first, and any other
+    // file, such as a contact or an event, comes last. The app saves those too when it reads the copy itself.
+    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent, .font, .threeDContent, .database, .vCard, .calendarEvent, .data], inputConnectionBehavior: .connectToPreviousIntentResult)
     var content: [IntentFile]?
 
     static var parameterSummary: some ParameterSummary { Summary("Add image or formatted text \(\.$content) to Clipboard") }
@@ -209,20 +210,32 @@ struct AddImageOrFormattedTextIntent: AppIntent
         let snapshots = try content.compactMap(Self.snapshot)
         guard !snapshots.isEmpty else
         {
-            ShortcutSaving.record("other file, not saved")
+            ShortcutSaving.record("empty file, not saved · \(Self.typeNames(of: content))")
             return .result()
         }
 
-        ShortcutSaving.record(snapshots.count == 1 ? "image, document or formatted text" : "\(snapshots.count) files")
+        ShortcutSaving.record((snapshots.count == 1 ? "file" : "\(snapshots.count) files") + " · " + Self.typeNames(of: content))
         try await ShortcutSaving.save(snapshots, startedAt: requestDate)
 
         return .result()
     }
 
-    /// The formats to save a file with, or nil if it's a kind that isn't saved.
+    /// The kinds of file for the log, never their names or what's in them.
+    private static func typeNames(of files: [IntentFile]) -> String
+    {
+        files.prefix(5).map { self.type(of: $0).identifier }.joined(separator: ", ")
+    }
+
+    private static func type(of file: IntentFile) -> UTType
+    {
+        file.type ?? UTType(filenameExtension: (file.filename as NSString).pathExtension) ?? .data
+    }
+
+    /// The formats to save a file with, or nil if there's nothing in it.
     private static func snapshot(of file: IntentFile) throws -> [String: Data]?
     {
-        let type = file.type ?? UTType(filenameExtension: (file.filename as NSString).pathExtension) ?? .data
+        let type = self.type(of: file)
+        guard !file.data.isEmpty else { return nil }
 
         if type.conforms(to: .rtf)
         {
@@ -230,7 +243,8 @@ struct AddImageOrFormattedTextIntent: AppIntent
             return [type.identifier: file.data, UTType.utf8PlainText.identifier: Data(text.utf8)]
         }
 
-        guard type.conforms(to: .image) || PasteboardItemRepresentation.documentType(in: [type.identifier]) != nil else { return nil }
+        // Text and web pages have no file name to show.
+        guard !type.conforms(to: .text) || type.conforms(to: .vCard) || type.conforms(to: .calendarEvent) else { return [type.identifier: file.data] }
         return [type.identifier: file.data, UTI.suggestedName: Data(file.filename.utf8)]
     }
 }
