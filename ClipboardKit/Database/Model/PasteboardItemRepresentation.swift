@@ -8,6 +8,7 @@
 
 import UIKit
 import CoreData
+import ImageIO
 import MobileCoreServices
 import UniformTypeIdentifiers
 
@@ -140,8 +141,8 @@ public class PasteboardItemRepresentation: NSManagedObject
     /// Several images can be too much for an extension's memory together, even when each one is within the limit.
     private static var maximumTotalSize: Int { 3 * UserDefaults.shared.maximumClippingSize }
 
-    /// The type to save a file as, or nil if it's better saved as text, an image or a link.
-    private static func documentType(in typeIdentifiers: some Sequence<String>) -> String?
+    /// The type to save a file as, or nil if it has none that's saved as a document.
+    public static func documentType(in typeIdentifiers: some Sequence<String>) -> String?
     {
         let documentTypes: [UTType] = [.pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent]
         let otherTypes: [UTType] = [.text, .rtfd, .flatRTFD, .webArchive, .image, .url]
@@ -150,6 +151,31 @@ public class PasteboardItemRepresentation: NSManagedObject
             guard let type = UTType(typeIdentifier), !otherTypes.contains(where: type.conforms) else { return false }
             return documentTypes.contains(where: type.conforms)
         }
+    }
+
+    /// Whether a document is what was copied, though it has text or a picture beside it.
+    ///
+    /// Some apps put a file's name or a thumbnail next to the file. Others add a PDF of whatever is copied, and that isn't
+    /// worth saving, so a document only counts when something names it.
+    static func isCopiedFile(_ typeIdentifier: String, text: String?, name: String?, fileURL: URL?) -> Bool
+    {
+        guard let type = UTType(typeIdentifier) else { return false }
+
+        let text = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isNamed = [text, name, fileURL?.lastPathComponent].contains { (name) in
+            guard let name, name.count <= 255, !name.contains(where: { $0.isNewline || $0 == "/" }) else { return false }
+
+            let fileExtension = (name as NSString).pathExtension
+            guard !fileExtension.isEmpty, let namedType = UTType(filenameExtension: fileExtension) else { return false }
+            return namedType.conforms(to: type) || type.conforms(to: namedType)
+        }
+        if isNamed { return true }
+
+        guard let name, !name.isEmpty else { return false }
+        if let text { return text == name }
+
+        // Only a picture is beside it. A Live Photo has a name and a video, and it's still a photo.
+        return !type.conforms(to: .audiovisualContent)
     }
 
     private static func representations(for snapshot: [String: Data], in context: NSManagedObjectContext) -> [PasteboardItemRepresentation]
@@ -201,17 +227,32 @@ public class PasteboardItemRepresentation: NSManagedObject
             representations.append(PasteboardItemRepresentation(uti: uti, data: data, type: .image, context: context))
         }
 
-        // A copied file also has its location, which only the app it came from can open.
-        if representations.isEmpty, !snapshot.keys.contains(where: self.isWebLink),
-           let uti = self.documentType(in: snapshot.keys.sorted()), let data = snapshot[uti]
+        var supportedURLUTIs = [kUTTypeFileURL, kUTTypeURL]
+
+        if let uti = self.documentType(in: snapshot.keys.sorted()), let data = snapshot[uti]
         {
-            guard data.count <= UserDefaults.shared.maximumClippingSize else { return [] }
-            let document = PasteboardItemRepresentation(uti: uti, data: data, type: .document, context: context)
-            document.name = snapshot[UTI.suggestedName].flatMap { String(data: $0, encoding: .utf8) }
-            return [document]
+            let isAlone = representations.isEmpty && !snapshot.keys.contains(where: self.isWebLink)
+            let name = snapshot[UTI.suggestedName].flatMap { String(data: $0, encoding: .utf8) }
+            let fileURL = snapshot[UTType.fileURL.identifier].flatMap(self.url)
+
+            if isAlone || self.isCopiedFile(uti, text: representations.first { $0.type == .text }?.string, name: name, fileURL: fileURL)
+            {
+                let isWithinLimit = (data.count <= UserDefaults.shared.maximumClippingSize)
+                if isAlone, !isWithinLimit { return [] }
+
+                if isWithinLimit
+                {
+                    let document = PasteboardItemRepresentation(uti: uti, data: data, type: .document, context: context)
+                    document.name = name
+                    representations = self.addingDocument(document, to: representations, in: context)
+
+                    // A copied file also has its location, which only the app it came from can open.
+                    supportedURLUTIs = snapshot.keys.contains(where: self.isWebLink) ? [kUTTypeURL] : []
+                    usedTypeIdentifiers.insert(UTType.fileURL.identifier)
+                }
+            }
         }
 
-        let supportedURLUTIs = [kUTTypeFileURL, kUTTypeURL]
         if let (uti, data) = firstEntry(conformingTo: supportedURLUTIs), let url = Self.url(from: data)
         {
             usedTypeIdentifiers.insert(uti)
@@ -219,6 +260,13 @@ public class PasteboardItemRepresentation: NSManagedObject
         }
 
         return representations
+    }
+
+    /// A document takes the place of its picture, which would count as a second file.
+    private static func addingDocument(_ document: PasteboardItemRepresentation, to representations: [PasteboardItemRepresentation], in context: NSManagedObjectContext) -> [PasteboardItemRepresentation]
+    {
+        representations.filter { $0.type == .image }.forEach(context.delete)
+        return representations.filter { $0.type != .image } + [document]
     }
 
     private static func isWebLink(_ typeIdentifier: String) -> Bool
@@ -344,28 +392,34 @@ public class PasteboardItemRepresentation: NSManagedObject
             }
         }
         
-        // As with a snapshot, a file is only saved as a document when it has no text, image or web link.
+        // As with a snapshot, a file with text, an image or a web link beside it is only saved as a document when something names it.
         let typeIdentifiers = itemProvider.registeredTypeIdentifiers
-        let isDocument = !(supportedTextUTIs + supportedAttributedTextUTIs + supportedImageUTIs).contains { itemProvider.hasItemConformingToTypeIdentifier($0 as String) } && !typeIdentifiers.contains(where: self.isWebLink)
-        if isDocument, let uti = self.documentType(in: typeIdentifiers)
-        {
-            dispatchGroup.enter()
+        let documentType = self.documentType(in: typeIdentifiers)
+        let isAlone = !(supportedTextUTIs + supportedAttributedTextUTIs + supportedImageUTIs).contains { itemProvider.hasItemConformingToTypeIdentifier($0 as String) } && !typeIdentifiers.contains(where: self.isWebLink)
 
+        func loadDocument(_ uti: String, completionHandler: @escaping () -> Void)
+        {
             itemProvider.loadDataRepresentation(forTypeIdentifier: uti) { (data, error) in
                 context.perform {
                     if let data, data.count <= UserDefaults.shared.maximumClippingSize
                     {
-                        let representation = PasteboardItemRepresentation(uti: uti, data: data, type: .document, context: context)
-                        representation.name = itemProvider.suggestedName
-                        representations.append(representation)
+                        let document = PasteboardItemRepresentation(uti: uti, data: data, type: .document, context: context)
+                        document.name = itemProvider.suggestedName
+                        representations = self.addingDocument(document, to: representations, in: context)
                     }
 
-                    dispatchGroup.leave()
+                    completionHandler()
                 }
             }
         }
 
-        let supportedURLUTIs = isDocument && self.documentType(in: typeIdentifiers) != nil ? [] : [kUTTypeFileURL, kUTTypeURL]
+        if isAlone, let documentType
+        {
+            dispatchGroup.enter()
+            loadDocument(documentType) { dispatchGroup.leave() }
+        }
+
+        let supportedURLUTIs = isAlone && documentType != nil ? [] : [kUTTypeFileURL, kUTTypeURL]
         if let uti = supportedURLUTIs.first(where: { itemProvider.hasItemConformingToTypeIdentifier($0 as String) }), itemProvider.canLoadObject(ofClass: NSURL.self)
         {
             dispatchGroup.enter()
@@ -390,7 +444,8 @@ public class PasteboardItemRepresentation: NSManagedObject
             }
         }
         
-        dispatchGroup.notify(queue: .global()) {
+        func finish()
+        {
             context.perform {
                 let sortedRepresentations = representations.sorted(by: { (a, b) -> Bool in
                     guard let indexA = itemProvider.registeredTypeIdentifiers.firstIndex(of: a.uti) else { return false }
@@ -400,6 +455,27 @@ public class PasteboardItemRepresentation: NSManagedObject
                 })
                 
                 completionHandler(sortedRepresentations)
+            }
+        }
+
+        dispatchGroup.notify(queue: .global()) {
+            context.perform {
+                let fileRepresentation = representations.first { $0.urlValue?.isFileURL == true }
+
+                // The document can be large, so it's only read once the rest shows that it's what was copied.
+                guard !isAlone, let documentType,
+                      self.isCopiedFile(documentType, text: representations.first { $0.type == .text }?.string, name: itemProvider.suggestedName, fileURL: fileRepresentation?.urlValue)
+                else { return finish() }
+
+                loadDocument(documentType) {
+                    // Only the app the file came from can open its location.
+                    if let fileRepresentation, representations.contains(where: { $0.type == .document })
+                    {
+                        representations.removeAll { $0 === fileRepresentation }
+                        context.delete(fileRepresentation)
+                    }
+                    finish()
+                }
             }
         }
     }
@@ -451,6 +527,17 @@ public extension PasteboardItemRepresentation
         return image
     }
     
+    /// How large an image is in pixels, the way it's shown. Reads only the start of the file, so it doesn't decode the image.
+    var imagePixelSize: CGSize? {
+        guard self.type == .image, let data = self.data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat, let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else { return nil }
+
+        // Orientations 5 to 8 are turned on their side.
+        let isTurned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        return isTurned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
     /// What kind of file it is, such as "PDF document".
     var typeName: String? { UTType(self.uti)?.localizedDescription }
 

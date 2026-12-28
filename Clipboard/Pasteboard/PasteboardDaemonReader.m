@@ -72,11 +72,25 @@ static NSArray<NSArray<NSString *> *> *PasteboardDaemonReaderTypeGroups(void)
     return groups;
 }
 
-// A document is only read when the item has no text, image or web link, which are what gets saved when there are any.
-// Swift decides whether the type that comes back is one to save.
+// Many apps add a PDF of whatever is copied, which can be slow to make. So beside text or an image, a document is only
+// read when the item looks like a copied file: it has a name or a location, or its text could be a file name. Swift decides whether the type that comes back is one to save.
 static NSArray<NSString *> *PasteboardDaemonReaderDocumentTypes(void)
 {
     return @[@"com.adobe.pdf", @"org.idpf.epub-container", @"public.spreadsheet", @"public.presentation", @"public.composite-content", @"public.audiovisual-content", @"public.archive"];
+}
+
+// Whether the text could be a file's name: short, on one line, with an extension.
+static BOOL PasteboardDaemonReaderHasFileName(NSDictionary<NSString *, NSData *> *snapshot)
+{
+    for (NSString *type in @[@"public.utf8-plain-text", @"public.plain-text", @"public.text"])
+    {
+        NSData *data = snapshot[type];
+        if (data.length == 0 || data.length > 1024) { continue; }
+
+        NSString *text = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (text.pathExtension.length > 0 && [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location == NSNotFound) { return YES; }
+    }
+    return NO;
 }
 
 // Matches UTI.suggestedName.
@@ -185,15 +199,16 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
                 hasOtherContent = hasOtherContent || [item representationConformingToType:type] != nil;
             }
 
+            NSData *name = [item respondsToSelector:@selector(suggestedName)] ? [item.suggestedName dataUsingEncoding:NSUTF8StringEncoding] : nil;
+            BOOL isNamed = name.length > 0 || [item representationConformingToType:@"public.file-url"] != nil;
+
             if (!hasOtherContent)
             {
                 typeGroups = [typeGroups arrayByAddingObject:PasteboardDaemonReaderDocumentTypes()];
-                NSData *name = [item respondsToSelector:@selector(suggestedName)] ? [item.suggestedName dataUsingEncoding:NSUTF8StringEncoding] : nil;
                 if (name.length > 0) { snapshot[PasteboardDaemonReaderSuggestedNameKey] = name; }
             }
 
-            for (NSArray<NSString *> *typeGroup in typeGroups)
-            {
+            void (^loadFirstType)(NSArray<NSString *> *) = ^(NSArray<NSString *> *typeGroup) {
                 id<PBItemRepresentationInterface> representation = nil;
                 NSString *requestedType = nil;
 
@@ -207,11 +222,11 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
                     }
                 }
 
-                if (representation == nil) { continue; }
+                if (representation == nil) { return; }
 
                 NSString *typeIdentifier = representation.typeIdentifier ?: requestedType;
-                if (typeIdentifier.length == 0) { continue; }
-                if ([selectedTypes containsObject:typeIdentifier]) { continue; }
+                if (typeIdentifier.length == 0) { return; }
+                if ([selectedTypes containsObject:typeIdentifier]) { return; }
 
                 [selectedTypes addObject:typeIdentifier];
 
@@ -232,10 +247,11 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
 
                     dispatch_group_leave(itemGroup);
                 }];
-            }
+            };
 
-            dispatch_group_enter(allItemsGroup);
-            dispatch_group_notify(itemGroup, queue, ^{
+            for (NSArray<NSString *> *typeGroup in typeGroups) { loadFirstType(typeGroup); }
+
+            void (^storeItem)(void) = ^{
                 NSDictionary<NSString *, NSData *> *itemSnapshot;
                 @synchronized(snapshot)
                 {
@@ -249,8 +265,26 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
                         snapshots[@(index)] = itemSnapshot;
                     }
                 }
+            };
 
-                dispatch_group_leave(allItemsGroup);
+            dispatch_group_enter(allItemsGroup);
+            dispatch_group_notify(itemGroup, queue, ^{
+                // The rest is kept first, so a document that takes too long doesn't take it along.
+                storeItem();
+
+                BOOL mayBeFile = NO;
+                @synchronized(snapshot)
+                {
+                    mayBeFile = hasOtherContent && (isNamed || PasteboardDaemonReaderHasFileName(snapshot));
+                    if (mayBeFile && name.length > 0) { snapshot[PasteboardDaemonReaderSuggestedNameKey] = name; }
+                }
+
+                if (mayBeFile) { loadFirstType(PasteboardDaemonReaderDocumentTypes()); }
+
+                dispatch_group_notify(itemGroup, queue, ^{
+                    if (mayBeFile) { storeItem(); }
+                    dispatch_group_leave(allItemsGroup);
+                });
             });
         }];
 

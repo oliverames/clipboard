@@ -93,6 +93,10 @@ extension LinkPreviewCache
     {
         self.queue.async {
             var entries = self.currentEntries()
+
+            // The keyboard fetches no photos, and may not know about one the app has saved since.
+            var entry = entry
+            entry.photoFileName = entry.photoFileName ?? entries.first { $0.url == entry.url }?.photoFileName
             entries.removeAll { $0.url == entry.url }
 
             entries.append(entry)

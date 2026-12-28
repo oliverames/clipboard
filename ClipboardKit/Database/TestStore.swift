@@ -29,7 +29,7 @@ public enum TestStore
     }()
 
     /// What tests start without. Every other setting starts as it is, and goes back to that afterward.
-    private static let clearedKeys = ["previousHistoryToken", "deletedCopyDigests", "missedCopyCount", "lastMissedCopyDate", "lastAutomaticSaveDate", "statisticsStartDate"]
+    private static let clearedKeys = ["previousHistoryToken", "deletedCopyDigests", "missedCopyCount", "lastMissedCopyDate", "lastAutomaticSaveDate", "statisticsStartDate", "SavingGap", "LastRunningDate"]
 
     /// Starts or ends tests. Call this at launch, before anything uses the store or the settings.
     ///
@@ -59,7 +59,8 @@ public enum TestStore
             else if request == "0", hasStarted
             {
                 guard let settings = try PropertyListSerialization.propertyList(from: Data(contentsOf: settingsURL), format: nil) as? [String: Any] else { return }
-                UserDefaults.standard.setPersistentDomain(settings, forName: appGroup)
+                // The app was running, though not for the person, so the time the tests took isn't a gap.
+                UserDefaults.standard.setPersistentDomain(settings.filter { $0.key != "LastRunningDate" }, forName: appGroup)
                 try FileManager.default.removeItem(at: settingsURL)
                 try? FileManager.default.removeItem(at: testDirectoryURL)
             }

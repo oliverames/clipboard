@@ -317,16 +317,22 @@ enum ClipboardStore
             guard case .success = result else { return completionHandler(ClipboardEntry(date: Date(), count: 0)) }
 
             DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
-                let items = (try? context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit) ?? []
-                let clippings = items.sorted { $0.date > $1.date }.prefix(3).map { (item) in
-                    let kind = ClippingKind(item)
+                let count = (try? PasteboardItem.historyCount(in: context)) ?? 0
+
+                // Widgets get little memory, so only what shows is loaded.
+                let fetchRequest = PasteboardItem.historyFetchRequest()
+                fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+                fetchRequest.fetchLimit = 3
+
+                let clippings = ((try? context.fetch(fetchRequest)) ?? []).map { (item) in
+                    let kind = ClippingKind(item, detectsCode: false)
                     let text = item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle ?? kind.title
                     let title = text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
                     return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind)
                 }
 
                 DispatchQueue.main.async {
-                    completionHandler(ClipboardEntry(date: Date(), count: items.count, clippings: clippings, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
+                    completionHandler(ClipboardEntry(date: Date(), count: count, clippings: clippings, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
                 }
             }
         }

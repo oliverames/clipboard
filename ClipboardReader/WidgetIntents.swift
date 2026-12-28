@@ -28,6 +28,8 @@ struct PauseSavingIntent: AppIntent
             UserDefaults.shared.pauseSaving(until: Date().addingTimeInterval(UserDefaults.shortPause))
         }
 
+        DatabaseManager.shared.reloadWidget()
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangeSavingPause, nil, nil, true)
         return .result()
     }
 }
@@ -57,6 +59,7 @@ struct TrashLatestClippingIntent: AppIntent
             try context.save()
         }
 
+        DatabaseManager.shared.reloadWidget()
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangePasteboard, nil, nil, true)
         return .result()
     }

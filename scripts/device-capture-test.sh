@@ -72,15 +72,20 @@ pull_ledger() { # pull_ledger <label>
         --device "$DEVICE" --domain-type appDataContainer --domain-identifier "$BUNDLE_ID" \
         --source Documents/capture-ledger.jsonl --destination "$dest" >/dev/null 2>&1; then
     echo "  Pulled -> $dest"
-    local report="$OUT_DIR/report-$label.txt"
-    xcrun devicectl device copy from \
-        --device "$DEVICE" --domain-type appDataContainer --domain-identifier "$BUNDLE_ID" \
-        --source Documents/capture-report.txt --destination "$report" >/dev/null 2>&1
-    # The app counts each copy, including the background ones iOS gives no number.
-    grep -E '^Copies:' "$report" | sed 's/^/    /'
   else
     echo "  Could not pull the ledger with devicectl."
     echo "  Open the app on the phone: Settings > Diagnostics and read the miss rate there."
+  fi
+
+  # The report doesn't depend on the ledger, which has nothing in it before the first copy.
+  local report="$OUT_DIR/report-$label.txt"
+  if xcrun devicectl device copy from \
+        --device "$DEVICE" --domain-type appDataContainer --domain-identifier "$BUNDLE_ID" \
+        --source Documents/capture-report.txt --destination "$report" >/dev/null 2>&1; then
+    # The app counts each copy, including the background ones iOS gives no number.
+    grep -E '^Copies:' "$report" | sed 's/^/    /' || true
+  else
+    echo "  Could not pull the report with devicectl."
   fi
 }
 

@@ -98,6 +98,7 @@ public final class LinkPreviewStore: ObservableObject
     /// Previews to fetch again once their link is on screen. The old preview shows until then.
     private var outdatedURLs = Set<URL>()
     private var iconFileNames = [URL: String]()
+    private var photoFileNames = [URL: String]()
 
     private let cache = LinkPreviewCache()
 
@@ -110,20 +111,27 @@ public final class LinkPreviewStore: ObservableObject
 
     private init()
     {
-        self.cache.loadEntries { [weak self] (entries) in
+        self.cache.loadEntries { [weak self, cache] (entries) in
+            // This runs on the cache's queue, where decoding every icon doesn't hold up the app.
+            let previews = entries.reduce(into: [URL: LinkPreview]()) { (previews, entry) in
+                guard let url = URL(string: entry.url) else { return }
+                let icon = entry.iconFileName.flatMap { cache.icon(named: $0) }
+                previews[url] = LinkPreview(title: entry.title, icon: icon?.preparingForDisplay() ?? icon, photoURL: entry.photoFileName.map { cache.fileURL(for: $0) })
+            }
+
             Task { @MainActor in
                 guard let self = self else { return }
 
                 for entry in entries
                 {
                     guard let url = URL(string: entry.url) else { continue }
-
-                    let icon = entry.iconFileName.flatMap { self.cache.icon(named: $0) }
-                    self.previews[url] = LinkPreview(title: entry.title, icon: icon, photoURL: entry.photoFileName.map { self.cache.fileURL(for: $0) })
                     self.iconFileNames[url] = entry.iconFileName
+                    self.photoFileNames[url] = entry.photoFileName
                     if entry.isOutdated { self.outdatedURLs.insert(url) }
                 }
 
+                // All at once, because every change here updates the rows on screen.
+                self.previews = previews
                 self.cachedPreviewCount = entries.count
                 self.isCacheLoaded = true
 
@@ -223,17 +231,18 @@ private extension LinkPreviewStore
         let entry = LinkPreviewEntry(url: url.absoluteString,
                                      title: metadata?.title ?? existing?.title,
                                      iconFileName: (icon != nil) ? name + ".png" : self.iconFileNames[url],
-                                     photoFileName: (photo != nil) ? name + ".jpg" : nil,
+                                     photoFileName: (photo != nil) ? name + ".jpg" : self.photoFileNames[url],
                                      date: Date(),
                                      version: Self.isExtension ? nil : LinkPreviewCache.version)
 
         self.outdatedURLs.remove(url)
         self.iconFileNames[url] = entry.iconFileName
+        self.photoFileNames[url] = entry.photoFileName
         self.cache.save(entry, icon: icon, photo: photo)
         self.previews[url] = LinkPreview(title: entry.title,
                                          icon: icon.flatMap(UIImage.init(data:)) ?? existing?.icon,
-                                         photo: photo.flatMap(UIImage.init(data:)),
-                                         photoURL: nil)
+                                         photo: photo.flatMap(UIImage.init(data:)) ?? existing?.photo,
+                                         photoURL: (photo == nil) ? existing?.photoURL : nil)
     }
 
     /// The first icon sharp enough for a tile, otherwise the largest one found.

@@ -136,6 +136,8 @@ public enum ClippingKind: Equatable
 
 public extension PasteboardItem
 {
+    private static let relativeDateFormatter = RelativeDateTimeFormatter()
+
     /// A spoken summary for VoiceOver: kind, content, age, and state, in that order.
     func accessibilityDescription(kind: ClippingKind, title: String?) -> String
     {
@@ -146,7 +148,7 @@ public extension PasteboardItem
             parts.append(String(title.prefix(200)))
         }
 
-        let age = RelativeDateTimeFormatter().localizedString(for: self.date, relativeTo: Date())
+        let age = Self.relativeDateFormatter.localizedString(for: self.date, relativeTo: Date())
         parts.append(age)
 
         if self.isPinned { parts.append(NSLocalizedString("Pinned", comment: "")) }

@@ -9,6 +9,8 @@
 import UIKit
 import SwiftUI
 import QuickLook
+import Combine
+import CoreData
 
 import ClipboardKit
 
@@ -18,6 +20,10 @@ class ClippingDetailViewController: UIViewController
 
     /// Called after Undo brings the clipping back from the Trash.
     var onUndoTrash: ((PasteboardItem) -> Void)?
+
+    /// What the bar buttons show now.
+    private var barState: [Bool]?
+    private var changeObservation: AnyCancellable?
 
     init(pasteboardItem: PasteboardItem)
     {
@@ -49,6 +55,11 @@ class ClippingDetailViewController: UIViewController
         hostingController.didMove(toParent: self)
 
         self.updateBarItems()
+
+        // The list beside this screen can change the clipping too.
+        self.changeObservation = NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: self.pasteboardItem.managedObjectContext)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateBarItems() }
     }
 
     override func viewWillAppear(_ animated: Bool)
@@ -72,6 +83,12 @@ private extension ClippingDetailViewController
     func updateBarItems()
     {
         let item = self.pasteboardItem
+        guard item.managedObjectContext != nil, !item.isDeleted else { return }
+
+        // Replacing the buttons closes an open menu, so only do it for a reason.
+        let barState = [item.isFavorite, item.isPinned, self.isTrashed]
+        guard barState != self.barState else { return }
+        self.barState = barState
 
         // Every item has a title: it shows in the overflow menu when the bar runs out of room, as on iPhone Duo.
         if self.isTrashed
@@ -196,9 +213,11 @@ private extension ClippingDetailViewController
 
     @objc func shareItem(_ sender: UIBarButtonItem)
     {
-        let activityViewController = UIActivityViewController(activityItems: self.pasteboardItem.activityItems, applicationActivities: nil)
-        activityViewController.popoverPresentationController?.sourceItem = sender
-        self.present(activityViewController, animated: true)
+        Task {
+            let activityViewController = UIActivityViewController(activityItems: await self.pasteboardItem.activityItems(), applicationActivities: nil)
+            activityViewController.popoverPresentationController?.sourceItem = sender
+            self.present(activityViewController, animated: true)
+        }
     }
 }
 
@@ -287,14 +306,10 @@ struct ClippingDetailView: View
 
     @ViewBuilder
     private func mainContent(kind: ClippingKind) -> some View {
-        if let image = self.item.preferredRepresentation?.imageValue
+        if let file = self.item.preferredRepresentation, let pixelSize = file.imagePixelSize
         {
             // A small image keeps its own size, since stretching blurs it. A tall one leaves room for the details below.
-            let pixelSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
+            FullImage(file: file, pixelSize: pixelSize)
                 .frame(maxWidth: pixelSize.width / self.displayScale, maxHeight: min(pixelSize.height / self.displayScale, self.paneHeight * 0.6))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay {
@@ -435,9 +450,9 @@ struct ClippingDetailView: View
         }
 
         let files = self.item.files
-        let image = files.count == 1 ? files.first?.imageValue : nil
+        let pixelSize = files.count == 1 ? files.first?.imagePixelSize : nil
         return [
-            image.map { "\(Int($0.size.width * $0.scale)) × \(Int($0.size.height * $0.scale))" },
+            pixelSize.map { "\(Int($0.width)) × \(Int($0.height))" },
             size(files.reduce(0) { $0 + ($1.dataValue?.count ?? 0) })
         ].compactMap { $0 }.joined(separator: " · ")
     }
@@ -516,12 +531,41 @@ private struct ClippingFiles: View
 
     private func preview(_ file: PasteboardItemRepresentation)
     {
-        let urls = self.item.writeFiles()
         let index = self.item.files.firstIndex(of: file) ?? 0
-        guard urls.indices.contains(index) else { return }
 
-        self.previewURLs = urls
-        self.previewURL = urls[index]
+        Task {
+            let urls = await self.item.writeFiles()
+            guard urls.indices.contains(index) else { return }
+
+            self.previewURLs = urls
+            self.previewURL = urls[index]
+        }
+    }
+}
+
+/// An image at its own proportions, decoded away from the main thread.
+private struct FullImage: View
+{
+    var file: PasteboardItemRepresentation
+    var pixelSize: CGSize
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color(uiColor: self.image == nil ? .tertiarySystemFill : .clear)
+            .aspectRatio(self.pixelSize, contentMode: .fit)
+            .overlay {
+                if let image = self.image
+                {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                }
+            }
+            .task(id: self.file.objectID) {
+                guard let data = self.file.dataValue, let image = UIImage(data: data) else { return }
+                self.image = await image.byPreparingForDisplay() ?? image
+            }
     }
 }
 

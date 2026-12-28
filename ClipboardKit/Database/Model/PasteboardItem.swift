@@ -118,18 +118,28 @@ public class PasteboardItem: NSManagedObject, Identifiable
         return !self.contentDigests.isDisjoint(with: item.contentDigests)
     }
 
-    /// Takes over what another clipping of the same copy has and this one doesn't: formatting, and images or documents
-    /// after the first.
+    /// Takes over what another clipping of the same copy has and this one doesn't: formatting, a document whose name was
+    /// saved alone, and images or documents after the first.
     func addContent(from item: PasteboardItem) -> Bool
     {
         let hasFormatting = self.representations.contains { $0.type == .attributedText }
+        let hasDocument = self.representations.contains { $0.type == .document }
         let itemCount = self.itemCount
 
-        let additions = item.representations.filter { $0.itemIndex >= itemCount || ($0.type == .attributedText && !hasFormatting) }
+        let additions = item.representations.filter {
+            $0.itemIndex >= itemCount || ($0.type == .attributedText && !hasFormatting) || ($0.type == .document && !hasDocument)
+        }
         guard !additions.isEmpty else { return false }
 
         item._representations = NSOrderedSet(array: item.representations.filter { !additions.contains($0) })
         self._representations = NSOrderedSet(array: self.representations + additions)
+
+        if let document = additions.first(where: { $0.type == .document && $0.itemIndex == 0 })
+        {
+            self.preferredRepresentation = document
+            self.kindName = nil
+            self.kindName = ClippingKind(self).storedName
+        }
         return true
     }
 
@@ -239,10 +249,44 @@ public extension PasteboardItem
 
 public extension Collection where Element == PasteboardItem
 {
-    /// Every pinned clipping and as many others as the history limit allows. Expects the pinned ones first.
+    /// The clippings that `purge()` keeps in the history: as many as the limit allows, and past it the pinned ones,
+    /// favorites and those in a list. Expects the others newest first. Pinned clippings don't count toward the limit.
     var withinHistoryLimit: [PasteboardItem] {
-        let pinnedCount = self.prefix(while: \.isPinned).count
-        return Array(self.prefix(pinnedCount + UserDefaults.shared.historyLimit.rawValue))
+        let limit = UserDefaults.shared.historyLimit.rawValue
+        var count = 0
+
+        return self.filter { (item) in
+            guard !item.isPinned else { return true }
+            count += 1
+            return count <= limit || item.isFavorite || !item.lists.isEmpty
+        }
+    }
+}
+
+public extension PasteboardItem
+{
+    /// Finds the same clippings as `withinHistoryLimit`, for counting them without loading them.
+    class func historyPredicate(in context: NSManagedObjectContext) throws -> NSPredicate
+    {
+        let fetchRequest = self.historyFetchRequest()
+        let predicate = fetchRequest.predicate!
+
+        // The oldest one within the limit.
+        fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, NSPredicate(format: "isPinned == NO")])
+        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
+        fetchRequest.fetchOffset = UserDefaults.shared.historyLimit.rawValue - 1
+        fetchRequest.fetchLimit = 1
+
+        guard let date = try context.fetch(fetchRequest).first?.date else { return predicate }
+        let isKept = NSPredicate(format: "date >= %@ OR isPinned == YES OR isFavorite == YES OR lists.@count > 0", date as NSDate)
+        return NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, isKept])
+    }
+
+    class func historyCount(in context: NSManagedObjectContext) throws -> Int
+    {
+        let fetchRequest = self.historyFetchRequest()
+        fetchRequest.predicate = try self.historyPredicate(in: context)
+        return try context.count(for: fetchRequest)
     }
 }
 

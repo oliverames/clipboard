@@ -7,6 +7,7 @@
 //
 
 import CoreData
+import WidgetKit
 
 import Roxas
 
@@ -279,7 +280,9 @@ public class DatabaseManager
                 {
                     // Record progress first, so a merge that goes wrong is never tried again.
                     self.mergedHistoryToken = lastToken
-                    self.previousHistoryToken = lastToken
+
+                    // `purge()` deletes the history before this token, and the app still needs what only an extension has seen.
+                    if !Self.isExtension { self.previousHistoryToken = lastToken }
                 }
 
                 // The widget and the extensions save from their own processes. This call also updates the row cache,
@@ -290,6 +293,15 @@ public class DatabaseManager
                 if self.needsRefresh { self.refresh() }
             }
         }
+    }
+
+    private static let isExtension = Bundle.main.bundlePath.hasSuffix(".appex")
+
+    /// Shows a change to the history in the widget. The widget calls this for itself, so its own process has nothing to do.
+    public func reloadWidget()
+    {
+        guard CaptureSource.current != .widget else { return }
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClipboardReader")
     }
 
     /// Saves the person's changes. Undo can reverse them, unless `canUndo` is false.
@@ -305,6 +317,7 @@ public class DatabaseManager
         let reversal = undoManager.map { _ in ChangeReversal(of: context) }
 
         try context.save()
+        self.reloadWidget()
 
         guard let undoManager, let reversal else { return }
         undoManager.registerUndo(withTarget: self) { (manager) in
@@ -463,6 +476,23 @@ public class DatabaseManager
         return deletedObjectIDs
     }
 
+    /// Saves the category of clippings that still have none. The ones sorted by hand meanwhile keep theirs.
+    public func setCategories(_ categories: [NSManagedObjectID: SmartCategory?], in context: NSManagedObjectContext) throws
+    {
+        for (objectID, category) in categories
+        {
+            guard let item = try? context.existingObject(with: objectID) as? PasteboardItem, item.needsCategory else { continue }
+            item.category = category
+        }
+        guard context.hasChanges else { return }
+
+        // A clipping the person changed at the same moment keeps that change.
+        context.mergePolicy = NSMergePolicy.mergeByPropertyStoreTrump
+        context.transactionAuthor = Bundle.main.bundleIdentifier
+        try context.save()
+        self.refresh()
+    }
+
     /// Marks clippings for `purge()` to delete, and makes sure the copy still on the pasteboard doesn't bring one back.
     public func markForDeletion(_ items: [PasteboardItem], in context: NSManagedObjectContext)
     {
@@ -515,11 +545,17 @@ public class DatabaseManager
     /// Builds before December 2026 saved where each clipping was copied. Nothing reads that now, so it's cleared.
     private func eraseLocations(in context: NSManagedObjectContext)
     {
+        guard !UserDefaults.shared.hasErasedLocations else { return }
+
         let request = NSBatchUpdateRequest(entity: PasteboardItem.entity())
         request.predicate = NSPredicate(format: "latitude != nil OR longitude != nil OR placeName != nil")
         request.propertiesToUpdate = ["latitude", "longitude", "placeName"].reduce(into: [:]) { $0[$1] = NSExpression(forConstantValue: nil) }
 
-        do { try context.execute(request) }
+        do
+        {
+            try context.execute(request)
+            UserDefaults.shared.hasErasedLocations = true
+        }
         catch { print("Failed to erase saved locations.", error) }
     }
 }
@@ -653,6 +689,7 @@ extension DatabaseManager
                 
                 let center = CFNotificationCenterGetDarwinNotifyCenter()
                 CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
+                self.reloadWidget()
                 
                 DispatchQueue.main.async {
                     completionHandler(.success(()))

@@ -189,8 +189,8 @@ struct SettingsView: View
                         {
                             LabeledContent {
                                 Button("Clear") {
-                                    UserDefaults.shared.missedCopyCount = 0
-                                    self.missedCopyCount = 0
+                                    UserDefaults.shared.clearMissedCopies()
+                                    NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
                                 }
                             } label: {
                                 Label(self.missedCopyCount == 1 ? "1 copy may be missing" : "\(self.missedCopyCount) copies may be missing", systemImage: "exclamationmark.triangle")
@@ -305,6 +305,7 @@ struct SettingsView: View
         }
         .onChange(of: self.savingMethod) { _, value in
             UserDefaults.shared.backgroundSavingMethod = value
+            ApplicationMonitor.shared.updateLocation()
             Haptics.selection()
 
             Task {
@@ -323,6 +324,11 @@ struct SettingsView: View
             self.locationStatus = CLLocationManager().authorizationStatus
             self.missedCopyCount = UserDefaults.shared.missedCopyCount
             Task { await self.updateStatus() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .backgroundSavingDidChange).receive(on: RunLoop.main)) { _ in
+            // Resetting the statistics clears these too.
+            self.missedCopyCount = UserDefaults.shared.missedCopyCount
+            Task { await self.updateNotificationStatus() }
         }
         .task { await self.updateStatus() }
     }

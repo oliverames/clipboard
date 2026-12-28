@@ -7,13 +7,11 @@
 //
 
 import UIKit
-import AVFoundation
-import Combine
 
 import ClipboardKit
 
-/// Writes a small rolling log into the App Group so background behavior can be
-/// inspected from a connected Mac without a debugger or Console.
+/// Writes a small rolling log into the app's own caches, where a connected Mac can read it without a debugger or
+/// Console. Nothing is written while Verbose Logging is off.
 final class Diagnostics
 {
     static let shared = Diagnostics()
@@ -23,19 +21,16 @@ final class Diagnostics
     
     private var fileURL: URL?
     {
-        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.oliverames.clipboard")
-        
-        guard let directory = directory else { return nil }
-        
-        return directory.appendingPathComponent("clipboard-diagnostics.log")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("clipboard-diagnostics.log")
     }
     
     func log(_ message: String)
     {
         NSLog("Diagnostics: %@", message)
         
-        let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
+        guard UserDefaults.shared.captureDiagnosticsEnabled else { return }
+
+        let line = "\(Date().formatted(.iso8601)) \(message)\n"
         
         self.queue.async {
             self.append(line, to: self.fileURL)
@@ -86,17 +81,6 @@ private extension Diagnostics
     }
 }
 
-private extension CFNotificationName
-{
-    static let altstoreRequestAppState: CFNotificationName = CFNotificationName("com.altstore.RequestAppState.com.rileytestut.Clip" as CFString)
-    static let altstoreAppIsRunning: CFNotificationName = CFNotificationName("com.altstore.AppState.Running.com.rileytestut.Clip" as CFString)
-}
-
-private let ReceivedApplicationState: @convention(c) (CFNotificationCenter?, UnsafeMutableRawPointer?, CFNotificationName?, UnsafeRawPointer?, CFDictionary?) -> Void =
-{ (center, observer, name, object, userInfo) in
-    ApplicationMonitor.shared.receivedApplicationStateRequest()
-}
-
 class ApplicationMonitor
 {
     static let shared = ApplicationMonitor()
@@ -105,8 +89,9 @@ class ApplicationMonitor
     let locationManager = LocationManager()
     
     private(set) var isMonitoring = false
-    
-    private var backgroundTaskID: UIBackgroundTaskIdentifier?
+
+    private var loggingObservation: NSKeyValueObservation?
+    private var heartbeatTimer: Timer?
 }
 
 extension ApplicationMonitor
@@ -124,8 +109,7 @@ extension ApplicationMonitor
             switch result
             {
             case .success:
-                self.locationManager.start()
-                self.registerForNotifications()
+                self.updateLocation()
                 Diagnostics.shared.log("Monitoring started")
                 
             case .failure(let error):
@@ -134,35 +118,40 @@ extension ApplicationMonitor
             }
         }
     }
-}
 
-private extension ApplicationMonitor
-{
-    func registerForNotifications()
+    /// Location only keeps the app running to hear copies made in other apps, so it's off when those aren't saved.
+    /// Call this when the saving method changes.
+    func updateLocation()
     {
-        let center = CFNotificationCenterGetDarwinNotifyCenter()
-        CFNotificationCenterAddObserver(center, nil, ReceivedApplicationState, CFNotificationName.altstoreRequestAppState.rawValue, nil, .deliverImmediately)
-    }
-    
-    func startHeartbeat()
-    {
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
-            DispatchQueue.main.async {
-                Diagnostics.shared.log("Heartbeat; state=\(UIApplication.shared.applicationState.rawValue) previews=\(LinkPreviewStore.shared.cachedPreviewCount)")
-            }
-            
-            self.startHeartbeat()
+        if UserDefaults.shared.backgroundSavingMethod == .off
+        {
+            self.locationManager.stop()
+        }
+        else
+        {
+            self.locationManager.start()
         }
     }
 }
 
 private extension ApplicationMonitor
 {
-    func receivedApplicationStateRequest()
+    /// While Verbose Logging is on, leaves a line in the log every minute. A gap shows when iOS had suspended or ended the app.
+    func startHeartbeat()
     {
-        guard UIApplication.shared.applicationState != .background else { return }
-        
-        let center = CFNotificationCenterGetDarwinNotifyCenter()
-        CFNotificationCenterPostNotification(center!, CFNotificationName(CFNotificationName.altstoreAppIsRunning.rawValue), nil, nil, true)
+        self.loggingObservation = UserDefaults.shared.observe(\.captureDiagnosticsEnabled, options: .initial) { [weak self] (defaults, change) in
+            DispatchQueue.main.async {
+                self?.heartbeatTimer?.invalidate()
+                self?.heartbeatTimer = nil
+                guard let self, UserDefaults.shared.captureDiagnosticsEnabled else { return }
+
+                let timer = Timer(timeInterval: 60, repeats: true) { _ in
+                    Diagnostics.shared.log("Heartbeat; state=\(UIApplication.shared.applicationState.rawValue)")
+                }
+                timer.tolerance = 15
+                RunLoop.main.add(timer, forMode: .common)
+                self.heartbeatTimer = timer
+            }
+        }
     }
 }

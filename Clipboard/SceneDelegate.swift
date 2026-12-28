@@ -141,6 +141,11 @@ private extension SceneDelegate
             // iOS hides the pasteboard until the scene is active, and `sceneDidBecomeActive` continues from there.
             if self.window?.windowScene?.activationState == .foregroundActive { self.copyRequestedClipping() }
 
+        case "save":
+            // Opening the app saves the copy. When it's already open, as beside another app on iPad, nothing else would.
+            guard self.window?.windowScene?.activationState == .foregroundActive else { return }
+            self.saveCurrentCopy()
+
         case "settings":
             let openURL = URL(string: UIApplication.openSettingsURLString)!
             UIApplication.shared.open(openURL, options: [:], completionHandler: nil)
@@ -160,12 +165,54 @@ private extension SceneDelegate
             guard case .success = result else { return }
 
             DispatchQueue.main.async {
-                ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUponBecomingActive {
+                let pasteboardMonitor = ApplicationMonitor.shared.pasteboardMonitor
+                pasteboardMonitor.savePasteboardUponBecomingActive {
                     guard let item = DatabaseManager.shared.clipping(at: itemURL) else { return }
                     UIPasteboard.general.copy(item)
                     self.window?.rootViewController?.confirm()
                 }
+
+                // The tapped clipping waits for the answer. The note above the history may be out of sight.
+                if pasteboardMonitor.hasPossiblyPausedCopy { self.askAboutPossiblyPausedCopy() }
             }
         }
+    }
+
+    func saveCurrentCopy()
+    {
+        DatabaseManager.shared.prepare { (result) in
+            guard case .success = result else { return }
+
+            DispatchQueue.main.async {
+                // Asking for it is a reason to try again if the last read failed.
+                ApplicationMonitor.shared.pasteboardMonitor.willEnterForeground()
+                ApplicationMonitor.shared.pasteboardMonitor.savePasteboardUponBecomingActive {
+                    guard !UserDefaults.shared.needsCapture(changeCount: UIPasteboard.general.changeCount) else { return }
+                    self.window?.rootViewController?.confirm(NSLocalizedString("Clipboard Is Up to Date", comment: ""))
+                }
+            }
+        }
+    }
+
+    func askAboutPossiblyPausedCopy()
+    {
+        func answer(_ handler: @escaping (PasteboardMonitor) -> Void) -> (UIAlertAction) -> Void
+        {
+            return { _ in
+                handler(ApplicationMonitor.shared.pasteboardMonitor)
+                NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+            }
+        }
+
+        let alertController = UIAlertController(title: NSLocalizedString("Save the Current Copy First?", comment: ""),
+                                                message: NSLocalizedString("You may have copied it while saving was paused, so Clipboard left it out. The clipping you tapped is about to replace it.", comment: ""),
+                                                preferredStyle: .alert)
+        alertController.addAction(UIAlertAction(title: NSLocalizedString("Don't Save", comment: ""), style: .cancel, handler: answer { $0.discardPossiblyPausedCopy() }))
+        alertController.addAction(UIAlertAction(title: NSLocalizedString("Save Copy", comment: ""), style: .default, handler: answer { $0.savePossiblyPausedCopy() }))
+
+        var presenter = self.window?.rootViewController
+        while let presented = presenter?.presentedViewController { presenter = presented }
+        guard !(presenter is UIAlertController) else { return }
+        presenter?.present(alertController, animated: true)
     }
 }
