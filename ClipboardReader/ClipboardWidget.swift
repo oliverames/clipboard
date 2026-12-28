@@ -8,6 +8,7 @@
 //  refused, whether it runs on its own schedule, for the app or for a tap, so the button opens the app instead.
 //
 
+import AppIntents
 import WidgetKit
 import SwiftUI
 import UIKit
@@ -15,7 +16,7 @@ import CoreData
 
 import ClipboardKit
 
-struct ClipboardProvider: TimelineProvider
+struct ClipboardProvider: AppIntentTimelineProvider
 {
     /// How soon the widget asks to run again by itself. The system allows a widget it shows often about
     /// 40 to 70 of these a day, and decides the actual time.
@@ -26,30 +27,37 @@ struct ClipboardProvider: TimelineProvider
         ClipboardEntry(date: Date(), count: 24, clippings: WidgetClipping.samples)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (ClipboardEntry) -> Void)
+    func snapshot(for configuration: ChooseClippingsIntent, in context: Context) async -> ClipboardEntry
     {
         // The widget gallery shows a sample, as a new history has nothing to show yet.
-        guard !context.isPreview else { return completion(self.placeholder(in: context)) }
-
-        ClipboardStore.makeEntry(completionHandler: completion)
+        guard !context.isPreview else { return self.placeholder(in: context) }
+        return await self.entry(for: configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<ClipboardEntry>) -> Void)
+    func timeline(for configuration: ChooseClippingsIntent, in context: Context) async -> Timeline<ClipboardEntry>
     {
         // The system may suspend this process as soon as it has the timeline, so hand it
         // over only once the copy is saved.
-        PasteboardCapturer.shared.capture(for: .captureExtension) { _ in
-            ClipboardStore.makeEntry { (entry) in
-                var entries = [entry]
+        await withCheckedContinuation { (continuation) in
+            PasteboardCapturer.shared.capture(for: .captureExtension) { _ in continuation.resume() }
+        }
 
-                // Show when a pause ends by itself.
-                if let pauseEndDate = entry.pauseEndDate, pauseEndDate < .distantFuture
-                {
-                    entries.append(ClipboardEntry(date: pauseEndDate, count: entry.count, clippings: entry.clippings))
-                }
+        let entry = await self.entry(for: configuration)
+        var entries = [entry]
 
-                completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(Self.refreshInterval))))
-            }
+        // Show when a pause ends by itself.
+        if let pauseEndDate = entry.pauseEndDate, pauseEndDate < .distantFuture
+        {
+            entries.append(ClipboardEntry(date: pauseEndDate, count: entry.count, clippings: entry.clippings, sourceName: entry.sourceName))
+        }
+
+        return Timeline(entries: entries, policy: .after(Date().addingTimeInterval(Self.refreshInterval)))
+    }
+
+    private func entry(for configuration: ChooseClippingsIntent) async -> ClipboardEntry
+    {
+        await withCheckedContinuation { (continuation) in
+            ClipboardStore.makeEntry(for: configuration.source ?? .recent) { continuation.resume(returning: $0) }
         }
     }
 }
@@ -60,6 +68,9 @@ struct ClipboardEntry: TimelineEntry
     let count: Int
     var clippings = [WidgetClipping]()
     var pauseEndDate: Date? = nil
+
+    /// What the widget was set to show. Nil for the newest clippings.
+    var sourceName: String? = nil
 }
 
 /// One of the newest clippings, as a card.
@@ -70,6 +81,7 @@ struct WidgetClipping: Identifiable
     var kind: ClippingKind
     var date: Date
     var image: UIImage?
+    var color: ClippingColor?
 
     /// Opens the app, which copies the clipping. A widget can't write to the pasteboard itself.
     var copyURL: URL {
@@ -89,16 +101,16 @@ struct WidgetClipping: Identifiable
     }
 
     static let samples: [WidgetClipping] = {
-        func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil) -> WidgetClipping
+        func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil, color: ClippingColor? = nil) -> WidgetClipping
         {
-            WidgetClipping(id: URL(string: "sample:\(index)")!, title: title, kind: kind, date: Date().addingTimeInterval(Double(index) * -420), image: image)
+            WidgetClipping(id: URL(string: "sample:\(index)")!, title: title, kind: kind, date: Date().addingTimeInterval(Double(index) * -420), image: image, color: color)
         }
 
         return [
             sample(1, "128 Church Street, Burlington, VT 05401", .text),
             sample(2, "", .image, image: Self.sampleImage),
             sample(3, "Human Interface Guidelines", .link),
-            sample(4, "Order #48213 ships Tuesday", .text),
+            sample(4, "#F5A542", .color, color: ClippingColor("#F5A542")),
             sample(5, "Trip Itinerary.pdf", .document),
             sample(6, "Meeting moved to Thursday at 3 PM. Bring the Q4 numbers.", .text)
         ]
@@ -161,7 +173,8 @@ struct ClipboardWidgetView: View
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             // Tapping the small widget anywhere but its button opens the app, which saves the current copy.
-            if self.family != .systemSmall
+            // It would trash the newest clipping of all, which another source may not show.
+            if self.family != .systemSmall, self.entry.sourceName == nil
             {
                 Button(intent: TrashLatestClippingIntent()) {
                     self.circleLabel("Move Latest Clipping to Trash", systemImage: "trash")
@@ -200,6 +213,13 @@ struct ClipboardWidgetView: View
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .accessibilityElement(children: .combine)
+        }
+        else if let sourceName = self.entry.sourceName
+        {
+            Text(sourceName)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         else
         {
@@ -295,7 +315,7 @@ struct ClipboardWidgetView: View
                 .foregroundStyle(self.accent)
                 .accessibilityHidden(true)
 
-            Text("Nothing Saved Yet")
+            Text(self.entry.sourceName == nil ? "Nothing Saved Yet" : "Nothing Here Yet")
                 .font(.subheadline.weight(.semibold))
         }
         .multilineTextAlignment(.center)
@@ -397,6 +417,12 @@ struct WidgetRow: View
                 .clipShape(.rect(cornerRadius: 5, style: .continuous))
                 .privacySensitive()
         }
+        else if let color = self.clipping.color, self.renderingMode == .fullColor
+        {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(color.color)
+                .strokeBorder(.primary.opacity(0.15), lineWidth: 0.5)
+        }
         else
         {
             Image(systemName: self.clipping.kind.symbolName)
@@ -417,9 +443,18 @@ struct WidgetCard: View
     /// A link's photo has the page's title over it. An image speaks for itself.
     private var showsTitle: Bool { self.clipping.image == nil || self.clipping.kind != .image }
 
+    /// A color fills its card, except where the system replaces every color with its own.
+    private var color: ClippingColor? { self.renderingMode == .fullColor ? self.clipping.color : nil }
+
+    private var foreground: AnyShapeStyle {
+        if let color = self.color { return AnyShapeStyle(color.isPale ? .black : .white) }
+        return self.clipping.image != nil ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)
+    }
+
     var body: some View
     {
         let hasImage = self.clipping.image != nil
+        let isFilled = hasImage || self.color != nil
 
         VStack(alignment: .leading, spacing: 4) {
             if hasImage { Spacer(minLength: 0) }
@@ -439,10 +474,10 @@ struct WidgetCard: View
 
             HStack(spacing: 4) {
                 Image(systemName: self.clipping.kind.symbolName)
-                    .foregroundStyle(hasImage || self.renderingMode != .fullColor ? AnyShapeStyle(.primary) : AnyShapeStyle(self.clipping.kind.color))
+                    .foregroundStyle(isFilled || self.renderingMode != .fullColor ? AnyShapeStyle(.primary) : AnyShapeStyle(self.clipping.kind.color))
 
                 Text(self.clipping.dateText)
-                    .foregroundStyle(hasImage ? .primary : .secondary)
+                    .foregroundStyle(isFilled ? .primary : .secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -450,7 +485,7 @@ struct WidgetCard: View
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundStyle(hasImage ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .foregroundStyle(self.foreground)
         .background { self.background }
         .widgetPanel()
         .contentShape(.rect)
@@ -475,7 +510,17 @@ struct WidgetCard: View
                     LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: self.showsTitle ? .top : .center, endPoint: .bottom)
                 }
         }
+        else if let color = self.color
+        {
+            color.color
+        }
     }
+}
+
+private extension ClippingColor
+{
+    /// Whether black text reads better on it than white. A see-through color shows the pale card.
+    var isPale: Bool { self.opacity < 0.5 || self.red * 0.299 + self.green * 0.587 + self.blue * 0.114 > 0.6 }
 }
 
 @main
@@ -496,11 +541,11 @@ struct ClipboardWidget: Widget
 
     var body: some WidgetConfiguration
     {
-        StaticConfiguration(kind: Self.kind, provider: ClipboardProvider()) { entry in
+        AppIntentConfiguration(kind: Self.kind, intent: ChooseClippingsIntent.self, provider: ClipboardProvider()) { entry in
             ClipboardWidgetView(entry: entry)
         }
         .configurationDisplayName("Clipboard")
-        .description("Shows your latest clippings. Tap one to copy it, or tap Save to save what you last copied. Both open Clipboard.")
+        .description("Shows your latest clippings, or those in a list. Tap one to copy it, or tap Save to save what you last copied. Both open Clipboard.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -514,25 +559,18 @@ enum ClipboardStore
     /// Enough for the widest card.
     private static let maximumPixelSize = 480
 
-    /// The size of the history and its newest clippings.
-    static func makeEntry(completionHandler: @escaping (ClipboardEntry) -> Void)
+    /// The size of the history, and the newest clippings of what the widget is set to show.
+    static func makeEntry(for source: ClippingSource, completionHandler: @escaping (ClipboardEntry) -> Void)
     {
         UserDefaults.shared.registerAppDefaults()
 
         DatabaseManager.shared.prepare { (result) in
-            guard case .success = result else { return completionHandler(ClipboardEntry(date: Date(), count: 0)) }
+            guard case .success = result else { return completionHandler(ClipboardEntry(date: Date(), count: 0, sourceName: source.widgetName)) }
 
             DatabaseManager.shared.persistentContainer.performBackgroundTask { (context) in
                 let count = (try? PasteboardItem.historyCount(in: context)) ?? 0
 
-                // Widgets get little memory, so only what shows is loaded.
-                let fetchRequest = PasteboardItem.historyFetchRequest()
-                fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
-                fetchRequest.fetchLimit = maximumClippings
-                // A sign-in code would stay on the Home Screen after it's deleted.
-                fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [fetchRequest.predicate!, NSPredicate(format: "deletionDate == nil")])
-
-                let clippings = ((try? context.fetch(fetchRequest)) ?? []).map { (item) -> WidgetClipping in
+                let clippings = source.items(limit: maximumClippings, in: context).map { (item) -> WidgetClipping in
                     // Pictures are read one at a time, and only the small version stays.
                     autoreleasepool {
                         defer { context.refresh(item, mergeChanges: false) }
@@ -553,12 +591,12 @@ enum ClipboardStore
                         }
 
                         let title = text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                        return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind, date: item.date, image: image)
+                        return WidgetClipping(id: item.objectID.uriRepresentation(), title: title, kind: kind, date: item.date, image: image, color: kind == .color ? item.color : nil)
                     }
                 }
 
                 DispatchQueue.main.async {
-                    completionHandler(ClipboardEntry(date: Date(), count: count, clippings: clippings, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil))
+                    completionHandler(ClipboardEntry(date: Date(), count: count, clippings: clippings, pauseEndDate: UserDefaults.shared.isSavingPaused ? UserDefaults.shared.savingPauseEndDate : nil, sourceName: source.widgetName))
                 }
             }
         }
@@ -577,4 +615,5 @@ enum ClipboardStore
 
 #Preview("Small", as: .systemSmall) { ClipboardWidget() } timeline: {
     ClipboardEntry(date: .now, count: 24, clippings: Array(WidgetClipping.samples.dropFirst()))
+    ClipboardEntry(date: .now, count: 24, clippings: Array(WidgetClipping.samples.dropFirst(3)), sourceName: "Palette")
 }
