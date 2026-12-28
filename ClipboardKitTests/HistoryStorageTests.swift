@@ -373,7 +373,7 @@ final class HistoryStorageTests: XCTestCase
 
         // A document's name is text too, but the document is what was copied.
         try await self.save(["public.utf8-plain-text": Data("Report.pdf".utf8), "com.adobe.pdf": Data("%PDF".utf8)])
-        pasteboard.copy(try XCTUnwrap(self.items().first { $0.contentText == "Report.pdf" }), asPlainText: true)
+        pasteboard.copy(try XCTUnwrap(self.items().first { !$0.files.isEmpty }), asPlainText: true)
         XCTAssertEqual(pasteboard.data(forPasteboardType: "com.adobe.pdf"), Data("%PDF".utf8))
     }
 
