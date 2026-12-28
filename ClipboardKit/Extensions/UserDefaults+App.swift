@@ -212,6 +212,12 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Whether copying a clipping leaves the formatting of its text behind.
+    @objc dynamic var copiesPlainText: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     /// Until when nothing is saved. The distant future means until the person resumes.
     @objc dynamic var savingPauseEndDate: Date? {
         get { self.object(forKey: #function) as? Date }

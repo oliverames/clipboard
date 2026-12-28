@@ -381,6 +381,7 @@ struct CloudSettingsView: View
 struct CategorySettingsView: View
 {
     @State private var usesSmartCategories = UserDefaults.shared.usesSmartCategories
+    @State private var copiesPlainText = UserDefaults.shared.copiesPlainText
 
     var body: some View {
         Form {
@@ -395,7 +396,14 @@ struct CategorySettingsView: View
             } footer: {
                 Text("Your own changes for Copy As, such as finding and replacing text.")
             }
+
+            Section {
+                Toggle("Always Copy Plain Text", isOn: self.$copiesPlainText)
+            } footer: {
+                Text("Leaves fonts, colors and other formatting behind when you copy a clipping from Clipboard, its keyboard or its widget. The clipping keeps them, and Copy As has With Formatting for when you need them.")
+            }
         }
+        .onChange(of: self.copiesPlainText) { _, value in UserDefaults.shared.copiesPlainText = value }
         .onChange(of: self.usesSmartCategories) { _, value in
             UserDefaults.shared.usesSmartCategories = value
             SmartCategorizer.shared.run()

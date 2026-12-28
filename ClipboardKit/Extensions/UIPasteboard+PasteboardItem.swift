@@ -41,16 +41,20 @@ public extension UIPasteboard
         self.setItems([item])
     }
 
-    func copy(_ pasteboardItem: PasteboardItem) { self.copy([pasteboardItem]) }
+    func copy(_ pasteboardItem: PasteboardItem, asPlainText: Bool = UserDefaults.shared.copiesPlainText) { self.copy([pasteboardItem], asPlainText: asPlainText) }
 
     /// Copies everything in the clippings, one after another, in every format they have.
-    func copy(_ pasteboardItems: [PasteboardItem])
+    ///
+    /// - Parameter asPlainText: Whether text leaves its formatting behind. Links, images and documents stay what they are.
+    func copy(_ pasteboardItems: [PasteboardItem], asPlainText: Bool = UserDefaults.shared.copiesPlainText)
     {
         defer { pasteboardItems.forEach { DatabaseManager.shared.deleteAfterCopying($0) } }
 
         guard pasteboardItems.contains(where: { $0.representations.contains { $0.type == .document } }) else
         {
             return self.setItems(pasteboardItems.flatMap(\.representationsByItem).map { (representations) in
+                if asPlainText, let item = representations.plainTextItem { return item }
+
                 var item = representations.reduce(into: [:]) { $0[$1.uti] = $1.pasteboardValue }
                 item[UTI.clipping] = [:]
                 return item
@@ -85,6 +89,18 @@ public extension PasteboardItem
             itemProvider.registerDataRepresentation(forTypeIdentifier: UTI.clipping, visibility: .all) { $0(Data(), nil); return nil }
             return itemProvider
         }
+    }
+}
+
+private extension Array where Element == PasteboardItemRepresentation
+{
+    /// Text without its formatting, along with its link if it has one. Nil if it isn't text, or has a picture.
+    var plainTextItem: [String: Any]? {
+        guard !self.contains(where: \.type.isFile), let text = (self.first { $0.type == .text } ?? self.first { $0.type == .attributedText })?.stringValue else { return nil }
+
+        var item: [String: Any] = [UTType.utf8PlainText.identifier: text, UTI.clipping: [:]]
+        if let link = self.first(where: { $0.type == .url }) { item[link.uti] = link.pasteboardValue }
+        return item
     }
 }
 

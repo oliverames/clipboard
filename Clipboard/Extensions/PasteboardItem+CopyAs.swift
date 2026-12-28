@@ -168,7 +168,15 @@ extension PasteboardItem
 
         if self.representations.contains(where: { $0.type == .attributedText })
         {
-            actions.append(action(NSLocalizedString("Plain Text", comment: ""), "text.alignleft", text))
+            if UserDefaults.shared.copiesPlainText
+            {
+                actions.append(UIAction(title: NSLocalizedString("With Formatting", comment: ""), image: UIImage(systemName: "textformat")) { _ in
+                    UIPasteboard.general.copy(self, asPlainText: false)
+                    onCopy?()
+                })
+            }
+            else { actions.append(action(NSLocalizedString("Plain Text", comment: ""), "text.alignleft", text)) }
+
             if let markdown, !markdown.isEmpty
             {
                 actions.append(action(NSLocalizedString("Markdown", comment: ""), "number", markdown))

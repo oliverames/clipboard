@@ -381,6 +381,27 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(pasteboard.data(forPasteboardType: "com.example.cells"), Data("=A1".utf8))
     }
 
+    @MainActor func testCopyingPlainTextLeavesOnlyTheFormattingBehind() async throws
+    {
+        try await self.save(["public.utf8-plain-text": Data("Bold".utf8), "public.html": Data("<b>Bold</b>".utf8), "com.example.cells": Data("=A1".utf8)])
+
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        let item = try XCTUnwrap(self.items().first)
+
+        pasteboard.copy(item, asPlainText: true)
+        XCTAssertEqual(pasteboard.string, "Bold")
+        XCTAssertEqual(Set(pasteboard.types), ["public.utf8-plain-text", UTI.clipping])
+
+        pasteboard.copy(item, asPlainText: false)
+        XCTAssertNotNil(pasteboard.data(forPasteboardType: "public.html"))
+
+        // A document's name is text too, but the document is what was copied.
+        try await self.save(["public.utf8-plain-text": Data("Report.pdf".utf8), "com.adobe.pdf": Data("%PDF".utf8)])
+        pasteboard.copy(try XCTUnwrap(self.items().first { !$0.files.isEmpty }), asPlainText: true)
+        XCTAssertEqual(pasteboard.data(forPasteboardType: "com.adobe.pdf"), Data("%PDF".utf8))
+    }
+
     @MainActor func testEveryItemOfACopyIsKept() async throws
     {
         try await self.save(items: ["One", "Two"].map { ["public.utf8-plain-text": Data($0.utf8)] })
