@@ -18,6 +18,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
     /// The clipping tapped in the widget, until it's copied.
     private var requestedClippingURL: URL?
 
+    /// Whether the Save Current Copy control opened the app, until the copy is saved.
+    private var isSaveRequested = false
+    private var saveObservation: NSObjectProtocol?
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions)
     {
         // Use this method to optionally configure and attach the UIWindow `window` to the provided UIWindowScene `scene`.
@@ -31,6 +35,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
             self.window?.rootViewController = LibrarySplitViewController(compactNavigationController: navigationController)
         }
         
+        self.saveObservation = NotificationCenter.default.addObserver(forName: SaveCurrentCopyIntent.didRequestSave, object: nil, queue: .main) { [weak self] _ in
+            guard let self, UserDefaults.shared.hasCompletedOnboarding else { return }
+            self.isSaveRequested = true
+            if self.window?.windowScene?.activationState == .foregroundActive { self.saveCurrentCopy() }
+        }
+
         if let context = connectionOptions.urlContexts.first
         {
             self.open(context)
@@ -55,6 +65,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // Sort what was copied while the app was away.
         DatabaseManager.shared.prepare { (result) in
             guard case .success = result else { return }
+            DatabaseManager.shared.scheduleDeletions()
             DispatchQueue.main.async { SmartCategorizer.shared.run() }
         }
 
@@ -67,6 +78,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         // Demo runs are for screenshots, so keep the paste alert off the screen.
         guard !DemoClippings.isRequested else { return }
         #endif
+
+        guard !self.isSaveRequested else { return self.saveCurrentCopy() }
 
         // The store is still loading when this is a fresh launch, so wait for it.
         DatabaseManager.shared.prepare { (result) in
@@ -180,6 +193,8 @@ private extension SceneDelegate
 
     func saveCurrentCopy()
     {
+        self.isSaveRequested = false
+
         DatabaseManager.shared.prepare { (result) in
             guard case .success = result else { return }
 

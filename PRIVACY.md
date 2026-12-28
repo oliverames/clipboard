@@ -2,7 +2,7 @@
 
 Ames Consulting, LLC develops Clipboard. Clipboard has no accounts, no sync, no advertising and no analytics, and it does not sell personal information or use diagnostic information for cross-app tracking.
 
-Your clipboard history stays on your iPhone, in an App Group container shared by the app and its extensions. Location access only keeps Clipboard running in the background, and your location is never saved or sent anywhere. Clippings are sorted into categories by Apple's on-device model, so their contents stay on your iPhone. Copies an app marks as private are skipped when iOS shows Clipboard the mark. Copies saved through Shortcuts don't carry it, so pause saving before you copy a password. Link previews contact the page you copied and download its icon and photo, and App Store icons come from Apple's iTunes Search API. Turn off link previews in Settings to stop those requests.
+Your clipboard history stays on your iPhone, in an App Group container shared by the app and its extensions. Location access only keeps Clipboard running in the background, and your location is never saved or sent anywhere. Clippings are sorted into categories by Apple's on-device model, so their contents stay on your iPhone. The words in copied images are also read on your iPhone, and saved with the image so search can find it. Copies an app marks as private are skipped when iOS shows Clipboard the mark. Copies saved through Shortcuts don't carry it, so pause saving before you copy a password. Link previews contact the page you copied, without known tracking parameters, and download its icon and photo, and App Store icons come from Apple's iTunes Search API. Turn off link previews in Settings to stop those requests.
 
 ## Crash reports
 
@@ -16,4 +16,4 @@ The capture ledger behind Settings > Diagnostics is separate. It is on unless yo
 
 Sentry handles the reports it receives under its [privacy policy](https://sentry.io/privacy/), and Ames Consulting controls the data submitted to its Sentry project. Contact [Ames Consulting](https://ames.consulting/contact/) with questions about received reports.
 
-Effective December 26, 2026.
+Effective December 27, 2026.

@@ -71,6 +71,18 @@ public class PasteboardItemRepresentation: NSManagedObject
     @NSManaged private var string: String?
     @NSManaged private var url: URL?
     
+    /// Takes the trackers out of the link this holds, if it holds nothing else. Returns whether there were any.
+    func cleanLink() -> Bool
+    {
+        guard let link = LinkPreviewStore.linkURL(for: self) else { return false }
+
+        let cleanLink = LinkCleaner.clean(link)
+        guard cleanLink != link else { return false }
+
+        if self.type == .url { self.url = cleanLink } else { self.string = cleanLink.absoluteString }
+        return true
+    }
+
     /* Relationships */
     @NSManaged public var item: PasteboardItem?
     @NSManaged private var preferringItem: PasteboardItem? // Inverse of PasteboardItem.preferredRepresentation.

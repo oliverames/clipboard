@@ -70,6 +70,8 @@ struct SaveClipboardIntent: AppIntent
             return .result(dialog: "There was only empty text on the clipboard, so nothing was saved.")
         }
 
+        // Felt when the Action button runs this.
+        await MainActor.run { Haptics.success() }
         return .result(dialog: "Saved the clipboard to Clipboard.")
     }
 }

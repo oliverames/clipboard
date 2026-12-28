@@ -11,7 +11,7 @@
 <p align="center">
   <code>iOS 27.2+</code> &bull;
   <code>History stays on device</code> &bull;
-  <code>16 Copy As transforms</code>
+  <code>26 Copy As formats</code>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 
 ### Browse
 - **List or grid.** Read the history as a list, or as a grid of cards that preview text, links, and images.
-- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, and its size, category, and lists. Documents and sets of images open in Quick Look.
+- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, Live Text in images, and its size, category, and lists. Documents and sets of images open in Quick Look.
 - **Context menus and swipes.** Touch and hold a clipping to copy, transform, share, favorite, pin, or file it. Swipe to copy, pin, favorite, or trash.
 
 ### Organize
@@ -50,15 +50,18 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
 - **Lists.** Group related clippings into named lists.
 - **Filters.** Chips above the history show only text, rich text, images, links, code, or documents.
-- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents.
+- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents. It also finds images by the words in them.
 - **Trash.** Deleted clippings move to Trash. Restore them, or empty Trash when you're done.
 - **Older clippings.** The history keeps up to 500 clippings. Ones past your limit stay in Older Clippings for up to 30 days, or until they take more than 200 MB, and you can restore them.
 
 ### Use
-- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, and Remove Duplicate Lines.
-- **Keyboard.** A keyboard extension lists recent clippings. Pick one to copy it back to the clipboard, then paste it into any app.
+- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, and dates to and from Unix time. An image has Copy Text from Image.
+- **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard. Tap an image, or a clipping's copy button, to copy it.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping. The second action is off until you turn on Allow Shortcuts Access, and it requires an unlocked device.
 - **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.
+- **Control Center.** One control pauses saving for 10 minutes without opening the app. Another opens Clipboard and saves the current copy. Both also work on the Lock Screen and the Action button.
+- **Clean links.** An optional setting takes trackers such as `utm_source` and `fbclid` out of a copied link before it's saved.
+- **Sign-in codes.** An optional setting keeps a code for 5 minutes, or until you copy it from Clipboard, and then deletes it without putting it in the Trash. Clear Last 15 Minutes in Settings deletes what you just copied.
 - **Settings.** Choose how many clippings to keep, choose how copies from other apps are saved, turn link previews on or off, and reopen the setup guide.
 
 ## How capture works
@@ -96,7 +99,7 @@ The widget is optional. The small size shows how many clippings you have. The me
 - Clipboard history stays on your device, in an App Group container shared by the app and its extensions.
 - Clipboard has no accounts, no sync, and no analytics. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links or file names, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
 - Location access only keeps Clipboard running in the background. Your location is never saved or sent anywhere.
-- Smart categories use Apple's on-device model, so nothing you copy leaves your iPhone to be sorted. You can turn them off in Settings.
+- Smart categories use Apple's on-device model, so nothing you copy leaves your iPhone to be sorted. You can turn them off in Settings. The words in images are read on your iPhone too.
 - Link previews contact the page you copied. For App Store icons, Clipboard searches Apple's iTunes Search API for the site's brand name, such as "github", and downloads the icon. Turn off link previews in Settings to stop these requests.
 
 ## Building from source

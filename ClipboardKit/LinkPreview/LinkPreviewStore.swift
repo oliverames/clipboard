@@ -221,9 +221,11 @@ private extension LinkPreviewStore
     {
         let metadataProvider = LPMetadataProvider()
         metadataProvider.timeout = 10
-        let metadata = try? await metadataProvider.startFetchingMetadata(for: url)
+        // Reading the page shouldn't tell the site who shared it.
+        let address = LinkCleaner.clean(url)
+        let metadata = try? await metadataProvider.startFetchingMetadata(for: address)
 
-        let icon = await Self.loadIcon(for: url, systemIcon: metadata?.iconProvider)
+        let icon = await Self.loadIcon(for: address, systemIcon: metadata?.iconProvider)
         let photo = Self.isExtension ? nil : await Self.loadPhoto(from: metadata?.imageProvider)
 
         // A refresh that finds nothing, such as without a connection, keeps what an older one found.

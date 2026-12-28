@@ -10,7 +10,6 @@
 import UIKit
 import CoreData
 import FoundationModels
-import Vision
 
 import ClipboardKit
 
@@ -85,13 +84,16 @@ final class SmartCategorizer
         }
     }
 
-    /// Sorts every clipping that hasn't been sorted. Safe to call often: a pass already under way picks up new clippings.
+    /// Reads the words in every image that hasn't been read, and sorts every clipping that hasn't been sorted. Safe to call often: a pass already under way picks up new clippings.
     func run()
     {
-        guard self.task == nil, UserDefaults.shared.usesSmartCategories, DatabaseManager.shared.isStarted else { return }
+        guard self.task == nil, DatabaseManager.shared.isStarted else { return }
 
         self.task = Task {
+            // The words in an image also say what it's about. Copies can arrive while the rest are sorted.
+            await ImageTextReader.readAll()
             await self.sortAll()
+            await ImageTextReader.readAll()
             self.task = nil
         }
     }
@@ -103,7 +105,7 @@ private extension SmartCategorizer
     enum Subject
     {
         case link(URL)
-        case image(Data)
+        case image(Data, words: String?)
         case text(String)
     }
 
@@ -188,7 +190,7 @@ private extension SmartCategorizer
                 else if item.preferredRepresentation?.type == .image, let data = item.preferredRepresentation?.dataValue
                 {
                     // Images are large, so only the ones the model takes next are kept.
-                    if batch.subjects.count < Self.modelBatchSize { batch.subjects.append((item.objectID, .image(data))) }
+                    if batch.subjects.count < Self.modelBatchSize { batch.subjects.append((item.objectID, .image(data, words: item.recognizedText))) }
                 }
                 else if let text = item.contentText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 {
@@ -245,12 +247,14 @@ private extension SmartCategorizer
 
         switch subject
         {
-        case .image(let data):
+        case .image(let data, let words):
             guard let image = UIImage(data: data),
                   let thumbnail = await image.byPreparingThumbnail(ofSize: image.size.fitting(1_024))?.cgImage else { return nil }
 
             // With no words to go on, the model still picks a label, such as a note for an app icon.
-            guard await thumbnail.hasReadableText else { return nil }
+            let text: String
+            if let words { text = words } else { text = await ImageTextReader.text(in: thumbnail) }
+            guard text.hasReadableWords else { return nil }
 
             return try await session.respond(generating: CategoryChoice.self, options: options) {
                 "Copied image:"
@@ -285,16 +289,11 @@ private extension URL
     }
 }
 
-private extension CGImage
+private extension String
 {
-    /// Whether the image holds enough words to say what it's about, rather than a stray letter or a logo.
-    var hasReadableText: Bool {
-        get async {
-            guard let observations = try? await RecognizeTextRequest().perform(on: self) else { return false }
-
-            let text = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-            return text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).filter { $0.count >= 2 }.count >= 3
-        }
+    /// Whether an image's text is enough to say what it's about, rather than a stray letter or a logo.
+    var hasReadableWords: Bool {
+        self.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).filter { $0.count >= 2 }.count >= 3
     }
 }
 

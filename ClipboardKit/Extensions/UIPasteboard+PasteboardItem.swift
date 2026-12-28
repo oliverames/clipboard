@@ -7,6 +7,7 @@
 //
 
 import UIKit
+import UniformTypeIdentifiers
 
 public extension UIPasteboard
 {
@@ -25,8 +26,16 @@ public extension UIPasteboard
         }
     }
 
+    /// Copies text that came from a clipping. The marker keeps it out of the history, now and the next time the app opens.
+    func copyResult(_ text: String)
+    {
+        self.setItems([[UTType.utf8PlainText.identifier: text, UTI.clipping: [:]]])
+    }
+
     func copy(_ pasteboardItem: PasteboardItem)
     {
+        defer { DatabaseManager.shared.deleteAfterCopying(pasteboardItem) }
+
         let items = Dictionary(grouping: pasteboardItem.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
 
         guard pasteboardItem.representations.contains(where: { $0.type == .document }) else

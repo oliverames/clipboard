@@ -570,7 +570,9 @@ private extension HistoryViewController
             {
                 autoreleasepool {
                     let item = try? context.existingObject(with: objectID) as? PasteboardItem
-                    searchTexts[objectID] = item.flatMap { $0.linkURL?.absoluteString ?? $0.contentText ?? $0.filesTitle } ?? ""
+                    searchTexts[objectID] = item.map { (item) in
+                        [item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle, item.recognizedText].compactMap { $0 }.joined(separator: "\n")
+                    } ?? ""
                 }
             }
 
@@ -1487,6 +1489,14 @@ private extension HistoryViewController
             copyActions.append(copyAsMenu)
         }
 
+        if let text = item.recognizedText, item.hasRecognizedText
+        {
+            copyActions.append(UIAction(title: NSLocalizedString("Copy Text from Image", comment: ""), image: UIImage(systemName: "text.viewfinder")) { [weak self] _ in
+                UIPasteboard.general.copyResult(text)
+                self?.confirm(NSLocalizedString("Text Copied", comment: ""))
+            })
+        }
+
         copyActions.append(UIAction(title: NSLocalizedString("Share…", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
             self?.share(item, from: sourceView)
         })
@@ -1821,9 +1831,10 @@ private extension HistoryViewController
             self.select(collection: .favorites)
         case "search":
             self.navigationItem.searchController?.isActive = true
-            self.navigationItem.searchController?.searchBar.text = "brown"
+            self.navigationItem.searchController?.searchBar.text = UserDefaults.standard.string(forKey: "ClipboardDemoSearch") ?? "brown"
         case "detail-text": showDetail { $0.contentText?.hasPrefix("Here's") == true }
         case "detail-image": showDetail { $0.preferredRepresentation?.type == .image }
+        case "detail-screenshot": showDetail { $0.hasRecognizedText }
         case "detail-link": showDetail { $0.linkURL != nil }
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
         case "detail-document": showDetail { $0.preferredRepresentation?.type == .document }

@@ -77,6 +77,9 @@ struct SettingsView: View
     @State private var notificationAdvice: String?
     @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
     @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
+    @State private var deletesSignInCodes = UserDefaults.shared.deletesSignInCodes
+    @State private var cleansLinks = UserDefaults.shared.cleansLinks
+    @State private var isClearingRecent = false
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -215,6 +218,13 @@ struct SettingsView: View
                     } label: {
                         Label("Keep Clippings", systemImage: "clock")
                     }
+
+                    Button("Clear Last 15 Minutes", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90", role: .destructive) { self.isClearingRecent = true }
+                        .confirmationDialog("Delete What You Copied in the Last 15 Minutes?", isPresented: self.$isClearingRecent, titleVisibility: .visible) {
+                            Button("Delete", role: .destructive, action: self.clearRecentClippings)
+                        } message: {
+                            Text("Pinned clippings, favorites and clippings in a list stay. You can't undo this.")
+                        }
                 } header: {
                     Text("History")
                 } footer: {
@@ -225,8 +235,20 @@ struct SettingsView: View
                     Toggle(isOn: self.$skipsLikelySecrets) {
                         Label("Skip Passwords and Codes", systemImage: "key")
                     }
+
+                    Toggle(isOn: self.$deletesSignInCodes) {
+                        Label("Keep Sign-In Codes for 5 Minutes", systemImage: "timer")
+                    }
                 } footer: {
-                    Text("Doesn't save text that looks like a password, a key or a sign-in code. It's a guess: it catches most random passwords and codes but not ones made of plain words, and it can skip other text by mistake. Copies an app marks as private are always skipped when iOS shows the mark, but Shortcuts doesn't pass it on.")
+                    Text("Doesn't save text that looks like a password, a key or a sign-in code. It's a guess: it catches most random passwords and codes but not ones made of plain words, and it can skip other text by mistake. Copies an app marks as private are always skipped when iOS shows the mark, but Shortcuts doesn't pass it on.\n\nWith the second switch on, a sign-in code is saved, then deleted after 5 minutes or when you copy it from Clipboard. It never goes to the Trash. Pin it to keep it.")
+                }
+
+                Section {
+                    Toggle(isOn: self.$cleansLinks) {
+                        Label("Clean Copied Links", systemImage: "eraser")
+                    }
+                } footer: {
+                    Text("Removes the parts of a link that track who shared it before saving it. What's on the clipboard doesn't change until you copy the link from here.")
                 }
 
                 Section {
@@ -317,6 +339,12 @@ struct SettingsView: View
         .onChange(of: self.skipsLikelySecrets) { _, value in
             UserDefaults.shared.skipsLikelySecrets = value
         }
+        .onChange(of: self.deletesSignInCodes) { _, value in
+            UserDefaults.shared.deletesSignInCodes = value
+        }
+        .onChange(of: self.cleansLinks) { _, value in
+            UserDefaults.shared.cleansLinks = value
+        }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value
         }
@@ -370,6 +398,23 @@ struct SettingsView: View
             await CopyNotifier.shared.turnOnNotifications()
             await self.updateNotificationStatus()
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+        }
+    }
+
+    private func clearRecentClippings()
+    {
+        let context = DatabaseManager.shared.persistentContainer.viewContext
+
+        do
+        {
+            try DatabaseManager.shared.markForDeletion(copiedSince: Date().addingTimeInterval(-15 * 60), in: context)
+            try DatabaseManager.shared.saveViewContext(canUndo: false)
+            DatabaseManager.shared.purge()
+            Haptics.warning()
+        }
+        catch
+        {
+            Diagnostics.shared.log("Failed to clear recent clippings: \(error)")
         }
     }
 

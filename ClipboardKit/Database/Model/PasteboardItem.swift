@@ -40,8 +40,8 @@ public class PasteboardItem: NSManagedObject, Identifiable
     /// What the person wrote about the clipping.
     @NSManaged public var note: String?
 
-    /// When the clipping deletes itself, as a sign-in code does. Nil for the ones that stay.
-    @NSManaged public var deletionDate: Date?
+    /// When the clipping deletes itself, as a sign-in code does. Nil for the ones that stay. See `scheduledDeletionDate`.
+    @NSManaged var deletionDate: Date?
 
     /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
     @NSManaged public var categoryName: String?
@@ -105,6 +105,19 @@ public class PasteboardItem: NSManagedObject, Identifiable
     {
         for (index, representation) in representations.enumerated() { representation.orderIndex = Int16(clamping: index) }
         self._representations = NSSet(array: representations)
+    }
+
+    /// Takes the trackers out of a copied link. Formatted text would still have them, so it goes.
+    func cleanLinks()
+    {
+        guard self.linkURL != nil else { return }
+
+        let cleaned = self.representations.filter { $0.cleanLink() }
+        guard !cleaned.isEmpty else { return }
+
+        let formatted = self.representations.filter { $0.type == .attributedText }
+        self.setRepresentations(self.representations.filter { !formatted.contains($0) })
+        formatted.forEach { self.managedObjectContext?.delete($0) }
     }
 
     /// Whether a URL is only copied text with its spaces encoded. A real address has no spaces to encode.
@@ -209,6 +222,23 @@ public class PasteboardItem: NSManagedObject, Identifiable
 
 public extension PasteboardItem
 {
+    /// How long a sign-in code stays.
+    static let signInCodeLifetime: TimeInterval = 5 * 60
+
+    /// When the clipping deletes itself. Pinning it, making it a favorite or adding it to a list keeps it.
+    var scheduledDeletionDate: Date? {
+        (self.isPinned || self.isFavorite || !self.lists.isEmpty) ? nil : self.deletionDate
+    }
+
+    /// Clippings that delete themselves, and that nothing keeps.
+    internal static let scheduledDeletionFormat = "deletionDate != nil AND isPinned == NO AND isFavorite == NO AND lists.@count == 0"
+
+    /// Whether the clipping was deleted, so its properties can't be read any more.
+    var isGone: Bool { self.managedObjectContext == nil || self.isDeleted }
+
+    /// Whether the clipping's image has been read and has words to copy.
+    var hasRecognizedText: Bool { self.recognizedText?.isEmpty == false }
+
     /// How many items were copied together, such as several photos.
     var itemCount: Int { (self.representations.map { Int($0.itemIndex) }.max() ?? 0) + 1 }
 
@@ -226,7 +256,8 @@ public extension PasteboardItem
     class func historyFetchRequest() -> NSFetchRequest<PasteboardItem>
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate == nil", #keyPath(PasteboardItem.isMarkedForDeletion))
+        // A code that's due is out of sight even if nothing has run to delete it.
+        fetchRequest.predicate = NSPredicate(format: "%K == NO AND trashedDate == nil AND expiredDate == nil AND NOT (\(self.scheduledDeletionFormat) AND deletionDate <= %@)", #keyPath(PasteboardItem.isMarkedForDeletion), Date() as NSDate)
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.isPinned, ascending: false), NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
         return fetchRequest
     }
@@ -275,6 +306,8 @@ public extension Collection where Element == PasteboardItem
         var count = 0
 
         return self.filter { (item) in
+            // The fetch may have run before a code was due.
+            if let deletionDate = item.scheduledDeletionDate, deletionDate <= Date() { return false }
             guard !item.isPinned else { return true }
             count += 1
             return count <= limit || item.isFavorite || !item.lists.isEmpty

@@ -21,12 +21,26 @@ private protocol RSTApplication: AnyObject
 
 public struct Keyboard: View
 {
+    private enum Tab: Hashable
+    {
+        case recent
+        case pinned
+        case favorites
+        case list(NSManagedObjectID)
+    }
+
     private let inputViewController: UIInputViewController?
     private let needsInputModeSwitchKey: Bool
     private let hasFullAccess: Bool
 
     @FetchRequest(fetchRequest: PasteboardItem.historyFetchRequest())
     private var pasteboardItems: FetchedResults<PasteboardItem>
+
+    @FetchRequest(entity: ClippingList.entity(), sortDescriptors: [NSSortDescriptor(key: "name", ascending: true, selector: #selector(NSString.localizedStandardCompare(_:)))])
+    private var lists: FetchedResults<ClippingList>
+
+    @State
+    private var tab = Tab.recent
 
     @Environment(\.horizontalSizeClass)
     private var horizontalSizeClass
@@ -73,15 +87,19 @@ public struct Keyboard: View
             }
             else
             {
-                List(self.pasteboardItems.withinHistoryLimit, id: \.objectID) { (pasteboardItem) in
+                let items = self.visibleItems
+
+                List(items, id: \.objectID) { (pasteboardItem) in
+                    // An image can't be typed, so a tap copies it.
+                    let canInsert = pasteboardItem.contentText != nil
+
                     HStack(spacing: 4) {
-                        Button(action: { self.paste(pasteboardItem) }) {
+                        Button(action: { canInsert ? self.insert(pasteboardItem) : self.copy(pasteboardItem) }) {
                             ClippingCell(pasteboardItem: pasteboardItem)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Inserts this clipping.")
-                        .disabled(pasteboardItem.contentText == nil)
+                        .accessibilityHint(canInsert ? "Inserts this clipping." : "Copies this clipping.")
 
                         Button(action: { self.copy(pasteboardItem) }) {
                             Image(systemName: "doc.on.doc")
@@ -94,8 +112,10 @@ public struct Keyboard: View
                     }
                     .listRowBackground(Color.clear)
                     .contextMenu {
-                        Button("Insert", systemImage: "text.insert") { self.paste(pasteboardItem) }
-                            .disabled(pasteboardItem.contentText == nil)
+                        if canInsert
+                        {
+                            Button("Insert", systemImage: "text.insert") { self.insert(pasteboardItem) }
+                        }
                         Button("Copy", systemImage: "doc.on.doc") { self.copy(pasteboardItem) }
                     }
                 }
@@ -106,6 +126,10 @@ public struct Keyboard: View
                 // Only the scrolling list extends under the bottom edge. Horizontal safe area stays honored
                 // so row content (including the trailing Copy button) clears any reserved region on iPhone Duo.
                 .ignoresSafeArea(.container, edges: .bottom)
+                .overlay {
+                    if items.isEmpty { ContentUnavailableView("No Clippings Here", systemImage: "tray") }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) { self.tabBar }
             }
 
             if self.needsInputModeSwitchKey
@@ -129,12 +153,59 @@ public struct Keyboard: View
 
 private extension Keyboard
 {
-    func paste(_ pasteboardItem: PasteboardItem)
+    /// Pins and favorites past the history limit are kept, so they're all here.
+    var visibleItems: [PasteboardItem] {
+        let items = self.pasteboardItems.withinHistoryLimit
+        switch self.tab
+        {
+        case .recent: return items
+        case .pinned: return items.filter(\.isPinned)
+        case .favorites: return items.filter(\.isFavorite)
+        case .list(let objectID): return items.filter { $0.lists.contains { $0.objectID == objectID } }
+        }
+    }
+
+    var tabBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                self.tabButton("Recent", systemImage: "clock", tab: .recent)
+                self.tabButton("Pinned", systemImage: "pin", tab: .pinned)
+                self.tabButton("Favorites", systemImage: "star", tab: .favorites)
+
+                ForEach(self.lists, id: \.objectID) { list in
+                    self.tabButton(list.name, systemImage: "list.bullet", tab: .list(list.objectID))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func tabButton(_ title: String, systemImage: String, tab: Tab) -> some View
+    {
+        let isSelected = (self.tab == tab)
+
+        return Button { self.tab = tab } label: {
+            Label(LocalizedStringKey(title), systemImage: systemImage)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 36)
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .background(isSelected ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Types the clipping without touching what's on the clipboard.
+    func insert(_ pasteboardItem: PasteboardItem)
     {
         guard let text = pasteboardItem.contentText else { return }
 
-        self.copy(pasteboardItem)
-
+        self.feedbackTrigger += 1
         self.paste(text)
     }
 

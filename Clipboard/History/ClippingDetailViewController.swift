@@ -9,6 +9,7 @@
 import UIKit
 import SwiftUI
 import QuickLook
+import VisionKit
 import Combine
 import CoreData
 
@@ -83,10 +84,15 @@ private extension ClippingDetailViewController
     func updateBarItems()
     {
         let item = self.pasteboardItem
-        guard item.managedObjectContext != nil, !item.isDeleted else { return }
+        guard !item.isGone else
+        {
+            // A sign-in code deletes itself, even while it's on screen.
+            if self.navigationController?.topViewController === self { self.navigationController?.popViewController(animated: true) }
+            return
+        }
 
         // Replacing the buttons closes an open menu, so only do it for a reason.
-        let barState = [item.isFavorite, item.isPinned, self.isTrashed]
+        let barState = [item.isFavorite, item.isPinned, self.isTrashed, item.hasRecognizedText]
         guard barState != self.barState else { return }
         self.barState = barState
 
@@ -141,6 +147,15 @@ private extension ClippingDetailViewController
             {
                 let copyAsButton = UIBarButtonItem(title: NSLocalizedString("Copy As", comment: ""), image: UIImage(systemName: "wand.and.sparkles"), target: nil, action: nil, menu: copyAsMenu)
                 items.append(copyAsButton)
+            }
+
+            if item.hasRecognizedText
+            {
+                items.append(UIBarButtonItem(title: NSLocalizedString("Copy Text from Image", comment: ""), image: UIImage(systemName: "text.viewfinder"), primaryAction: UIAction { [weak self] _ in
+                    guard let self, let text = self.pasteboardItem.recognizedText else { return }
+                    UIPasteboard.general.copyResult(text)
+                    self.confirm(NSLocalizedString("Text Copied", comment: ""))
+                }))
             }
 
             items.append(copyButton)
@@ -243,6 +258,12 @@ struct ClippingDetailView: View
     private static let displayLimit = 20_000
 
     var body: some View {
+        // Its details are gone with it, while this screen is still closing.
+        if !self.item.isGone { self.page }
+    }
+
+    @ViewBuilder
+    private var page: some View {
         let kind = ClippingKind(self.item)
 
         ScrollView {
@@ -467,6 +488,11 @@ struct ClippingDetailView: View
             details.append((NSLocalizedString("Category", comment: ""), category.title))
         }
 
+        if let deletionDate = self.item.scheduledDeletionDate
+        {
+            details.append((NSLocalizedString("Deleted At", comment: "When the clipping deletes itself"), deletionDate.formatted(date: .omitted, time: .shortened)))
+        }
+
         if !self.item.lists.isEmpty
         {
             let names = self.item.lists.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -557,15 +583,66 @@ private struct FullImage: View
             .overlay {
                 if let image = self.image
                 {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
+                    LiveTextImage(image: image)
                 }
             }
             .task(id: self.file.objectID) {
                 guard let data = self.file.dataValue, let image = UIImage(data: data) else { return }
                 self.image = await image.byPreparingForDisplay() ?? image
             }
+    }
+}
+
+/// An image whose text can be selected, and whose links, phone numbers and codes can be tapped.
+private struct LiveTextImage: UIViewRepresentable
+{
+    var image: UIImage
+
+    func makeUIView(context: Context) -> UIImageView
+    {
+        let imageView = UIImageView()
+        imageView.contentMode = .scaleAspectFit
+        imageView.isUserInteractionEnabled = true
+        imageView.addInteraction(context.coordinator.interaction)
+        return imageView
+    }
+
+    func updateUIView(_ imageView: UIImageView, context: Context)
+    {
+        guard imageView.image !== self.image else { return }
+        imageView.image = self.image
+        context.coordinator.analyze(self.image)
+    }
+
+    /// The view fills the space the image's proportions leave it, rather than asking for one point per pixel.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIImageView, context: Context) -> CGSize?
+    {
+        proposal.replacingUnspecifiedDimensions(by: self.image.size)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor final class Coordinator
+    {
+        let interaction = ImageAnalysisInteraction()
+
+        private static let analyzer = ImageAnalyzer()
+        private var task: Task<Void, Never>?
+
+        func analyze(_ image: UIImage)
+        {
+            self.task?.cancel()
+            self.interaction.analysis = nil
+            guard ImageAnalyzer.isSupported else { return }
+
+            self.task = Task { [interaction] in
+                let analysis = try? await Self.analyzer.analyze(image, configuration: .init([.text, .machineReadableCode]))
+                guard !Task.isCancelled, let analysis else { return }
+
+                interaction.analysis = analysis
+                interaction.preferredInteractionTypes = .automatic
+            }
+        }
     }
 }
 

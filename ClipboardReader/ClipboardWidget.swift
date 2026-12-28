@@ -287,6 +287,8 @@ struct ClipboardWidgetBundle: WidgetBundle
     var body: some Widget
     {
         ClipboardWidget()
+        PauseSavingControl()
+        SaveCopyControl()
     }
 }
 
@@ -323,6 +325,8 @@ enum ClipboardStore
                 let fetchRequest = PasteboardItem.historyFetchRequest()
                 fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
                 fetchRequest.fetchLimit = 3
+                // A sign-in code would stay on the Home Screen after it's deleted.
+                fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [fetchRequest.predicate!, NSPredicate(format: "deletionDate == nil")])
 
                 let clippings = ((try? context.fetch(fetchRequest)) ?? []).map { (item) in
                     let kind = ClippingKind(item, detectsCode: false)

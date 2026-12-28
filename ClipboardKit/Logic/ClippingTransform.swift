@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CryptoKit
 
 /// A one-tap text transformation that can be applied to a clipping.
 public enum ClippingTransform: CaseIterable
@@ -26,6 +27,14 @@ public enum ClippingTransform: CaseIterable
     case trimWhitespace
     case sortLines
     case removeDuplicateLines
+    case cleanLinks
+    case extractLinks
+    case extractEmails
+    case extractPhoneNumbers
+    case unixTimeToDate
+    case dateToUnixTime
+    case decodeJWT
+    case sha256
 
     /// A localized, human-readable name for menus and buttons.
     public var title: String
@@ -48,11 +57,19 @@ public enum ClippingTransform: CaseIterable
         case .trimWhitespace: return NSLocalizedString("Trim Whitespace", comment: "")
         case .sortLines: return NSLocalizedString("Sort Lines", comment: "")
         case .removeDuplicateLines: return NSLocalizedString("Remove Duplicate Lines", comment: "")
+        case .cleanLinks: return NSLocalizedString("Clean Link", comment: "")
+        case .extractLinks: return NSLocalizedString("Links Only", comment: "")
+        case .extractEmails: return NSLocalizedString("Email Addresses Only", comment: "")
+        case .extractPhoneNumbers: return NSLocalizedString("Phone Numbers Only", comment: "")
+        case .unixTimeToDate: return NSLocalizedString("Date from Unix Time", comment: "")
+        case .dateToUnixTime: return NSLocalizedString("Unix Time from Date", comment: "")
+        case .decodeJWT: return NSLocalizedString("Decoded JWT", comment: "")
+        case .sha256: return NSLocalizedString("SHA-256", comment: "")
         }
     }
 
     /// Returns the transformed text, or nil if the transform can't apply to this text
-    /// (invalid JSON, invalid Base64, or percent-encoding that can't be decoded).
+    /// (such as invalid JSON, or text with no links to extract).
     public func apply(to text: String) -> String?
     {
         switch self
@@ -77,6 +94,20 @@ public enum ClippingTransform: CaseIterable
                 var seen = Set<String>()
                 return lines.filter { seen.insert($0).inserted }
             }
+        case .cleanLinks: return Self.isScannable(text) ? LinkCleaner.clean(text) : nil
+        case .extractLinks: return Self.matches(of: .link, in: text) { $0.url?.scheme == "mailto" ? nil : $0.url?.absoluteString }
+        case .extractEmails:
+            return Self.matches(of: .link, in: text) { (match) in
+                guard let url = match.url, url.scheme == "mailto" else { return nil }
+                return URLComponents(url: url, resolvingAgainstBaseURL: false)?.path
+            }
+        case .extractPhoneNumbers: return Self.matches(of: .phoneNumber, in: text) { $0.phoneNumber }
+        case .unixTimeToDate: return Self.date(fromUnixTime: text)?.formatted(.iso8601)
+        case .dateToUnixTime:
+            guard let date = try? Date(text.trimmingCharacters(in: .whitespacesAndNewlines), strategy: .iso8601) else { return nil }
+            return String(Int(date.timeIntervalSince1970))
+        case .decodeJWT: return Self.jwtDecoded(text)
+        case .sha256: return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         }
     }
 }
@@ -85,6 +116,46 @@ private extension ClippingTransform
 {
     /// RFC 3986 unreserved characters. Everything else is percent-encoded, including "/" and "&".
     static let urlUnreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    /// Looking for links takes seconds in a very long text.
+    static func isScannable(_ text: String) -> Bool { text.utf16.count <= 200_000 }
+
+    /// What a data detector finds, each on its own line and only once.
+    static func matches(of type: NSTextCheckingResult.CheckingType, in text: String, _ value: (NSTextCheckingResult) -> String?) -> String?
+    {
+        guard self.isScannable(text), let detector = try? NSDataDetector(types: type.rawValue) else { return nil }
+
+        var seen = Set<String>()
+        let values = detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(value).filter { seen.insert($0).inserted }
+        return values.isEmpty ? nil : values.joined(separator: "\n")
+    }
+
+    /// Takes seconds or milliseconds between 2001 and 2100. Outside that, a number is more likely something else.
+    static func date(fromUnixTime text: String) -> Date?
+    {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count == 10 || text.count == 13, text.allSatisfy(\.isASCII), let number = Double(text) else { return nil }
+
+        let time = (text.count == 13) ? number / 1_000 : number
+        return (1_000_000_000 ..< 4_102_444_800).contains(time) ? Date(timeIntervalSince1970: time) : nil
+    }
+
+    /// The header and payload. The signature isn't checked.
+    static func jwtDecoded(_ text: String) -> String?
+    {
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+
+        let objects = parts.prefix(2).compactMap { (part) -> [String: Any]? in
+            let base64 = part.replacing("-", with: "+").replacing("_", with: "/")
+            let padding = String(repeating: "=", count: (4 - base64.count % 4) % 4)
+            return Data(base64Encoded: base64 + padding).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        }
+        guard objects.count == 2,
+              let output = try? JSONSerialization.data(withJSONObject: ["header": objects[0], "payload": objects[1]], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        return String(data: output, encoding: .utf8)
+    }
 
     static func titleCased(_ text: String) -> String
     {
