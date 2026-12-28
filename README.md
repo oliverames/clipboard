@@ -31,12 +31,12 @@ Clipboard keeps a searchable history of what you copy: text, rich text, images, 
 
 The iOS clipboard holds one item. Each new copy replaces the last, and iOS offers no public way for an app to keep a history in the background. Most clipboard managers work around this by asking you to open them first, so they miss the copies you made in the moment.
 
-Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut's clipboard manager. Clip relies on undocumented system interfaces, so it can't pass App Review and it was never distributed through the App Store. This repository is my version, built for my own iPhone, with the features I use every day: favorites and pins, lists, search, code detection, transforms, and Shortcuts.
+Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut's clipboard manager. Clip relies on undocumented system interfaces, so it can't pass App Review and it was never distributed through the App Store. The same goes for this app, and [Private interfaces and workarounds](#private-interfaces-and-workarounds) lists every one it uses. This repository is my version, built for my own iPhone, with the features I use every day: favorites and pins, lists, search, code detection, transforms, and Shortcuts.
 
 ## Features
 
 ### Capture
-- Saves text, rich text, images, links, code, and documents such as PDFs. Several images or documents copied together stay one clipping. Empty text isn't saved. See [How capture works](#how-capture-works) for when it can.
+- Saves text, rich text, images, links, code, contacts, calendar events, documents and media files, and keeps formats it doesn't recognize so they can be pasted again. Several things copied together stay one clipping. Empty text isn't saved. See [How capture works](#how-capture-works) for when it can.
 - Detects code snippets and colors so you can filter for them.
 - **Share sheet and drag and drop.** Share a link, text, images or documents to Clipboard from another app, and pick a list for them. Beside another app, drag clippings in and out.
 - Shows link previews with the page's photo and its sharpest icon, or the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
@@ -49,7 +49,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 ### Organize
 - **Favorites and pins.** Mark clippings as favorites to find them in one place. Pinned clippings stay at the top of the history.
 - **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
-- **Lists.** Group related clippings into named lists, each with a color if you like.
+- **Lists.** Group related clippings into named lists, each with a color if you like. A smart list fills itself with clippings that match its type, category, age and text. On an iPad or an open iPhone Duo, drag clippings onto a list in the sidebar.
 - **Titles, notes and edits.** Give a clipping a title or a note, change its text, or write a new one.
 - **Select.** Choose several clippings to merge, add to a list, move to the Trash, or line up in the Paste Stack.
 - **Filters.** Chips above the history show only text, rich text, images, links, code, colors, or documents.
@@ -61,6 +61,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one.
 - **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
 - **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.
+- **My Filters.** Save several changes under one name, such as a find and replace followed by a trim, and use them from Copy As and the keyboard.
 - **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
 - **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard, or touch and hold it for Insert As. To search, type a word with another keyboard, switch to this one, and tap the word. Tap an image, or a clipping's copy button, to copy it.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping, and Get Next from Paste Stack takes the next one. Those two are off until you turn on Allow Shortcuts Access, and they require an unlocked device.
@@ -87,9 +88,38 @@ Always location access keeps Clipboard running so it notices copies. Your locati
 
 The app extension and the widget were both refused on a phone, although the iOS simulator allows them. The measurements, and the routes that were ruled out, are in [docs/ios-pasteboard-background-access.md](docs/ios-pasteboard-background-access.md).
 
+## Private interfaces and workarounds
+
+iOS has no public way to keep a clipboard history in the background. This is how Clipboard does it, and why it couldn't be in the App Store. The app says the same in Settings, then How Clipboard Works, and links to it during setup.
+
+### Private interfaces
+
+App Review's rules allow only public interfaces ([guideline 2.5.1](https://developer.apple.com/app-store/review/guidelines/#software-requirements)). These aren't public, and any iOS update can change or remove them.
+
+| Interface | What it's for | Without it | Code |
+|-----------|---------------|------------|------|
+| `PBServerConnection` and the `com.apple.pasteboard.changed` notification | Hearing that something was copied while another app is in front. It says that there was a copy, not what it was | No copy is noticed in the background | [PasteboardMonitor.swift](Clipboard/Pasteboard/PasteboardMonitor.swift) |
+| `PBServerConnection` and `PBItem` | Reading a copy, in every format it has, while Clipboard is on screen | `UIPasteboard`, the public way, reads it | [PasteboardDaemonReader.m](Clipboard/Pasteboard/PasteboardDaemonReader.m) |
+| `com.apple.springboard.lockstate` | Knowing that the iPhone locked, to take the notification off the Lock Screen | The public signal is used, which needs a passcode and can come later | [LockMonitor.swift](Clipboard/Pasteboard/LockMonitor.swift) |
+| `NSExtension`'s host methods | Starting Clipboard's own extension to read a copy. It's only tried with Save by Itself chosen and notifications off, and iPhones have refused the read so far | Nothing changes | [CaptureExtensionClient.m](Clipboard/Pasteboard/CaptureExtensionClient.m) |
+| `UIApplication.sharedApplication` from the keyboard | Opening Clipboard from its keyboard, which extensions aren't allowed to do | Open the app from the Home Screen | [Keyboard.swift](ClipboardKit/SwiftUI/Keyboard.swift) |
+
+The app looks these up by name while it runs, and the first is assembled from pieces, as in Clip. They're all named here so nobody has to find them in the code.
+
+### Public features, used differently
+
+- **Location.** Always access and the `location` background mode keep the app running. It asks for updates only for that, and drops them. Apple allows background modes only for what they're meant for ([guideline 2.5.4](https://developer.apple.com/app-store/review/guidelines/#software-requirements)), so this alone would fail App Review.
+- **Notifications and Shortcuts.** iOS shows a copy to a notification that's pulled down and to a Shortcuts automation, but not to a closed app. Clipboard's notification is there to start one or the other. Both use public interfaces.
+
+### What it doesn't do
+
+Clipboard needs no jailbreak and doesn't get around iOS's protections. It asks for the same paste, location and notification permissions as any app, and it can't read a copy that iOS hides from it.
+
 ## Setup
 
 Install Clipboard on your iPhone (see [Building from source](#building-from-source)), then open it and follow the onboarding steps:
+
+The guide starts by saying what the app does behind the scenes, then:
 
 1. **Allow paste access.** Go to Settings, then Privacy & Security, then Paste from Other Apps, then Clipboard, and choose Allow. The option appears after Clipboard reads the clipboard once.
 2. **Keep Clipboard running.** Go to Settings, then Clipboard, then Location, and choose Always.

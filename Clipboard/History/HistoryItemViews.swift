@@ -248,6 +248,8 @@ struct HistoryNote
     var symbolName: String?
     var actionTitle: String?
     var action: () -> Void = {}
+    /// Opens the page about how copies are saved, when that explains the problem.
+    var onExplain: (() -> Void)?
     /// Nil when only fixing the problem makes the note go away.
     var onDismiss: (() -> Void)?
 }
@@ -256,36 +258,47 @@ struct HistoryNoteView: View
 {
     var note: HistoryNote
 
+    @Environment(\.dynamicTypeSize)
+    private var dynamicTypeSize
+
     var body: some View {
-        // The list's header dims its text, so the colors are named.
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let symbolName = self.note.symbolName
-                {
-                    Image(systemName: symbolName)
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                }
+        // The symbol gets its own column, so the text and buttons share one edge. Very large text needs the whole width.
+        let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
 
-                Text(self.note.title)
-                    .foregroundStyle(Color(.label))
-            }
-            .font(.headline)
-            .padding(.trailing, self.note.onDismiss == nil ? 0 : 32)
-
-            Text(self.note.detail)
-                .font(.subheadline)
-                .foregroundStyle(Color(.secondaryLabel))
-
-            if let actionTitle = self.note.actionTitle
+        layout {
+            if let symbolName = self.note.symbolName
             {
-                Button(actionTitle, action: self.note.action)
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
+                Image(systemName: symbolName)
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
             }
+
+            VStack(alignment: .leading, spacing: 12) {
+                // The list's header dims its text, so the colors are named.
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(self.note.title)
+                        .font(.headline)
+                        .foregroundStyle(Color(.label))
+                        .padding(.trailing, self.note.onDismiss == nil ? 0 : 28)
+
+                    Text(self.note.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(Color(.secondaryLabel))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                if self.note.actionTitle != nil || self.note.onExplain != nil
+                {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { self.buttons }
+                        VStack(alignment: .leading, spacing: 8) { self.buttons }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(14)
         .overlay(alignment: .topTrailing) {
             if let onDismiss = self.note.onDismiss
             {
@@ -293,14 +306,34 @@ struct HistoryNoteView: View
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
                     .foregroundStyle(Color(.secondaryLabel))
-                    .font(.system(size: 18))
-                    .frame(width: 52, height: 52)
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 48, height: 48)
                     .contentShape(.rect)
             }
         }
-        .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 20))
+        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 20))
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Group {
+            if let actionTitle = self.note.actionTitle
+            {
+                Button(actionTitle, action: self.note.action)
+                    .buttonStyle(.borderedProminent)
+            }
+
+            if let onExplain = self.note.onExplain
+            {
+                Button("How It Works", action: onExplain)
+                    .buttonStyle(.bordered)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1)
+        .buttonBorderShape(.capsule)
     }
 }
 

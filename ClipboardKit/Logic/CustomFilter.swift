@@ -45,10 +45,10 @@ public extension CustomFilter
 
 public extension CustomFilter.Step
 {
-    /// Whether a pattern can be read. The other steps always can.
+    /// Whether there's something to find, and a pattern can be read. The other steps always work.
     var isValid: Bool {
-        guard case .replace(let find, _, true) = self else { return true }
-        return (try? NSRegularExpression(pattern: find)) != nil
+        guard case .replace(let find, _, let isPattern) = self else { return true }
+        return !find.isEmpty && (!isPattern || (try? NSRegularExpression(pattern: find)) != nil)
     }
 
     func apply(to text: String) -> String?

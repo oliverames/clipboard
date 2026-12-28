@@ -93,7 +93,7 @@ private struct CustomFilterEditor: View
                         .onDelete { self.rows.remove(atOffsets: $0) }
                         .onMove { self.rows.move(fromOffsets: $0, toOffset: $1) }
 
-                    Menu("Add Step", systemImage: "plus") {
+                    Menu {
                         Button("Find and Replace", systemImage: "magnifyingglass") { self.add(.replace(find: "", replacement: "", isPattern: false)) }
                         Button("Add Text Around", systemImage: "quote.opening") { self.add(.surround(before: "", after: "")) }
 
@@ -104,6 +104,10 @@ private struct CustomFilterEditor: View
                                 }
                             }
                         }
+                    } label: {
+                        Label("Add Step", systemImage: "plus")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                     }
                 } header: {
                     Text("Steps")
@@ -155,33 +159,80 @@ private struct StepRow: View
         case .transform(let transform):
             Label(transform.title, systemImage: transform.symbolName)
 
-        case .replace(let find, let replacement, let isPattern):
+        case .replace(let find, _, _):
             VStack(alignment: .leading, spacing: 10) {
                 Text(self.step.title).font(.footnote).foregroundStyle(.secondary)
-                self.field("Find", text: find) { self.step = .replace(find: $0, replacement: replacement, isPattern: isPattern) }
-                self.field("Replace With", text: replacement) { self.step = .replace(find: find, replacement: $0, isPattern: isPattern) }
-                Toggle("Regular Expression", isOn: Binding(get: { isPattern }, set: { self.step = .replace(find: find, replacement: replacement, isPattern: $0) }))
+                self.field("Find", text: self.$step.first)
+                self.field("Replace With", text: self.$step.second)
+                Toggle("Regular Expression", isOn: self.$step.isPattern)
 
-                if !self.step.isValid { Text("This pattern isn't complete.").font(.footnote).foregroundStyle(.red) }
+                if !find.isEmpty, !self.step.isValid { Text("This pattern isn't complete.").font(.footnote).foregroundStyle(.red) }
             }
 
-        case .surround(let before, let after):
+        case .surround:
             VStack(alignment: .leading, spacing: 10) {
                 Text(self.step.title).font(.footnote).foregroundStyle(.secondary)
-                self.field("Before", text: before) { self.step = .surround(before: $0, after: after) }
-                self.field("After", text: after) { self.step = .surround(before: before, after: $0) }
+                self.field("Before", text: self.$step.first)
+                self.field("After", text: self.$step.second)
             }
         }
     }
 
     /// Quotes and dashes have to stay as typed.
-    private func field(_ title: LocalizedStringKey, text: String, onChange: @escaping (String) -> Void) -> some View
+    private func field(_ title: LocalizedStringKey, text: Binding<String>) -> some View
     {
-        TextField(title, text: Binding(get: { text }, set: onChange))
+        TextField(title, text: text)
             .font(.body.monospaced())
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .keyboardType(.asciiCapable)
+    }
+}
+
+/// What the fields change, one part at a time.
+private extension CustomFilter.Step
+{
+    var first: String {
+        get {
+            switch self
+            {
+            case .replace(let find, _, _): return find
+            case .surround(let before, _): return before
+            case .transform: return ""
+            }
+        }
+        set {
+            switch self
+            {
+            case .replace(_, let replacement, let isPattern): self = .replace(find: newValue, replacement: replacement, isPattern: isPattern)
+            case .surround(_, let after): self = .surround(before: newValue, after: after)
+            case .transform: break
+            }
+        }
+    }
+
+    var second: String {
+        get {
+            switch self
+            {
+            case .replace(_, let replacement, _): return replacement
+            case .surround(_, let after): return after
+            case .transform: return ""
+            }
+        }
+        set {
+            switch self
+            {
+            case .replace(let find, _, let isPattern): self = .replace(find: find, replacement: newValue, isPattern: isPattern)
+            case .surround(let before, _): self = .surround(before: before, after: newValue)
+            case .transform: break
+            }
+        }
+    }
+
+    var isPattern: Bool {
+        get { if case .replace(_, _, let isPattern) = self { return isPattern } else { return false } }
+        set { if case .replace(let find, let replacement, _) = self { self = .replace(find: find, replacement: replacement, isPattern: newValue) } }
     }
 }
 

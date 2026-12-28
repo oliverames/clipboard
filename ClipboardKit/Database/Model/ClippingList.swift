@@ -84,7 +84,7 @@ public extension ClippingList
 
     var isSmart: Bool { self.ruleData != nil }
 
-    var symbolName: String { self.isSmart ? "gearshape.2" : "list.bullet.rectangle" }
+    var symbolName: String { self.isSmart ? "gearshape" : "list.bullet.rectangle" }
 
     /// The list's symbol in its color, for menus, which drop a tint unless the image insists.
     var menuImage: UIImage? {

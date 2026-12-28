@@ -628,7 +628,8 @@ private struct FormatList: View
                         Button { self.copy(format) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(format.typeName ?? format.type.localizedName)
+                                    // The line below has the name an app gave its own format.
+                                    Text(format.typeName.flatMap { $0 == format.uti ? nil : $0 } ?? format.type.localizedName)
                                         .foregroundStyle(.primary)
 
                                     Text(verbatim: format.uti)

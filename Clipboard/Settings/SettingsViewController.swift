@@ -92,6 +92,12 @@ struct SettingsView: View
         NavigationStack {
             Form {
                 Section {
+                    NavigationLink { HowItWorksView() } label: { Label("How Clipboard Works", systemImage: "questionmark.circle") }
+                } footer: {
+                    Text("Clipboard uses private parts of iOS that App Store apps can't. See which, and what each is for.")
+                }
+
+                Section {
                     Picker("When Clipboard Is Closed", selection: self.$savingMethod) {
                         ForEach(BackgroundSavingMethod.allCases, id: \.self) { method in
                             VStack(alignment: .leading, spacing: 2) {
@@ -208,7 +214,7 @@ struct SettingsView: View
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Always location access keeps Clipboard running, and your location is never saved.")
+                    Text("Always location access keeps Clipboard running, so it hears each copy through a private part of iOS. Your location is never saved.")
                 }
 
                 Section {

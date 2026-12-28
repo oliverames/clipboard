@@ -687,8 +687,11 @@ public extension PasteboardItemRepresentation
         return isTurned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
     }
 
-    /// What kind of file it is, such as "PDF document".
-    var typeName: String? { UTType(self.uti)?.localizedDescription }
+    /// What kind of file it is, such as "PDF document", or an app's own name for a format iOS doesn't know.
+    var typeName: String? {
+        if let description = UTType(self.uti)?.localizedDescription { return description.prefix(1).localizedUppercase + description.dropFirst() }
+        return self.uti.hasPrefix("dyn.") ? nil : self.uti
+    }
 
     /// An icon for the kind of file a document is.
     var documentSymbolName: String {

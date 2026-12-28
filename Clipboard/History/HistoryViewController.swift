@@ -1057,18 +1057,20 @@ extension HistoryViewController
         switch status
         {
         case .needsLocation:
-            return HistoryNote(title: status.title,
-                               detail: NSLocalizedString("iOS stops Clipboard when it's closed, so it can't notice what you copy. Choose Always for Location in its settings.", comment: ""),
+            return HistoryNote(title: NSLocalizedString("Location Isn't Set to Always", comment: ""),
+                               detail: NSLocalizedString("Copies from other apps aren't being saved. Location access is what keeps Clipboard running to notice them.", comment: ""),
                                symbolName: status.symbolName,
-                               actionTitle: NSLocalizedString("Open Settings", comment: ""),
-                               action: { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) })
+                               actionTitle: NSLocalizedString("Settings", comment: ""),
+                               action: { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) },
+                               onExplain: { [weak self] in self?.showHowItWorks() })
 
         case .needsNotifications, .needsBanners:
-            return HistoryNote(title: status.title,
-                               detail: status.notificationProblem ?? "",
+            return HistoryNote(title: status == .needsBanners ? NSLocalizedString("Banners Are Off", comment: "") : NSLocalizedString("Notifications Are Off", comment: ""),
+                               detail: NSLocalizedString("Copies from other apps aren't being saved. iOS hides them from Clipboard, so it needs a notification for each one.", comment: ""),
                                symbolName: status.symbolName,
-                               actionTitle: NSLocalizedString("Turn On Notifications", comment: ""),
-                               action: { Task { await CopyNotifier.shared.turnOnNotifications(); update() } })
+                               actionTitle: NSLocalizedString("Turn On", comment: ""),
+                               action: { Task { await CopyNotifier.shared.turnOnNotifications(); update() } },
+                               onExplain: { [weak self] in self?.showHowItWorks() })
 
         case .paused:
             return HistoryNote(title: status.title,
@@ -1102,6 +1104,11 @@ extension HistoryViewController
                            onDismiss: { defaults.hidesOldShortcutNote = true; update() })
     }
 
+    func showHowItWorks()
+    {
+        self.present(HowItWorksViewController(), animated: true)
+    }
+
     func updateNavigationItems()
     {
         self.updateBackgroundSavingStatus()
@@ -1119,23 +1126,25 @@ extension HistoryViewController
         let settingsButton = UIBarButtonItem(title: NSLocalizedString("Settings", comment: ""), image: UIImage(systemName: "gearshape"), target: self, action: #selector(HistoryViewController.showSettings(_:)), menu: nil)
         settingsButton.visibilityPriority = .low
 
-        let layoutButton: UIBarButtonItem
+        let layoutAction: UIAction
         switch self.layoutMode
         {
         case .list:
-            layoutButton = UIBarButtonItem(title: NSLocalizedString("View as Grid", comment: ""), image: UIImage(systemName: "square.grid.2x2"), primaryAction: UIAction { [weak self] _ in
+            layoutAction = UIAction(title: NSLocalizedString("View as Grid", comment: ""), image: UIImage(systemName: "square.grid.2x2")) { [weak self] _ in
                 self?.setLayoutMode(.grid)
-            })
+            }
 
         case .grid:
-            layoutButton = UIBarButtonItem(title: NSLocalizedString("View as List", comment: ""), image: UIImage(systemName: "list.bullet"), primaryAction: UIAction { [weak self] _ in
+            layoutAction = UIAction(title: NSLocalizedString("View as List", comment: ""), image: UIImage(systemName: "list.bullet")) { [weak self] _ in
                 self?.setLayoutMode(.list)
-            })
+            }
         }
 
-        // The sidebar has the collections and Settings, so a column only needs its own controls.
-        let addButton = UIBarButtonItem(title: NSLocalizedString("Add", comment: ""), image: UIImage(systemName: "plus"), target: nil, action: nil, menu: self.makeWriteMenu(includesLists: true))
-        self.navigationItem.rightBarButtonItems = (self.isColumn ? [addButton, layoutButton] : [settingsButton, layoutButton]) + [self.makePauseButton()]
+        // The sidebar has the collections and Settings, so a column only needs its own controls. A third button would leave
+        // no room for the title.
+        let moreMenu = UIMenu(children: [self.makeWriteMenu(includesLists: true), layoutAction])
+        let moreButton = UIBarButtonItem(title: NSLocalizedString("More", comment: ""), image: UIImage(systemName: "ellipsis"), target: nil, action: nil, menu: moreMenu)
+        self.navigationItem.rightBarButtonItems = (self.isColumn ? [moreButton] : [settingsButton, UIBarButtonItem(primaryAction: layoutAction)]) + [self.makePauseButton()]
 
         // The collection switcher leads, so where you are and how to go elsewhere sit together.
         let collectionsButton = UIBarButtonItem(title: NSLocalizedString("Collections", comment: ""), image: UIImage(systemName: "tray.2"), target: nil, action: nil, menu: self.makeCollectionsMenu())
@@ -1266,7 +1275,7 @@ extension HistoryViewController
         {
             actions += [
                 UIAction(title: NSLocalizedString("New List…", comment: ""), image: UIImage(systemName: "list.bullet.rectangle")) { [weak self] _ in self?.presentNewList(adding: nil) },
-                UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape.2")) { [weak self] _ in self?.presentSmartList(nil) }
+                UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.presentSmartList(nil) }
             ]
         }
 
@@ -1302,7 +1311,7 @@ extension HistoryViewController
                 self?.presentNewList(adding: nil)
             })
 
-            listActions.append(UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape.2")) { [weak self] _ in
+            listActions.append(UIAction(title: NSLocalizedString("New Smart List…", comment: ""), image: UIImage(systemName: "gearshape")) { [weak self] _ in
                 self?.presentSmartList(nil)
             })
 
@@ -2019,6 +2028,7 @@ private extension HistoryViewController
             if let list = self.fetchLists().first(where: { $0.name == "Snippets" }) { self.select(collection: .list(list.objectID)) }
         case "filter-code": self.setContentFilter(.code)
         case "filter-documents": self.setContentFilter(.document)
+        case "how-it-works": self.showHowItWorks()
         case "filters": self.present(UIHostingController(rootView: NavigationStack { CustomFiltersView() }), animated: true)
         case "smart-list": self.presentSmartList(nil)
         case "grid": self.setLayoutMode(.grid)
