@@ -226,6 +226,65 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(Set(try self.items().map(\.category)), [.food, .note])
     }
 
+    /// A code goes for good, without the Trash or Older Clippings, unless the person keeps it.
+    @MainActor func testSignInCodesDeleteThemselves() async throws
+    {
+        UserDefaults.shared.deletesSignInCodes = true
+        UserDefaults.shared.skipsLikelySecrets = true
+        defer { ["deletesSignInCodes", "skipsLikelySecrets"].forEach(UserDefaults.shared.removeObject) }
+
+        try await self.save("493017")
+        try await self.save("482913")
+        await self.assertFails(["public.utf8-plain-text": Data("Tr0ub4dor&3".utf8)], with: .privateItem)
+
+        try XCTUnwrap(self.items().first { $0.contentText == "493017" }).isPinned = true
+        try self.context.save()
+
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context), [])
+        let later = Date().addingTimeInterval(PasteboardItem.signInCodeLifetime + 1)
+        let code = try XCTUnwrap(self.items().first { $0.contentText == "482913" })
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: later), [code.objectID])
+
+        // One that was kept stays, even after it's no longer pinned.
+        try XCTUnwrap(self.items().first { $0.contentText == "493017" }).isPinned = false
+        try self.context.save()
+        XCTAssertEqual(try self.manager.expiredObjectIDs(in: self.context, now: later), [code.objectID])
+
+        // The code is still on the pasteboard, and opening the app mustn't save it again.
+        await self.assertSkipped("482913")
+    }
+
+    @MainActor func testCopiedLinksAreCleanedWhenAsked() async throws
+    {
+        let copy = ["public.utf8-plain-text": Data("https://example.com/a?utm_source=x&id=1".utf8), "public.html": Data("<a href='https://example.com/a?utm_source=x&id=1'>A</a>".utf8)]
+        UserDefaults.shared.cleansLinks = true
+        defer { UserDefaults.shared.removeObject(forKey: "cleansLinks") }
+
+        try await self.save(copy)
+        let item = try XCTUnwrap(self.items().first)
+        XCTAssertEqual(item.linkURL?.absoluteString, "https://example.com/a?id=1")
+        XCTAssertEqual(item.representations.map(\.type), [.text])
+
+        await self.assertFails(copy, with: .duplicateItem)
+    }
+
+    @MainActor func testClearingRecentClippingsKeepsWhatIsKept() throws
+    {
+        let old = PasteboardItem.make(item: "Old" as NSString, date: Date().addingTimeInterval(-3_600), context: self.context)
+        let pinned = PasteboardItem.make(item: "Pinned" as NSString, context: self.context)
+        pinned.isPinned = true
+        let trashed = PasteboardItem.make(item: "Trashed" as NSString, context: self.context)
+        trashed.trashedDate = Date()
+        let restored = PasteboardItem.make(item: "Restored" as NSString, date: Date().addingTimeInterval(-3_600), context: self.context)
+        restored.expiredDate = Date()
+        restored.restore()
+        let recent = PasteboardItem.make(item: "Recent" as NSString, context: self.context)
+        try self.context.save()
+
+        try self.manager.markForDeletion(copiedSince: Date().addingTimeInterval(-15 * 60), in: self.context)
+        XCTAssertEqual([old, pinned, trashed, restored, recent].map(\.isMarkedForDeletion), [false, false, true, false, true])
+    }
+
     /// Build 26 shipped with Model 4, whose store has no indexes.
     func testAnOlderStoreOpensAndGetsIndexes() throws
     {

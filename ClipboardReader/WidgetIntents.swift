@@ -7,6 +7,7 @@
 
 import AppIntents
 import CoreData
+import WidgetKit
 
 import ClipboardKit
 
@@ -19,18 +20,57 @@ struct PauseSavingIntent: AppIntent
 
     func perform() async throws -> some IntentResult
     {
-        if UserDefaults.shared.isSavingPaused
-        {
-            UserDefaults.shared.resumeSaving()
-        }
-        else
-        {
-            UserDefaults.shared.pauseSaving(until: Date().addingTimeInterval(UserDefaults.shortPause))
-        }
-
-        DatabaseManager.shared.reloadWidget()
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangeSavingPause, nil, nil, true)
+        UserDefaults.shared.setSavingPaused(!UserDefaults.shared.isSavingPaused)
         return .result()
+    }
+}
+
+/// The switch in Control Center.
+struct SetSavingPausedIntent: SetValueIntent
+{
+    static let title: LocalizedStringResource = "Pause Saving"
+    static let isDiscoverable = false
+
+    static var supportedModes: IntentModes { .background }
+
+    @Parameter(title: "Paused")
+    var value: Bool
+
+    func perform() async throws -> some IntentResult
+    {
+        UserDefaults.shared.setSavingPaused(self.value)
+        return .result()
+    }
+}
+
+/// The button in Control Center. The app runs this once iOS has opened it. Shortcuts has Save Clipboard instead.
+struct SaveCurrentCopyIntent: AppIntent
+{
+    static let title: LocalizedStringResource = "Save Current Copy"
+    static let isDiscoverable = false
+
+    static var supportedModes: IntentModes { .foreground }
+
+    static let didRequestSave = Notification.Name("SaveCurrentCopyIntentDidRequestSaveNotification")
+
+    @MainActor func perform() async throws -> some IntentResult
+    {
+        NotificationCenter.default.post(name: Self.didRequestSave, object: nil)
+        return .result()
+    }
+}
+
+private extension UserDefaults
+{
+    func setSavingPaused(_ isPaused: Bool)
+    {
+        guard isPaused != self.isSavingPaused else { return }
+        if isPaused { self.pauseSaving(until: Date().addingTimeInterval(UserDefaults.shortPause)) } else { self.resumeSaving() }
+
+        // From Control Center this runs in the widget's process, where `reloadWidget()` does nothing.
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClipboardReader")
+        ControlCenter.shared.reloadControls(ofKind: DatabaseManager.pauseControlKind)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangeSavingPause, nil, nil, true)
     }
 }
 

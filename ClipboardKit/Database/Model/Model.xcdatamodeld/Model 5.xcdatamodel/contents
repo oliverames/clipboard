@@ -16,6 +16,7 @@
         <attribute name="isPinned" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="kindName" optional="YES" attributeType="String"/>
         <attribute name="note" optional="YES" attributeType="String"/>
+        <attribute name="restoredDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="recognizedText" optional="YES" attributeType="String"/>
         <attribute name="trashedDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <relationship name="lists" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="ClippingList" inverseName="items" inverseEntity="ClippingList"/>

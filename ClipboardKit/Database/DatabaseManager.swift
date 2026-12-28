@@ -295,6 +295,7 @@ public class DatabaseManager
                 // The widget and the extensions save from their own processes. This call also updates the row cache,
                 // without which a clipping trashed in the widget stays in the list.
                 changes.forEach { NSManagedObjectContext.mergeChanges(fromRemoteContextSave: $0, into: [self.persistentContainer.viewContext]) }
+                if !changes.isEmpty { self.scheduleDeletions() }
 
                 self.isRefreshing = false
                 if self.needsRefresh { self.refresh() }
@@ -302,13 +303,20 @@ public class DatabaseManager
         }
     }
 
+    /// The next one that `scheduleDeletions()` set up.
+    private var scheduledPurge: DispatchWorkItem?
+
     private static let isExtension = Bundle.main.bundlePath.hasSuffix(".appex")
 
-    /// Shows a change to the history in the widget. The widget calls this for itself, so its own process has nothing to do.
+    /// The Control Center switch that pauses saving.
+    public static let pauseControlKind = "ClipboardPauseSaving"
+
+    /// Shows a change to the history in the widget, and a pause in Control Center. The widget calls this for itself, so its own process has nothing to do.
     public func reloadWidget()
     {
         guard CaptureSource.current != .widget else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: "ClipboardReader")
+        ControlCenter.shared.reloadControls(ofKind: Self.pauseControlKind)
     }
 
     /// Saves the person's changes. Undo can reverse them, unless `canUndo` is false.
@@ -420,6 +428,12 @@ public class DatabaseManager
             return try context.fetch(fetchRequest)
         }
 
+        // A code that's due counts as marked.
+        let dueFetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        dueFetchRequest.predicate = NSPredicate(format: "\(PasteboardItem.scheduledDeletionFormat) AND deletionDate <= %@", now as NSDate)
+        let dueItems = try context.fetch(dueFetchRequest)
+        if !dueItems.isEmpty { self.markForDeletion(dueItems, in: context) }
+
         // List what exists before deciding what to keep. The widget saves right after it loads the
         // store, and a clipping saved while this runs must not count as one to delete.
         let existingObjectIDs = try objectIDs(for: PasteboardItem.fetchRequest())
@@ -496,6 +510,70 @@ public class DatabaseManager
         context.transactionAuthor = Bundle.main.bundleIdentifier
         try context.save()
         self.refresh()
+    }
+
+    /// Saves the words found in clippings' images.
+    public func setRecognizedText(_ texts: [NSManagedObjectID: String], in context: NSManagedObjectContext) throws
+    {
+        for (objectID, text) in texts
+        {
+            (try? context.existingObject(with: objectID) as? PasteboardItem)?.recognizedText = text
+        }
+        guard context.hasChanges else { return }
+
+        // As in `setCategories`.
+        context.mergePolicy = NSMergePolicy.mergeByPropertyStoreTrump
+        context.transactionAuthor = Bundle.main.bundleIdentifier
+        try context.save()
+        self.refresh()
+    }
+
+    /// Marks what was copied since a date for `purge()` to delete, wherever it is now. Pins, favorites, clippings in a
+    /// list and those put back from Older Clippings stay. Returns how many there were.
+    @discardableResult
+    public func markForDeletion(copiedSince date: Date, in context: NSManagedObjectContext) throws -> Int
+    {
+        let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+        fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND date >= %@ AND isPinned == NO AND isFavorite == NO AND lists.@count == 0 AND restoredDate == nil", date as NSDate)
+
+        let items = try context.fetch(fetchRequest)
+        self.markForDeletion(items, in: context)
+        return items.count
+    }
+
+    /// Deletes a sign-in code once it has been copied from the history.
+    func deleteAfterCopying(_ item: PasteboardItem)
+    {
+        guard item.scheduledDeletionDate != nil, item.managedObjectContext === self.persistentContainer.viewContext else { return }
+        item.deletionDate = Date()
+        try? self.saveViewContext(canUndo: false)
+
+        // The keyboard hides it, and leaves the rest to the app.
+        if !Self.isExtension { self.purge() }
+    }
+
+    /// Runs `purge()` when the next sign-in code is due. While the app is suspended that waits until it runs again.
+    public func scheduleDeletions()
+    {
+        guard !Self.isExtension else { return }
+
+        self.persistentContainer.performBackgroundTask { (context) in
+            let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
+            fetchRequest.predicate = NSPredicate(format: PasteboardItem.scheduledDeletionFormat)
+            fetchRequest.sortDescriptors = [NSSortDescriptor(key: "deletionDate", ascending: true)]
+            fetchRequest.fetchLimit = 1
+            guard let date = (try? context.fetch(fetchRequest))?.first?.deletionDate else { return }
+
+            DispatchQueue.main.async {
+                self.scheduledPurge?.cancel()
+                let purge = DispatchWorkItem { [weak self] in
+                    self?.purge()
+                    self?.scheduleDeletions()
+                }
+                self.scheduledPurge = purge
+                DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(date.timeIntervalSinceNow + 1, 10), execute: purge)
+            }
+        }
     }
 
     /// Marks clippings for `purge()` to delete, and makes sure the copy still on the pasteboard doesn't bring one back.
@@ -623,6 +701,7 @@ extension DatabaseManager
             {
                 guard let pasteboardItem = PasteboardItem(representations: representations, context: context) else { throw PasteboardError.noItem }
                 guard !pasteboardItem.isBlank else { throw PasteboardError.blankItem }
+                if UserDefaults.shared.cleansLinks { pasteboardItem.cleanLinks() }
                 
                 let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
                 if isNewCopy
@@ -663,9 +742,16 @@ extension DatabaseManager
                 
                 guard isAddedToPreviousItem || pasteboardItem.preferredRepresentation != nil else { throw PasteboardError.unsupportedItem }
 
-                if !isAddedToPreviousItem, UserDefaults.shared.skipsLikelySecrets, let text = pasteboardItem.contentText, PrivateCopy.looksLikeSecret(text)
+                if !isAddedToPreviousItem, UserDefaults.shared.skipsLikelySecrets || UserDefaults.shared.deletesSignInCodes, let text = pasteboardItem.contentText
                 {
-                    throw PasteboardError.privateItem
+                    if UserDefaults.shared.deletesSignInCodes, PrivateCopy.looksLikeSignInCode(text)
+                    {
+                        pasteboardItem.deletionDate = Date().addingTimeInterval(PasteboardItem.signInCodeLifetime)
+                    }
+                    else if UserDefaults.shared.skipsLikelySecrets, PrivateCopy.looksLikeSecret(text)
+                    {
+                        throw PasteboardError.privateItem
+                    }
                 }
                 
                 if !isAddedToPreviousItem { pasteboardItem.kindName = ClippingKind(pasteboardItem).storedName }
@@ -678,7 +764,8 @@ extension DatabaseManager
                 let center = CFNotificationCenterGetDarwinNotifyCenter()
                 CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
                 self.reloadWidget()
-                
+                self.scheduleDeletions()
+
                 DispatchQueue.main.async {
                     completionHandler(.success(()))
                 }

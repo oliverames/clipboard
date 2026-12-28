@@ -59,19 +59,6 @@ enum BackgroundSavingStatus: Equatable
         }
     }
 
-    /// Fits under the history's title in the narrow column on iPhone Duo's inner display.
-    var shortTitle: String {
-        switch self
-        {
-        case .paused: return NSLocalizedString("Paused", comment: "")
-        case .off: return NSLocalizedString("Background Off", comment: "")
-        case .needsLocation: return NSLocalizedString("Needs Location", comment: "")
-        case .needsNotifications, .needsBanners: return NSLocalizedString("Needs Alerts", comment: "")
-        case .missedLastCopy: return NSLocalizedString("Copy Missed", comment: "")
-        case .on: return NSLocalizedString("Background On", comment: "")
-        }
-    }
-
     var symbolName: String {
         switch self
         {
@@ -86,9 +73,6 @@ enum BackgroundSavingStatus: Equatable
         if case .on = self { return true }
         return false
     }
-
-    /// Whether something isn't as the person would want it, so it's worth saying outside Settings.
-    var needsAttention: Bool { !self.isOn && self != .off }
 
     /// What in iOS's settings can make the notifications stay or show on the Lock Screen. The app can't change these.
     static func notificationAdvice() async -> String?

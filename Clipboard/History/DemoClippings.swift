@@ -104,6 +104,7 @@ private extension DemoClippings
             Sample(object: "The quick brown fox jumps over the lazy dog." as NSString, minutesAgo: 1),
             Sample(object: NSURL(string: "https://developer.apple.com/design/human-interface-guidelines/")!, minutesAgo: 4, isFavorite: true),
             Sample(object: self.makeImage(), minutesAgo: 9),
+            Sample(object: self.makeScreenshot(), minutesAgo: 10),
             Sample(object: Document(), minutesAgo: 11),
             Sample(objects: [self.makeImage(), self.makeImage([.systemTeal, .systemIndigo]), self.makeImage([.systemGreen, .systemYellow])], minutesAgo: 13),
             Sample(object: code as NSString, minutesAgo: 16, isPinned: true, listName: "Snippets"),
@@ -165,6 +166,18 @@ private extension DemoClippings
                     print("Failed to save demo clippings.", error)
                 }
             }
+        }
+    }
+
+    /// An image with words to read.
+    static func makeScreenshot() -> UIImage
+    {
+        let size = CGSize(width: 400, height: 260)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            ("Gate Change\nFlight 1482 now boards at gate B7\nQuestions? 802-555-0142" as NSString)
+                .draw(in: CGRect(x: 24, y: 48, width: 352, height: 200), withAttributes: [.font: UIFont.systemFont(ofSize: 24), .foregroundColor: UIColor.black])
         }
     }
 

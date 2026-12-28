@@ -570,7 +570,9 @@ private extension HistoryViewController
             {
                 autoreleasepool {
                     let item = try? context.existingObject(with: objectID) as? PasteboardItem
-                    searchTexts[objectID] = item.flatMap { $0.linkURL?.absoluteString ?? $0.contentText ?? $0.filesTitle } ?? ""
+                    searchTexts[objectID] = item.map { (item) in
+                        [item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle, item.recognizedText].compactMap { $0 }.joined(separator: "\n")
+                    } ?? ""
                 }
             }
 
@@ -728,7 +730,7 @@ private extension HistoryViewController
         }
         else
         {
-            title = item.contentText ?? item.filesTitle ?? kind.title
+            title = item.listTitle ?? kind.title
 
             // Collapse runs of whitespace so a multi-line clipping fills its preview instead of showing blank lines.
             if kind != .image, !kind.isCode
@@ -952,14 +954,12 @@ private extension HistoryViewController
 
 private extension HistoryViewController
 {
-    /// Says under the title, and in a note above the history, when copies from other apps aren't being saved.
+    /// Says in a note above the history when copies from other apps aren't being saved.
     func updateBackgroundSavingStatus()
     {
         Task { [weak self] in
             let status = await BackgroundSavingStatus.current()
             guard let self else { return }
-
-            self.navigationItem.subtitle = status.needsAttention ? status.shortTitle : nil
 
             let note = self.makeNote(for: status)
             guard note?.title != self.note?.title || note?.detail != self.note?.detail else { return }
@@ -1003,7 +1003,20 @@ private extension HistoryViewController
                                actionTitle: NSLocalizedString("Turn On Notifications", comment: ""),
                                action: { Task { await CopyNotifier.shared.turnOnNotifications(); update() } })
 
-        case .paused, .off, .missedLastCopy, .on: break
+        case .paused:
+            return HistoryNote(title: status.title,
+                               detail: NSLocalizedString("Nothing you copy is being saved.", comment: ""),
+                               symbolName: status.symbolName,
+                               actionTitle: NSLocalizedString("Resume Saving", comment: ""),
+                               action: { defaults.resumeSaving(); DatabaseManager.shared.reloadWidget(); update() })
+
+        case .missedLastCopy:
+            return HistoryNote(title: status.title,
+                               detail: NSLocalizedString("If it's still what you'd paste, copy it again to save it.", comment: ""),
+                               symbolName: status.symbolName,
+                               onDismiss: { defaults.lastMissedCopyDate = nil; update() })
+
+        case .off, .on: break
         }
 
         if status != .off, let gap = SavingGap.current
@@ -1091,7 +1104,7 @@ private extension HistoryViewController
         {
             return UIAction(title: title, image: UIImage(systemName: symbolName)) { [weak self] _ in
                 change()
-                WidgetCenter.shared.reloadAllTimelines()
+                DatabaseManager.shared.reloadWidget()
                 Haptics.selection()
                 self?.updateNavigationItems()
             }
@@ -1487,6 +1500,14 @@ private extension HistoryViewController
             copyActions.append(copyAsMenu)
         }
 
+        if let text = item.recognizedText, item.hasRecognizedText
+        {
+            copyActions.append(UIAction(title: NSLocalizedString("Copy Text from Image", comment: ""), image: UIImage(systemName: "text.viewfinder")) { [weak self] _ in
+                UIPasteboard.general.copyResult(text)
+                self?.confirm(NSLocalizedString("Text Copied", comment: ""))
+            })
+        }
+
         copyActions.append(UIAction(title: NSLocalizedString("Share…", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
             self?.share(item, from: sourceView)
         })
@@ -1654,7 +1675,9 @@ private extension HistoryViewController
     @objc func willEnterForeground(_ notification: Notification)
     {
         self.startUpdating()
-        self.reconfigureVisibleItems()
+
+        // A sign-in code may have come due meanwhile.
+        self.applySnapshot(animated: false, reconfiguresAll: true)
 
         // The widget can pause saving too.
         self.updateNavigationItems()
@@ -1821,9 +1844,10 @@ private extension HistoryViewController
             self.select(collection: .favorites)
         case "search":
             self.navigationItem.searchController?.isActive = true
-            self.navigationItem.searchController?.searchBar.text = "brown"
+            self.navigationItem.searchController?.searchBar.text = UserDefaults.standard.string(forKey: "ClipboardDemoSearch") ?? "brown"
         case "detail-text": showDetail { $0.contentText?.hasPrefix("Here's") == true }
         case "detail-image": showDetail { $0.preferredRepresentation?.type == .image }
+        case "detail-screenshot": showDetail { $0.hasRecognizedText }
         case "detail-link": showDetail { $0.linkURL != nil }
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
         case "detail-document": showDetail { $0.preferredRepresentation?.type == .document }

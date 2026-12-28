@@ -145,7 +145,7 @@ extension LinkPreviewCache
     }
 }
 
-private extension LinkPreviewCache
+extension LinkPreviewCache
 {
     func currentEntries() -> [LinkPreviewEntry]
     {

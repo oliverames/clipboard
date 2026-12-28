@@ -22,17 +22,23 @@ public enum PrivateCopy
         return types.contains(where: self.markers.contains)
     }
 
+    /// Whether text is nothing but a sign-in code. Those are nearly always 6 or 8 digits. Shorter ones look the same as
+    /// years, ZIP codes and prices.
+    public static func looksLikeSignInCode(_ text: String) -> Bool
+    {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.wholeMatch(of: #/(G-)?\d{6}|\d{8}|\d{3}[ -]\d{3}/#) != nil else { return false }
+
+        // Not a date, or a round number.
+        return text.wholeMatch(of: #/(19|20)\d{2}[01]\d[0-3]\d|[01]\d[0-3]\d(19|20)\d{2}|\d+000/#) == nil
+    }
+
     /// Whether text looks like a password, a key or a sign-in code. It can only guess, so it's for people who ask for it.
     public static func looksLikeSecret(_ text: String) -> Bool
     {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Sign-in codes are nearly always 6 or 8 digits. Shorter ones look the same as years, ZIP codes and prices.
-        if text.wholeMatch(of: #/(G-)?\d{6}|\d{8}|\d{3}[ -]\d{3}/#) != nil
-        {
-            // Not a date, or a round number.
-            return text.wholeMatch(of: #/(19|20)\d{2}[01]\d[0-3]\d|[01]\d[0-3]\d(19|20)\d{2}|\d+000/#) == nil
-        }
+        if self.looksLikeSignInCode(text) { return true }
 
         guard (8 ... 128).contains(text.count), !text.contains(where: \.isWhitespace) else { return false }
         if text.wholeMatch(of: #/(sk-|ghp_|gho_|github_pat_|xox[abp]-|AKIA|eyJ).{12,}/#) != nil { return true }

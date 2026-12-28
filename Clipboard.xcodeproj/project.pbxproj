@@ -12,7 +12,10 @@
 		CB970000000000000000002D /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002E /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002B /* PrivateCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002A /* PrivateCopyTests.swift */; };
+		CB9700000000000000000402 /* LinkCleanerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000302 /* LinkCleanerTests.swift */; };
 		CB9700000000000000000029 /* PrivateCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000028 /* PrivateCopy.swift */; };
+		CB9700000000000000000401 /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000301 /* LinkCleaner.swift */; };
+		CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000305 /* UIImage+Thumbnail.swift */; };
 		CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E0 /* BackgroundSavingMethod.swift */; };
 		CB9700000000000000000027 /* LinkIconFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000026 /* LinkIconFinder.swift */; };
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
@@ -64,6 +67,7 @@
 		BFAD46CB249058DE00451D6F /* SwitchKeyboardButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFAD46CA249058DE00451D6F /* SwitchKeyboardButton.swift */; };
 		D1A2B3C4D5E6F708192A3B601 /* ClipboardWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A2B3C4D5E6F708192A3B602 /* ClipboardWidget.swift */; };
 		A7DD84BA4EF3B63AE520FAE5 /* ClipboardWidgetPreviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA289D7946A913A3D97ED75 /* ClipboardWidgetPreviews.swift */; };
+		CB9700000000000000000404 /* ClipboardControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000304 /* ClipboardControls.swift */; };
 		BFC177052399BC4F0058AC51 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BFC177082399BC4F0058AC51 /* ClipboardReader.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BFC176FC2399BC4F0058AC51 /* ClipboardReader.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BFC1F39D22AF0D0E003AC21A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC1F39C22AF0D0E003AC21A /* AppDelegate.swift */; };
@@ -72,6 +76,7 @@
 		2914D3F6C01776F6E85A1A91 /* LibrarySplitViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA3FB912CEA6326AAE6AA3D /* LibrarySplitViewController.swift */; };
 		791099B94DB024BD533B8E58 /* LibrarySidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 473BEB761580ADF0DF5EA043 /* LibrarySidebar.swift */; };
 		9BF5911D160B607AFDD23D3F /* SmartCategorizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */; };
+		CB9700000000000000000403 /* ImageTextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000303 /* ImageTextReader.swift */; };
 		FE3D0E4E8567A67E142FE4F8 /* DemoClippings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966DC915B26815B583ECC79B /* DemoClippings.swift */; };
 		BFC1F3A222AF0D0E003AC21A /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = BFC1F3A022AF0D0E003AC21A /* Main.storyboard */; };
 		BFC1F3A422AF0D0F003AC21A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BFC1F3A322AF0D0F003AC21A /* Assets.xcassets */; };
@@ -226,7 +231,10 @@
 		CB9700000000000000000101 /* SavingGap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavingGap.swift; sourceTree = "<group>"; };
 		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		CB970000000000000000002A /* PrivateCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopyTests.swift; sourceTree = "<group>"; };
+		CB9700000000000000000302 /* LinkCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleanerTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
+		CB9700000000000000000301 /* LinkCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleaner.swift; sourceTree = "<group>"; };
+		CB9700000000000000000305 /* UIImage+Thumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIImage+Thumbnail.swift"; sourceTree = "<group>"; };
 		CB97000000000000000000E0 /* BackgroundSavingMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethod.swift; sourceTree = "<group>"; };
 		CB9700000000000000000026 /* LinkIconFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkIconFinder.swift; sourceTree = "<group>"; };
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
@@ -296,6 +304,7 @@
 		BFC176FC2399BC4F0058AC51 /* ClipboardReader.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClipboardReader.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D1A2B3C4D5E6F708192A3B602 /* ClipboardWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardWidget.swift; sourceTree = "<group>"; };
 		6FA289D7946A913A3D97ED75 /* ClipboardWidgetPreviews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardWidgetPreviews.swift; sourceTree = "<group>"; };
+		CB9700000000000000000304 /* ClipboardControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardControls.swift; sourceTree = "<group>"; };
 		BFC177052399BC4F0058AC51 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BFC1770C2399BCF90058AC51 /* ClipboardReader.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClipboardReader.entitlements; sourceTree = "<group>"; };
 		BFC1F39922AF0D0E003AC21A /* Clipboard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Clipboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -305,6 +314,7 @@
 		6CA3FB912CEA6326AAE6AA3D /* LibrarySplitViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySplitViewController.swift; sourceTree = "<group>"; };
 		473BEB761580ADF0DF5EA043 /* LibrarySidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySidebar.swift; sourceTree = "<group>"; };
 		0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCategorizer.swift; sourceTree = "<group>"; };
+		CB9700000000000000000303 /* ImageTextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTextReader.swift; sourceTree = "<group>"; };
 		966DC915B26815B583ECC79B /* DemoClippings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoClippings.swift; sourceTree = "<group>"; };
 		BFC1F3A122AF0D0E003AC21A /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		BFC1F3A322AF0D0F003AC21A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -428,6 +438,7 @@
 				CB9800000000000000000032 /* HTMLReaderTests.swift */,
 				CB9800000000000000000040 /* HistoryLayoutTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
+				CB9700000000000000000302 /* LinkCleanerTests.swift */,
 				CA9700000000000000000108 /* MistakenURLTests.swift */,
 				86A8F270A629D489169F1784 /* DatabaseStoreRaceTests.swift */,
 				4F816D0DD968FDE07256962C /* DiagnosticsScrubberTests.swift */,
@@ -556,6 +567,7 @@
 				6CA3FB912CEA6326AAE6AA3D /* LibrarySplitViewController.swift */,
 				473BEB761580ADF0DF5EA043 /* LibrarySidebar.swift */,
 				0C518A6113CB8ED2B36623DB /* SmartCategorizer.swift */,
+				CB9700000000000000000303 /* ImageTextReader.swift */,
 				966DC915B26815B583ECC79B /* DemoClippings.swift */,
 			);
 			path = History;
@@ -568,6 +580,7 @@
 				D1A2B3C4D5E6F708192A3B602 /* ClipboardWidget.swift */,
 				CB970000000000000000002C /* WidgetIntents.swift */,
 				6FA289D7946A913A3D97ED75 /* ClipboardWidgetPreviews.swift */,
+				CB9700000000000000000304 /* ClipboardControls.swift */,
 				BFC177052399BC4F0058AC51 /* Info.plist */,
 			);
 			path = ClipboardReader;
@@ -679,6 +692,7 @@
 				BF0BDE5722B4757100E1419D /* UserDefaults+App.swift */,
 				BF7B9EE022B81C980042C873 /* Int+Bytes.swift */,
 				BF50E7D822C2BF010070E17B /* Bundle+AppGroups.swift */,
+				CB9700000000000000000305 /* UIImage+Thumbnail.swift */,
 				BF235BC0247D8B5300CCFCB0 /* UIPasteboard+PasteboardItem.swift */,
 				BFAD46C82490588800451D6F /* UIInputView+Click.swift */,
 			);
@@ -737,6 +751,7 @@
 				CB9700000000000000000022 /* PendingCopies.swift */,
 				CB9700000000000000000032 /* ShortcutFileRequests.swift */,
 				CB9700000000000000000028 /* PrivateCopy.swift */,
+				CB9700000000000000000301 /* LinkCleaner.swift */,
 				CB97000000000000000000E0 /* BackgroundSavingMethod.swift */,
 				0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */,
 			);
@@ -1053,6 +1068,7 @@
 				CB9800000000000000000041 /* HistoryLayoutTests.swift in Sources */,
 				CB9800000000000000000042 /* HistoryLayout.swift in Sources */,
 				CB970000000000000000002B /* PrivateCopyTests.swift in Sources */,
+				CB9700000000000000000402 /* LinkCleanerTests.swift in Sources */,
 				CA9700000000000000000109 /* MistakenURLTests.swift in Sources */,
 				13A013EEE4563B478F09A852 /* DatabaseStoreRaceTests.swift in Sources */,
 			);
@@ -1073,6 +1089,7 @@
 				D1A2B3C4D5E6F708192A3B601 /* ClipboardWidget.swift in Sources */,
 				CB970000000000000000002D /* WidgetIntents.swift in Sources */,
 				A7DD84BA4EF3B63AE520FAE5 /* ClipboardWidgetPreviews.swift in Sources */,
+				CB9700000000000000000404 /* ClipboardControls.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1091,6 +1108,7 @@
 				2914D3F6C01776F6E85A1A91 /* LibrarySplitViewController.swift in Sources */,
 				791099B94DB024BD533B8E58 /* LibrarySidebar.swift in Sources */,
 				9BF5911D160B607AFDD23D3F /* SmartCategorizer.swift in Sources */,
+				CB9700000000000000000403 /* ImageTextReader.swift in Sources */,
 				FE3D0E4E8567A67E142FE4F8 /* DemoClippings.swift in Sources */,
 				66F0BC5BEC0EE57370CE1096 /* ClippingDetailViewController.swift in Sources */,
 				4759DDA5D0700B3E5AA0CC63 /* ClipIntents.swift in Sources */,
@@ -1122,6 +1140,8 @@
 				CB9700000000000000000023 /* PendingCopies.swift in Sources */,
 				CB9700000000000000000033 /* ShortcutFileRequests.swift in Sources */,
 				CB9700000000000000000029 /* PrivateCopy.swift in Sources */,
+				CB9700000000000000000401 /* LinkCleaner.swift in Sources */,
+				CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */,
 				CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */,
 				CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */,
 				BF0BDE5E22B47D4900E1419D /* UserDefaults+App.swift in Sources */,

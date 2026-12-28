@@ -173,6 +173,18 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Saves sign-in codes for a few minutes only, even when other likely secrets are skipped.
+    @objc dynamic var deletesSignInCodes: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// Takes the trackers out of a copied link before it's saved. See `LinkCleaner`.
+    @objc dynamic var cleansLinks: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     /// Until when nothing is saved. The distant future means until the person resumes.
     @objc dynamic var savingPauseEndDate: Date? {
         get { self.object(forKey: #function) as? Date }
