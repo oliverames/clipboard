@@ -62,7 +62,7 @@ public extension UIPasteboard
         }
 
         // Only an item provider can carry a file name.
-        self.itemProviders = pasteboardItems.flatMap { $0.itemProviders() }
+        self.itemProviders = pasteboardItems.flatMap { $0.itemProviders(asPlainText: asPlainText) }
     }
 }
 
@@ -75,13 +75,19 @@ public extension PasteboardItem
 
     /// The clipping in every format it has, with one provider for each thing that was copied.
     /// `onLoad` is called on any thread, each time something reads one of the formats.
-    func itemProviders(onLoad: (@Sendable () -> Void)? = nil) -> [NSItemProvider]
+    func itemProviders(asPlainText: Bool = false, onLoad: (@Sendable () -> Void)? = nil) -> [NSItemProvider]
     {
         return self.representationsByItem.map { (representations) in
             let itemProvider = NSItemProvider()
             itemProvider.suggestedName = representations.lazy.compactMap(\.name).first
 
-            for representation in representations
+            let plainText = asPlainText ? representations.plainText : nil
+            if let plainText
+            {
+                itemProvider.registerDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier, visibility: .all) { $0(Data(plainText.utf8), nil); onLoad?(); return nil }
+            }
+
+            for representation in representations where plainText == nil || representation.type == .url
             {
                 guard let data = representation.itemProviderData else { continue }
                 itemProvider.registerDataRepresentation(forTypeIdentifier: representation.uti, visibility: .all) { $0(data, nil); onLoad?(); return nil }
@@ -94,9 +100,15 @@ public extension PasteboardItem
 
 private extension Array where Element == PasteboardItemRepresentation
 {
-    /// Text without its formatting, along with its link if it has one. Nil if it isn't text, or has a picture.
+    /// Text without its formatting. Nil if it isn't text, or has a picture.
+    var plainText: String? {
+        guard !self.contains(where: \.type.isFile) else { return nil }
+        return (self.first { $0.type == .text } ?? self.first { $0.type == .attributedText })?.stringValue
+    }
+
+    /// The plain text, along with its link if it has one.
     var plainTextItem: [String: Any]? {
-        guard !self.contains(where: \.type.isFile), let text = (self.first { $0.type == .text } ?? self.first { $0.type == .attributedText })?.stringValue else { return nil }
+        guard let text = self.plainText else { return nil }
 
         var item: [String: Any] = [UTType.utf8PlainText.identifier: text, UTI.clipping: [:]]
         if let link = self.first(where: { $0.type == .url }) { item[link.uti] = link.pasteboardValue }
