@@ -77,8 +77,8 @@ final class LibrarySplitViewController: UISplitViewController
     {
         super.viewWillLayoutSubviews()
 
-        // Three columns don't fit beside each other on an open iPhone Duo. There the sidebar starts hidden, and its
-        // button slides it in. Only a change of size sets this, so it never overrides that button.
+        // Three columns don't fit beside each other on an open iPhone Duo, or with the largest text. There the sidebar
+        // starts hidden, and its button slides it in. Only a change of either sets this, so it never overrides that button.
         let width = self.view.bounds.width
         let displayMode = self.displayMode(forWidth: width)
 
@@ -88,8 +88,9 @@ final class LibrarySplitViewController: UISplitViewController
             self.preferredDisplayMode = displayMode
         }
 
-        let sidebarWidth = (displayMode == .oneBesideSecondary) ? 270 : min(max(width * 0.22, 240), 300)
-        let historyWidth = min(max(width * 0.33, 300), 420)
+        let coveringWidth: CGFloat = self.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? min(400, width * 0.6) : 270
+        let sidebarWidth = (displayMode == .oneBesideSecondary) ? coveringWidth : min(max(width * 0.22, 240), 300)
+        let historyWidth = min(max(width * 0.33, 320), 420)
 
         if self.preferredPrimaryColumnWidth != sidebarWidth { self.preferredPrimaryColumnWidth = sidebarWidth }
         if self.preferredSupplementaryColumnWidth != historyWidth { self.preferredSupplementaryColumnWidth = historyWidth }
@@ -246,7 +247,9 @@ private extension LibrarySplitViewController
 
     func displayMode(forWidth width: CGFloat) -> DisplayMode
     {
-        return width < 1_100 ? .oneBesideSecondary : .twoBesideSecondary
+        // The largest text needs a wider sidebar than fits beside the other columns.
+        let hasRoom = width >= 1_100 && !self.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        return hasRoom ? .twoBesideSecondary : .oneBesideSecondary
     }
 
     func show(_ item: SidebarItem)
