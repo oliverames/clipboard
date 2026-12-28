@@ -67,7 +67,8 @@ private extension UserDefaults
         guard isPaused != self.isSavingPaused else { return }
         if isPaused { self.pauseSaving(until: Date().addingTimeInterval(UserDefaults.shortPause)) } else { self.resumeSaving() }
 
-        DatabaseManager.shared.reloadWidget()
+        // From Control Center this runs in the widget's process, where `reloadWidget()` does nothing.
+        WidgetCenter.shared.reloadTimelines(ofKind: "ClipboardReader")
         ControlCenter.shared.reloadControls(ofKind: DatabaseManager.pauseControlKind)
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .didChangeSavingPause, nil, nil, true)
     }

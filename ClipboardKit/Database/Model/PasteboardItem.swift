@@ -43,6 +43,9 @@ public class PasteboardItem: NSManagedObject, Identifiable
     /// When the clipping deletes itself, as a sign-in code does. Nil for the ones that stay. See `scheduledDeletionDate`.
     @NSManaged var deletionDate: Date?
 
+    /// When the clipping came back from Older Clippings, which also changes its `date`.
+    @NSManaged var restoredDate: Date?
+
     /// The `SmartCategory` chosen for this clipping. Nil until it has been sorted; see `category`.
     @NSManaged public var categoryName: String?
 
@@ -209,7 +212,17 @@ public class PasteboardItem: NSManagedObject, Identifiable
     func returnToHistory()
     {
         self.date = Date()
+        self.restoredDate = self.date
         self.expiredDate = nil
+    }
+
+    /// A clipping someone keeps no longer deletes itself, even if they stop keeping it later.
+    override public func willSave()
+    {
+        super.willSave()
+
+        guard !self.isDeleted, self.deletionDate != nil, self.scheduledDeletionDate == nil else { return }
+        self.setPrimitiveValue(nil, forKey: #keyPath(PasteboardItem.deletionDate))
     }
 
     override public func awakeFromInsert()

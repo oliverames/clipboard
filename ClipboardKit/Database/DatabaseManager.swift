@@ -295,6 +295,7 @@ public class DatabaseManager
                 // The widget and the extensions save from their own processes. This call also updates the row cache,
                 // without which a clipping trashed in the widget stays in the list.
                 changes.forEach { NSManagedObjectContext.mergeChanges(fromRemoteContextSave: $0, into: [self.persistentContainer.viewContext]) }
+                if !changes.isEmpty { self.scheduleDeletions() }
 
                 self.isRefreshing = false
                 if self.needsRefresh { self.refresh() }
@@ -527,13 +528,13 @@ public class DatabaseManager
         self.refresh()
     }
 
-    /// Marks what was copied since a date for `purge()` to delete, wherever it is now. Pins, favorites and clippings in
-    /// a list stay. Returns how many there were.
+    /// Marks what was copied since a date for `purge()` to delete, wherever it is now. Pins, favorites, clippings in a
+    /// list and those put back from Older Clippings stay. Returns how many there were.
     @discardableResult
     public func markForDeletion(copiedSince date: Date, in context: NSManagedObjectContext) throws -> Int
     {
         let fetchRequest = PasteboardItem.fetchRequest() as NSFetchRequest<PasteboardItem>
-        fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND date >= %@ AND isPinned == NO AND isFavorite == NO AND lists.@count == 0", date as NSDate)
+        fetchRequest.predicate = NSPredicate(format: "isMarkedForDeletion == NO AND date >= %@ AND isPinned == NO AND isFavorite == NO AND lists.@count == 0 AND restoredDate == nil", date as NSDate)
 
         let items = try context.fetch(fetchRequest)
         self.markForDeletion(items, in: context)
@@ -763,7 +764,8 @@ extension DatabaseManager
                 let center = CFNotificationCenterGetDarwinNotifyCenter()
                 CFNotificationCenterPostNotification(center, .didChangePasteboard, nil, nil, true)
                 self.reloadWidget()
-                
+                self.scheduleDeletions()
+
                 DispatchQueue.main.async {
                     completionHandler(.success(()))
                 }

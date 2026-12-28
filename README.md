@@ -92,7 +92,7 @@ Install Clipboard on your iPhone (see [Building from source](#building-from-sour
 
 ### Adding the widget
 
-The widget is optional. The small size shows how many clippings you have. The medium size lists the latest ones: tap one, and Clipboard opens and copies it. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
+The widget is optional. It shows your latest clippings as cards, with pictures for images and links: one in the small size, three in the medium, six in the large. Tap a card in the medium or large size, and Clipboard opens and copies it. Save opens Clipboard too, which saves what you last copied, because iOS refuses the widget's own read on a phone. Long-press a home screen, tap **Edit**, then **Add Widget**, and pick **Clipboard**.
 
 ## Privacy
 

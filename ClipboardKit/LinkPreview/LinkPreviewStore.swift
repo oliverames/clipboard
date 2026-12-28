@@ -35,6 +35,13 @@ public extension PasteboardItem
         return String(format: NSLocalizedString("%d Files", comment: ""), files.count)
     }
 
+    /// What names the clipping in a list: its text, the words in its image, or its files.
+    var listTitle: String? {
+        if let title = self.contentText ?? self.filesTitle { return title }
+        guard self.hasRecognizedText, let text = self.recognizedText else { return nil }
+        return text.prefix(300).split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
     /// A short relative age, such as "now", "36s", "5m", or "2d".
     func ageText(relativeTo now: Date = Date()) -> String
     {
@@ -150,6 +157,16 @@ public final class LinkPreviewStore: ObservableObject
 
 public extension LinkPreviewStore
 {
+    /// The title and picture saved for a link, read from disk. For the widget, which shows a few links and then stops.
+    nonisolated static func savedPreview(for url: URL, maximumPixelSize: Int) -> (title: String?, image: UIImage?)
+    {
+        let cache = LinkPreviewCache()
+        guard let entry = cache.currentEntries().first(where: { $0.url == url.absoluteString }) else { return (nil, nil) }
+
+        let data = entry.photoFileName.flatMap { try? Data(contentsOf: cache.fileURL(for: $0)) }
+        return (entry.title, data.flatMap { UIImage.thumbnail(of: $0, maximumPixelSize: maximumPixelSize) })
+    }
+
     /// Returns the web link a clipping holds, if any.
     nonisolated static func linkURL(for representation: PasteboardItemRepresentation?) -> URL?
     {

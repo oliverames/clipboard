@@ -15,6 +15,7 @@
 		CB9700000000000000000402 /* LinkCleanerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000302 /* LinkCleanerTests.swift */; };
 		CB9700000000000000000029 /* PrivateCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000028 /* PrivateCopy.swift */; };
 		CB9700000000000000000401 /* LinkCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000301 /* LinkCleaner.swift */; };
+		CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000305 /* UIImage+Thumbnail.swift */; };
 		CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E0 /* BackgroundSavingMethod.swift */; };
 		CB9700000000000000000027 /* LinkIconFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000026 /* LinkIconFinder.swift */; };
 		CB9700000000000000000025 /* PendingCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000024 /* PendingCopiesTests.swift */; };
@@ -233,6 +234,7 @@
 		CB9700000000000000000302 /* LinkCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleanerTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000028 /* PrivateCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopy.swift; sourceTree = "<group>"; };
 		CB9700000000000000000301 /* LinkCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleaner.swift; sourceTree = "<group>"; };
+		CB9700000000000000000305 /* UIImage+Thumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIImage+Thumbnail.swift"; sourceTree = "<group>"; };
 		CB97000000000000000000E0 /* BackgroundSavingMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethod.swift; sourceTree = "<group>"; };
 		CB9700000000000000000026 /* LinkIconFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkIconFinder.swift; sourceTree = "<group>"; };
 		CB9700000000000000000024 /* PendingCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopiesTests.swift; sourceTree = "<group>"; };
@@ -690,6 +692,7 @@
 				BF0BDE5722B4757100E1419D /* UserDefaults+App.swift */,
 				BF7B9EE022B81C980042C873 /* Int+Bytes.swift */,
 				BF50E7D822C2BF010070E17B /* Bundle+AppGroups.swift */,
+				CB9700000000000000000305 /* UIImage+Thumbnail.swift */,
 				BF235BC0247D8B5300CCFCB0 /* UIPasteboard+PasteboardItem.swift */,
 				BFAD46C82490588800451D6F /* UIInputView+Click.swift */,
 			);
@@ -1138,6 +1141,7 @@
 				CB9700000000000000000033 /* ShortcutFileRequests.swift in Sources */,
 				CB9700000000000000000029 /* PrivateCopy.swift in Sources */,
 				CB9700000000000000000401 /* LinkCleaner.swift in Sources */,
+				CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */,
 				CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */,
 				CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */,
 				BF0BDE5E22B47D4900E1419D /* UserDefaults+App.swift in Sources */,
