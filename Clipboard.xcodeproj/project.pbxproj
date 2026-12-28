@@ -23,6 +23,8 @@
 		CB9700000000000000000415 /* CustomFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000315 /* CustomFilter.swift */; };
 		CB9700000000000000000414 /* ListRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000314 /* ListRule.swift */; };
 		CB9700000000000000000407 /* ClippingColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000307 /* ClippingColor.swift */; };
+		CB9700000000000000000430 /* SyncedContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000330 /* SyncedContent.swift */; };
+		CB9700000000000000000431 /* DatabaseManager+Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000331 /* DatabaseManager+Sync.swift */; };
 		CB9700000000000000000406 /* PasteStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000306 /* PasteStack.swift */; };
 		CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000305 /* UIImage+Thumbnail.swift */; };
 		CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E0 /* BackgroundSavingMethod.swift */; };
@@ -31,6 +33,7 @@
 		CB9700000000000000000035 /* ShortcutFileRequestsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000034 /* ShortcutFileRequestsTests.swift */; };
 		CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */; };
 		CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB97000000000000000000E4 /* HistoryStorageTests.swift */; };
+		CB9700000000000000000433 /* SyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000333 /* SyncTests.swift */; };
 		CB9800000000000000000041 /* HistoryLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000040 /* HistoryLayoutTests.swift */; };
 		CB9800000000000000000042 /* HistoryLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1A7E2B9D3F4A60B8E1D4C7 /* HistoryLayout.swift */; };
 		CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000032 /* HTMLReaderTests.swift */; };
@@ -93,6 +96,7 @@
 		CB9700000000000000000422 /* SearchToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000322 /* SearchToken.swift */; };
 		CB9700000000000000000421 /* PasteStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000321 /* PasteStackView.swift */; };
 		CB9700000000000000000423 /* ListLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000323 /* ListLock.swift */; };
+		CB9700000000000000000432 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000332 /* CloudSync.swift */; };
 		CB9700000000000000000428 /* PasteStackActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000328 /* PasteStackActivityController.swift */; };
 		CB9700000000000000000413 /* WritingToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000313 /* WritingToolsView.swift */; };
 		CB9700000000000000000412 /* CodeHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000312 /* CodeHighlighter.swift */; };
@@ -276,6 +280,8 @@
 		CB9700000000000000000315 /* CustomFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomFilter.swift; sourceTree = "<group>"; };
 		CB9700000000000000000314 /* ListRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListRule.swift; sourceTree = "<group>"; };
 		CB9700000000000000000307 /* ClippingColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingColor.swift; sourceTree = "<group>"; };
+		CB9700000000000000000330 /* SyncedContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SyncedContent.swift; path = ../Sync/SyncedContent.swift; sourceTree = "<group>"; };
+		CB9700000000000000000331 /* DatabaseManager+Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DatabaseManager+Sync.swift"; path = "../Sync/DatabaseManager+Sync.swift"; sourceTree = "<group>"; };
 		CB9700000000000000000306 /* PasteStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStack.swift; sourceTree = "<group>"; };
 		CB9700000000000000000305 /* UIImage+Thumbnail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIImage+Thumbnail.swift"; sourceTree = "<group>"; };
 		CB97000000000000000000E0 /* BackgroundSavingMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethod.swift; sourceTree = "<group>"; };
@@ -284,6 +290,7 @@
 		CB9700000000000000000034 /* ShortcutFileRequestsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutFileRequestsTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingMethodTests.swift; sourceTree = "<group>"; };
 		CB97000000000000000000E4 /* HistoryStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStorageTests.swift; sourceTree = "<group>"; };
+		CB9700000000000000000333 /* SyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncTests.swift; sourceTree = "<group>"; };
 		CB9800000000000000000040 /* HistoryLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryLayoutTests.swift; sourceTree = "<group>"; };
 		CB9800000000000000000032 /* HTMLReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLReaderTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000022 /* PendingCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingCopies.swift; sourceTree = "<group>"; };
@@ -316,6 +323,7 @@
 		BF1D5D4422B0867C0062F474 /* Model.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Model.xcdatamodel; sourceTree = "<group>"; };
 		7B5875F796E5C40349426FA9 /* Model 3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 3.xcdatamodel"; sourceTree = "<group>"; };
 		7B5875F796E5C40349426FB0 /* Model 4.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 4.xcdatamodel"; sourceTree = "<group>"; };
+		CB9700000000000000000051 /* Model 6.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 6.xcdatamodel"; sourceTree = "<group>"; };
 		CB9700000000000000000050 /* Model 5.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 5.xcdatamodel"; sourceTree = "<group>"; };
 		C1A2D0000000000000000002 /* Model 2.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 2.xcdatamodel"; sourceTree = "<group>"; };
 		BF1D5D4622B0869C0062F474 /* DatabaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseManager.swift; sourceTree = "<group>"; };
@@ -368,6 +376,7 @@
 		CB9700000000000000000322 /* SearchToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchToken.swift; sourceTree = "<group>"; };
 		CB9700000000000000000321 /* PasteStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000323 /* ListLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListLock.swift; sourceTree = "<group>"; };
+		CB9700000000000000000332 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CloudSync.swift; path = ../Sync/CloudSync.swift; sourceTree = "<group>"; };
 		CB9700000000000000000328 /* PasteStackActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackActivityController.swift; sourceTree = "<group>"; };
 		CB9700000000000000000313 /* WritingToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingToolsView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000312 /* CodeHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeHighlighter.swift; sourceTree = "<group>"; };
@@ -506,6 +515,7 @@
 				CB9700000000000000000034 /* ShortcutFileRequestsTests.swift */,
 				CB97000000000000000000E2 /* BackgroundSavingMethodTests.swift */,
 				CB97000000000000000000E4 /* HistoryStorageTests.swift */,
+				CB9700000000000000000333 /* SyncTests.swift */,
 				CB9800000000000000000032 /* HTMLReaderTests.swift */,
 				CB9800000000000000000040 /* HistoryLayoutTests.swift */,
 				CB970000000000000000002A /* PrivateCopyTests.swift */,
@@ -648,6 +658,7 @@
 				CB9700000000000000000321 /* PasteStackView.swift */,
 				CB9700000000000000000323 /* ListLock.swift */,
 				CB9700000000000000000328 /* PasteStackActivityController.swift */,
+				CB9700000000000000000332 /* CloudSync.swift */,
 				CB9700000000000000000313 /* WritingToolsView.swift */,
 				CB9700000000000000000312 /* CodeHighlighter.swift */,
 				CB9700000000000000000311 /* SpotlightIndexer.swift */,
@@ -859,6 +870,8 @@
 				CB9700000000000000000314 /* ListRule.swift */,
 				CB9700000000000000000307 /* ClippingColor.swift */,
 				CB9700000000000000000306 /* PasteStack.swift */,
+				CB9700000000000000000331 /* DatabaseManager+Sync.swift */,
+				CB9700000000000000000330 /* SyncedContent.swift */,
 				CB97000000000000000000E0 /* BackgroundSavingMethod.swift */,
 				0B8F77224FABA8B1B85C744A /* DiagnosticsScrubber.swift */,
 			);
@@ -1189,6 +1202,7 @@
 				CB9700000000000000000035 /* ShortcutFileRequestsTests.swift in Sources */,
 				CB97000000000000000000E3 /* BackgroundSavingMethodTests.swift in Sources */,
 				CB97000000000000000000E5 /* HistoryStorageTests.swift in Sources */,
+				CB9700000000000000000433 /* SyncTests.swift in Sources */,
 				CB9800000000000000000033 /* HTMLReaderTests.swift in Sources */,
 				CB9800000000000000000041 /* HistoryLayoutTests.swift in Sources */,
 				CB9800000000000000000042 /* HistoryLayout.swift in Sources */,
@@ -1243,6 +1257,7 @@
 				CB9700000000000000000421 /* PasteStackView.swift in Sources */,
 				CB9700000000000000000423 /* ListLock.swift in Sources */,
 				CB9700000000000000000428 /* PasteStackActivityController.swift in Sources */,
+				CB9700000000000000000432 /* CloudSync.swift in Sources */,
 				CB9700000000000000000413 /* WritingToolsView.swift in Sources */,
 				CB9700000000000000000412 /* CodeHighlighter.swift in Sources */,
 				CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */,
@@ -1287,6 +1302,8 @@
 				CB9700000000000000000414 /* ListRule.swift in Sources */,
 				CB9700000000000000000407 /* ClippingColor.swift in Sources */,
 				CB9700000000000000000406 /* PasteStack.swift in Sources */,
+				CB9700000000000000000431 /* DatabaseManager+Sync.swift in Sources */,
+				CB9700000000000000000430 /* SyncedContent.swift in Sources */,
 				CB9700000000000000000405 /* UIImage+Thumbnail.swift in Sources */,
 				CB97000000000000000000E1 /* BackgroundSavingMethod.swift in Sources */,
 				CEB95D3B57CB0647920BB927 /* DiagnosticsScrubber.swift in Sources */,
@@ -2018,9 +2035,10 @@
 				C1A2D0000000000000000002 /* Model 2.xcdatamodel */,
 				7B5875F796E5C40349426FA9 /* Model 3.xcdatamodel */,
 				CB9700000000000000000050 /* Model 5.xcdatamodel */,
+				CB9700000000000000000051 /* Model 6.xcdatamodel */,
 				7B5875F796E5C40349426FB0 /* Model 4.xcdatamodel */,
 			);
-			currentVersion = CB9700000000000000000050 /* Model 5.xcdatamodel */;
+			currentVersion = CB9700000000000000000051 /* Model 6.xcdatamodel */;
 			path = Model.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;

@@ -11,14 +11,21 @@ public class ClippingList: NSManagedObject
 {
     /* Properties */
     @NSManaged public var name: String
-    @NSManaged public private(set) var date: Date?
+    @NSManaged public internal(set) var date: Date?
     /// Whether the list's clippings stay out of sight everywhere until it's unlocked.
     @NSManaged public var isLocked: Bool
     /// Whether clippings leave the list once they've been dragged or shared somewhere.
     @NSManaged public var isShelf: Bool
-    @NSManaged private var colorName: String?
-    @NSManaged private var iconName: String?
-    @NSManaged private var ruleData: Data?
+    @NSManaged var colorName: String?
+    @NSManaged var iconName: String?
+    @NSManaged var ruleData: Data?
+
+    /* iCloud. See `DatabaseManager+Sync`. */
+    @NSManaged public internal(set) var syncID: String?
+    @NSManaged var syncDate: Date?
+    @NSManaged var syncLocalState: String?
+    @NSManaged var syncSentState: String?
+    @NSManaged public internal(set) var syncRecordData: Data?
 
     /* Relationships */
     @nonobjc public var items: Set<PasteboardItem> {
@@ -37,6 +44,14 @@ public class ClippingList: NSManagedObject
 
         self.name = name
         self.date = Date()
+    }
+
+    override public func prepareForDeletion()
+    {
+        super.prepareForDeletion()
+
+        guard let syncID = self.syncID, let context = self.managedObjectContext else { return }
+        SyncDeletion.add(syncID, isList: true, to: context)
     }
 }
 

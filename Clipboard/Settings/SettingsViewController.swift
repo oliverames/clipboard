@@ -81,6 +81,10 @@ struct SettingsView: View
     @State private var cleansLinks = UserDefaults.shared.cleansLinks
     @State private var isClearingRecent = false
     @State private var showsInSpotlight = UserDefaults.shared.showsInSpotlight
+    @ObservedObject private var cloudSync = CloudSync.shared
+    @State private var syncsWithICloud = UserDefaults.shared.syncsWithICloud
+    @State private var isDeletingFromICloud = false
+    @State private var iCloudDeletionError: String?
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -239,6 +243,28 @@ struct SettingsView: View
                 }
 
                 Section {
+                    Toggle(isOn: self.$syncsWithICloud) {
+                        Label("Sync with iCloud", systemImage: "icloud")
+                    }
+
+                    if self.syncsWithICloud
+                    {
+                        LabeledContent("Status") { Text(self.cloudSync.status.title) }
+
+                        Button("Delete from iCloud", systemImage: "trash", role: .destructive) { self.isDeletingFromICloud = true }
+                            .confirmationDialog("Delete Your Clippings from iCloud?", isPresented: self.$isDeletingFromICloud, titleVisibility: .visible) {
+                                Button("Delete from iCloud", role: .destructive, action: self.deleteFromICloud)
+                            } message: {
+                                Text("Syncing turns off on all your devices, and each one keeps the clippings it has. You can't undo this.")
+                            }
+                    }
+
+                    if let error = self.iCloudDeletionError { Text(error).font(.footnote).foregroundStyle(.red) }
+                } footer: {
+                    Text("Keeps your history and lists the same on your devices, in your private iCloud storage. Sign-in codes and locked lists stay on this device. Locking a list takes its clippings out of iCloud and off your other devices.")
+                }
+
+                Section {
                     Toggle(isOn: self.$skipsLikelySecrets) {
                         Label("Skip Passwords and Codes", systemImage: "key")
                     }
@@ -366,6 +392,15 @@ struct SettingsView: View
         .onChange(of: self.cleansLinks) { _, value in
             UserDefaults.shared.cleansLinks = value
         }
+        .onChange(of: self.syncsWithICloud) { _, value in
+            guard value != UserDefaults.shared.syncsWithICloud else { return }
+            self.iCloudDeletionError = nil
+            CloudSync.shared.setEnabled(value)
+        }
+        .onChange(of: self.cloudSync.status) {
+            // Another device or a change of account can turn it off.
+            self.syncsWithICloud = UserDefaults.shared.syncsWithICloud
+        }
         .onChange(of: self.showsInSpotlight) { _, value in
             UserDefaults.shared.showsInSpotlight = value
             SpotlightIndexer.shared.update()
@@ -423,6 +458,15 @@ struct SettingsView: View
             await CopyNotifier.shared.turnOnNotifications()
             await self.updateNotificationStatus()
             NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil)
+        }
+    }
+
+    private func deleteFromICloud()
+    {
+        Task {
+            do { try await CloudSync.shared.deleteFromICloud() }
+            catch { self.iCloudDeletionError = error.localizedDescription }
+            self.syncsWithICloud = UserDefaults.shared.syncsWithICloud
         }
     }
 

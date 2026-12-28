@@ -138,7 +138,7 @@ The widget is optional. It shows your newest clipping as a card, with a picture 
 ## Privacy
 
 - Clipboard history stays on your device, in an App Group container shared by the app and its extensions.
-- Clipboard has no accounts, no sync, and no analytics. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links or file names, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
+- Clipboard has no accounts and no analytics. Sync with iCloud is off until you turn it on, and uses your private iCloud storage. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links or file names, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
 - Location access only keeps Clipboard running in the background. Your location is never saved or sent anywhere.
 - Smart categories use Apple's on-device model, so nothing you copy leaves your iPhone to be sorted. You can turn them off in Settings. The words in images are read on your iPhone too.
 - Link previews contact the page you copied. For App Store icons, Clipboard searches Apple's iTunes Search API for the site's brand name, such as "github", and downloads the icon. Turn off link previews in Settings to stop these requests.
@@ -192,7 +192,7 @@ The Core Data model has three entities. `PasteboardItem` holds each clipping, wi
 
 Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. In a short test the notification stayed out of sight. Saving while the phone is locked, and a full day of use, still have to be tested. Settings, then Diagnostics, counts how many copies were saved, skipped and missed, and can copy, share or clear the logs. They never hold what you copied.
 
-**Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
+**iCloud sync** uses `CKSyncEngine`, because Core Data's own sync would send the whole store, and sign-in codes and locked lists have to stay on the device. A copy that Universal Clipboard and iCloud both bring is kept once. The device a copy was made on decides how long iCloud keeps it: once it's past that device's history limit for 30 days, it goes everywhere.
 
 ## Credits and license
 
