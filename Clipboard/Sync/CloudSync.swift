@@ -28,6 +28,13 @@ final class CloudSync: ObservableObject
 
     static let shared = CloudSync()
 
+    /// Only builds from Xcode have it until it's been tried against iCloud and its schema is in production (#51).
+    #if DEBUG
+    static let isAvailable = true
+    #else
+    static let isAvailable = false
+    #endif
+
     static let containerIdentifier = "iCloud.com.oliverames.clipboard"
 
     @Published private(set) var status = Status.off
@@ -42,6 +49,8 @@ final class CloudSync: ObservableObject
     /// Call this once the store has loaded.
     func start()
     {
+        guard Self.isAvailable else { return }
+
         // A vendor's ID changes when a backup is restored to another phone, and an ID kept with the settings wouldn't.
         UserDefaults.shared.syncDeviceID = UIDevice.current.identifierForVendor?.uuidString ?? UserDefaults.shared.syncDeviceID ?? UUID().uuidString
 

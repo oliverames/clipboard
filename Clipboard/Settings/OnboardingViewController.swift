@@ -94,7 +94,9 @@ struct OnboardingView: View
                         .font(.largeTitle.bold())
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("Clipboard keeps a history of what you copy, so nothing you copied is lost. It all stays on this iPhone unless you turn on Sync with iCloud.")
+                    Text(CloudSync.isAvailable
+                        ? "Clipboard keeps a history of what you copy, so nothing you copied is lost. It all stays on this iPhone unless you turn on Sync with iCloud."
+                        : "Clipboard keeps a history of what you copy, so nothing you copied is lost. It all stays on this iPhone.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

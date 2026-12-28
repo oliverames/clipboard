@@ -160,7 +160,7 @@ struct SettingsView: View
 
                 Section("Library") {
                     self.row(.history, value: self.historyLimit.title)
-                    self.row(.iCloud, value: self.cloudSync.status.summary, needsAttention: self.cloudSync.status.needsAttention)
+                    if CloudSync.isAvailable { self.row(.iCloud, value: self.cloudSync.status.summary, needsAttention: self.cloudSync.status.needsAttention) }
                     self.row(.categories)
                     self.row(.system)
                 }
