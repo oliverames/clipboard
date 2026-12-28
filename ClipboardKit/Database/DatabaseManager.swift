@@ -688,9 +688,29 @@ public extension DatabaseManager
     }
 }
 
+public extension DatabaseManager
+{
+    /// Saves what was dropped or shared as a clipping each, following the same rules as a copy. The first one ends up on top.
+    func saveDroppedItems(_ itemProviders: [NSItemProvider], to listID: NSManagedObjectID? = nil, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    {
+        guard let itemProvider = itemProviders.last else { return completionHandler(.success(())) }
+        guard !PrivateCopy.isMarkedPrivate(types: itemProvider.registeredTypeIdentifiers) else { return completionHandler(.failure(PasteboardError.privateItem)) }
+
+        let context = self.persistentContainer.newBackgroundContext()
+        self.savePasteboard(in: context, listID: listID, representationProvider: { (completionHandler) in
+            PasteboardItemRepresentation.representations(for: [itemProvider], in: context, completionHandler: completionHandler)
+        }, completionHandler: { (result) in
+            // One that can't be saved doesn't hold up the rest, but is still reported.
+            self.saveDroppedItems(itemProviders.dropLast(), to: listID) { (otherResult) in
+                if case .failure = result { completionHandler(result) } else { completionHandler(otherResult) }
+            }
+        })
+    }
+}
+
 extension DatabaseManager
 {
-    func savePasteboard(in context: NSManagedObjectContext, isNewCopy: Bool = true, isFromShortcut: Bool = false, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
+    func savePasteboard(in context: NSManagedObjectContext, isNewCopy: Bool = true, isFromShortcut: Bool = false, listID: NSManagedObjectID? = nil, representationProvider: @escaping (@escaping ([PasteboardItemRepresentation]) -> Void) -> Void, completionHandler: @escaping (Result<Void, Error>) -> Void)
     {
         representationProvider { (representations) in
             // Two saves of one copy at the same moment would each miss the other's when checking for duplicates.
@@ -756,8 +776,11 @@ extension DatabaseManager
                 
                 if !isAddedToPreviousItem { pasteboardItem.kindName = ClippingKind(pasteboardItem).storedName }
 
+                if let listID, let list = try? context.existingObject(with: listID) { pasteboardItem.mutableSetValue(forKey: "lists").add(list) }
+
                 context.transactionAuthor = Bundle.main.bundleIdentifier
                 try context.save()
+                if !isAddedToPreviousItem, PasteStack.current.isCollecting { PasteStack.append([pasteboardItem]) }
                 UserDefaults.shared.deletedCopyDigests = []
                 if isFromShortcut, !isAddedToPreviousItem { UserDefaults.shared.lastShortcutClippingDate = pasteboardItem.date }
                 

@@ -35,9 +35,9 @@ public extension PasteboardItem
         return String(format: NSLocalizedString("%d Files", comment: ""), files.count)
     }
 
-    /// What names the clipping in a list: its text, the words in its image, or its files.
+    /// What names the clipping in a list: the title someone gave it, its text, the words in its image, or its files.
     var listTitle: String? {
-        if let title = self.contentText ?? self.filesTitle { return title }
+        if let title = self.customTitle ?? self.contentText ?? self.filesTitle { return title }
         guard self.hasRecognizedText, let text = self.recognizedText else { return nil }
         return text.prefix(300).split(whereSeparator: \.isNewline).joined(separator: " ")
     }

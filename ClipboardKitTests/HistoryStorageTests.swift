@@ -51,6 +51,38 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(try self.context.fetch(PasteboardItem.historyFetchRequest()).count, 22)
     }
 
+    /// A clipping trashed after it was lined up is skipped.
+    @MainActor func testThePasteStackKeepsItsOrder() throws
+    {
+        defer { PasteStack.clear() }
+
+        let items = ["One", "Two", "Three"].map { PasteboardItem(text: $0, context: self.context) }
+        try self.context.save()
+
+        PasteStack.load(items)
+        items[1].trashedDate = Date()
+        try self.context.save()
+
+        XCTAssertEqual(PasteStack.takeNext(in: self.context)?.contentText, "One")
+        XCTAssertEqual(PasteStack.takeNext(in: self.context)?.contentText, "Three")
+        XCTAssertNil(PasteStack.takeNext(in: self.context))
+        XCTAssertFalse(PasteStack.current.isActive)
+    }
+
+    @MainActor func testEditingReplacesEveryTextFormat() throws
+    {
+        let link = PasteboardItem.make(item: NSURL(string: "https://example.com/old")!, context: self.context)
+        try self.context.save()
+
+        link.replaceText(with: "New text")
+        try self.context.save()
+
+        XCTAssertEqual(link.contentText, "New text")
+        XCTAssertNil(link.linkURL)
+        XCTAssertEqual(ClippingKind(link), .text)
+        XCTAssertEqual(try self.context.count(for: PasteboardItemRepresentation.fetchRequest()), 1)
+    }
+
     /// They're never moved to Older Clippings, so nothing else would show them.
     @MainActor func testFavoritesAndListedClippingsStayPastTheLimit() throws
     {

@@ -42,7 +42,7 @@ struct HistoryRow: View
         let layout = isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
 
         layout {
-            ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail)
+            ClippingTile(kind: self.content.kind, icon: self.content.icon, thumbnail: self.content.thumbnail, color: self.content.item.color)
                 .frame(width: self.tileSize, height: self.tileSize)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -133,6 +133,20 @@ struct HistoryCard: View
                             .padding(8)
                             .accessibilityHidden(true)
                     }
+                }
+        }
+        else if let color = self.content.item.color
+        {
+            // The checkerboard of the system's color picker would be too busy here, so a clear color fades into the card.
+            color.color
+                .overlay(alignment: .bottomLeading) {
+                    Text(self.content.title)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: .capsule)
+                        .padding(8)
                 }
         }
         else if self.content.kind == .link

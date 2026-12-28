@@ -174,8 +174,9 @@ private extension SmartCategorizer
         for item in try context.fetch(request)
         {
             autoreleasepool {
-                // Code has its own filter, and what it's about is rarely the point.
-                if ClippingKind(item).isCode
+                // Code and colors have their own filters, and what they're about is rarely the point.
+                let kind = ClippingKind(item)
+                if kind.isCode || kind == .color
                 {
                     batch.categories[item.objectID] = .some(nil)
                 }

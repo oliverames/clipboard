@@ -1,0 +1,47 @@
+//
+//  ClippingColorTests.swift
+//  ClipboardKitTests
+//
+
+import Foundation
+import Testing
+
+@testable import ClipboardKit
+
+struct ClippingColorTests
+{
+    @Test(arguments: [
+        ("#F5A542", "#F5A542"),
+        (" #fa0 ", "#FFAA00"),
+        ("#11223380", "#11223380"),
+        ("rgb(245, 165, 66)", "#F5A542"),
+        ("rgb(245 165 66 / 50%)", "#F5A54280"),
+        ("hsl(120, 100%, 50%)", "#00FF00")
+    ])
+    func colorsAreRead(_ text: String, _ hex: String) throws
+    {
+        #expect(try #require(ClippingColor(text)).hex == hex)
+    }
+
+    /// Numbers of issues and orders, and colors with other words around them.
+    @Test(arguments: ["#482", "#48213", "F5A542", "rgb(300, 0, 0)", "color: #F5A542", "hsl(400, 10%, 10%)"])
+    func otherTextIsNotAColor(_ text: String)
+    {
+        #expect(ClippingColor(text) == nil)
+    }
+
+    @Test func aColorIsWrittenInEveryNotation() throws
+    {
+        let color = try #require(ClippingColor("#F5A542"))
+        #expect(color.rgb == "rgb(245, 165, 66)")
+        #expect(color.hsl == "hsl(33, 90%, 61%)")
+        #expect(color.swiftUI == "Color(red: 0.961, green: 0.647, blue: 0.259)")
+    }
+
+    @Test func placeholdersAreFilledIn() throws
+    {
+        let text = try #require(ClippingTransform.fillPlaceholders.apply(to: "Id {{ UUID }}, {{unknown}}"))
+        #expect(text.wholeMatch(of: #/Id [0-9A-F-]{36}, \{\{unknown\}\}/#) != nil)
+        #expect(ClippingTransform.fillPlaceholders.apply(to: "{{unknown}}") == nil)
+    }
+}

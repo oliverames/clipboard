@@ -103,6 +103,7 @@ private extension DemoClippings
         let samples: [Sample] = [
             Sample(object: "The quick brown fox jumps over the lazy dog." as NSString, minutesAgo: 1),
             Sample(object: NSURL(string: "https://developer.apple.com/design/human-interface-guidelines/")!, minutesAgo: 4, isFavorite: true),
+            Sample(object: "#F5A542" as NSString, minutesAgo: 6),
             Sample(object: self.makeImage(), minutesAgo: 9),
             Sample(object: self.makeScreenshot(), minutesAgo: 10),
             Sample(object: Document(), minutesAgo: 11),

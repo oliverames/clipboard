@@ -1,0 +1,193 @@
+//
+//  HistoryViewController+Selection.swift
+//  Clipboard
+//
+//  Choosing several clippings, to merge, file, trash or line them up in the Paste Stack.
+//
+
+import UIKit
+import SwiftUI
+
+import ClipboardKit
+
+extension HistoryViewController
+{
+    /// Keeps the order they were chosen in, which is the order the Paste Stack and a merge use.
+    var chosenItems: [PasteboardItem] { self.chosenObjectIDs.compactMap(self.item(withObjectID:)) }
+
+    func setSelecting(_ isSelecting: Bool, choosing item: PasteboardItem? = nil)
+    {
+        guard isSelecting != self.collectionView.isEditing else { return }
+
+        self.chosenObjectIDs = []
+        self.collectionView.isEditing = isSelecting
+        self.navigationController?.setToolbarHidden(!isSelecting, animated: true)
+        self.updateNavigationItems()
+
+        if isSelecting, let item, let indexPath = self.dataSource.indexPath(for: item.objectID)
+        {
+            self.collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
+            self.chosenObjectIDs = [item.objectID]
+        }
+
+        self.updateSelectionItems()
+        if !isSelecting
+        {
+            self.collectionView.indexPathsForSelectedItems?.forEach { self.collectionView.deselectItem(at: $0, animated: false) }
+            self.updateSelection()
+        }
+    }
+
+    /// Hears about each change to what's chosen.
+    func didChangeChosenItems()
+    {
+        let selected = (self.collectionView.indexPathsForSelectedItems ?? []).compactMap { self.dataSource.itemIdentifier(for: $0) }
+        self.chosenObjectIDs = self.chosenObjectIDs.filter(selected.contains) + selected.filter { !self.chosenObjectIDs.contains($0) }
+        self.updateSelectionItems()
+    }
+
+    func updateSelectionItems()
+    {
+        guard self.collectionView.isEditing else
+        {
+            self.navigationItem.title = self.title(for: self.collection)
+            return self.setToolbarItems(nil, animated: false)
+        }
+
+        let items = self.chosenItems
+        self.navigationItem.title = items.isEmpty ? NSLocalizedString("Select Clippings", comment: "") : String(format: NSLocalizedString("%d Selected", comment: ""), items.count)
+
+        func button(_ title: String, _ symbolName: String, isEnabled: Bool, _ action: @escaping () -> Void) -> UIBarButtonItem
+        {
+            let button = UIBarButtonItem(title: title, image: UIImage(systemName: symbolName), primaryAction: UIAction { _ in action() })
+            button.isEnabled = isEnabled
+            return button
+        }
+
+        let trashButton = button(NSLocalizedString("Move to Trash", comment: ""), "trash", isEnabled: !items.isEmpty) { [weak self] in self?.trash(items) }
+
+        let listMenu = UIMenu(children: self.fetchLists().map { (list) in
+            UIAction(title: list.name, image: UIImage(systemName: "list.bullet.rectangle")) { [weak self] _ in self?.add(items, to: list) }
+        })
+        let listButton = UIBarButtonItem(title: NSLocalizedString("Add to List", comment: ""), image: UIImage(systemName: "text.badge.plus"), menu: listMenu)
+        listButton.isEnabled = !items.isEmpty && !listMenu.children.isEmpty
+
+        let mergeButton = button(NSLocalizedString("Merge", comment: ""), "arrow.trianglehead.merge", isEnabled: items.count > 1 && items.allSatisfy { $0.contentText != nil }) { [weak self] in
+            self?.merge(items)
+        }
+
+        let stackButton = UIBarButtonItem(primaryAction: UIAction(title: NSLocalizedString("Paste Stack", comment: "")) { [weak self] _ in
+            PasteStack.load(items)
+            self?.setSelecting(false)
+            self?.confirm(NSLocalizedString("Ready to Paste in Order", comment: ""), systemImage: "square.stack.3d.up.fill")
+        })
+        stackButton.style = .prominent
+        stackButton.isEnabled = !items.isEmpty
+
+        self.setToolbarItems([trashButton, .flexibleSpace(), listButton, mergeButton, stackButton], animated: false)
+    }
+
+    private func trash(_ items: [PasteboardItem])
+    {
+        items.forEach { $0.trashedDate = Date() }
+        self.saveChanges()
+        self.setSelecting(false)
+
+        self.confirmTrash(in: self.view) { [weak self] in
+            items.forEach { $0.trashedDate = nil }
+            self?.saveChanges()
+        }
+    }
+
+    private func add(_ items: [PasteboardItem], to list: ClippingList)
+    {
+        items.forEach { $0.mutableSetValue(forKey: "lists").add(list) }
+        self.saveChanges()
+        self.setSelecting(false)
+        self.confirm(String(format: NSLocalizedString("Added to %@", comment: ""), list.name), systemImage: "text.badge.plus")
+    }
+
+    /// Makes one clipping of several, each on its own line. The originals stay.
+    private func merge(_ items: [PasteboardItem])
+    {
+        let text = items.compactMap(\.contentText).joined(separator: "\n")
+        _ = PasteboardItem(text: text, context: DatabaseManager.shared.persistentContainer.viewContext)
+        self.saveChanges()
+        self.setSelecting(false)
+        self.confirm(NSLocalizedString("Merged", comment: ""))
+    }
+}
+
+// MARK: - Writing
+
+extension HistoryViewController
+{
+    func presentNewClipping()
+    {
+        self.presentEditor(for: nil)
+    }
+
+    func presentEditor(for item: PasteboardItem?)
+    {
+        self.present(PasteboardItem.makeEditor(for: item) { [weak self] in self?.saveChanges(canUndo: item == nil) }, animated: true)
+    }
+}
+
+extension PasteboardItem
+{
+    @MainActor static func makeEditor(for item: PasteboardItem?, onSave: @escaping () -> Void) -> UIViewController
+    {
+        UIHostingController(rootView: EditClippingView(item: item) { (title, text, note) in
+            let context = DatabaseManager.shared.persistentContainer.viewContext
+            guard let item = item ?? text.map({ PasteboardItem(text: $0, context: context) }), !item.isGone else { return }
+
+            if let text, item.contentText != text { item.replaceText(with: text) }
+            item.customTitle = title.isEmpty ? nil : title
+            item.note = note.isEmpty ? nil : note
+            onSave()
+        })
+    }
+}
+
+// MARK: - Drag and drop
+
+extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewDropDelegate
+{
+    func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem]
+    {
+        // Several chosen clippings go together.
+        guard let item = self.item(at: indexPath), !self.collection.isForRecovery else { return [] }
+        let items = self.chosenObjectIDs.contains(item.objectID) ? self.chosenItems : [item]
+        return items.flatMap { $0.itemProviders() }.map(UIDragItem.init(itemProvider:))
+    }
+
+    func collectionView(_ collectionView: UICollectionView, itemsForAddingTo session: UIDragSession, at indexPath: IndexPath, point: CGPoint) -> [UIDragItem]
+    {
+        return self.item(at: indexPath)?.itemProviders().map(UIDragItem.init(itemProvider:)) ?? []
+    }
+
+    func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool
+    {
+        return session.localDragSession == nil && !self.collection.isForRecovery
+    }
+
+    func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession, withDestinationIndexPath destinationIndexPath: IndexPath?) -> UICollectionViewDropProposal
+    {
+        // The newest clipping goes on top wherever it's dropped.
+        return UICollectionViewDropProposal(operation: .copy, intent: .unspecified)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator)
+    {
+        let list = self.currentList()
+
+        DatabaseManager.shared.saveDroppedItems(coordinator.session.items.map(\.itemProvider), to: list?.objectID) { [weak self] (result) in
+            switch result
+            {
+            case .success: self?.confirm(NSLocalizedString("Saved", comment: ""))
+            case .failure(PasteboardError.duplicateItem): self?.confirm(NSLocalizedString("Already Saved", comment: ""))
+            case .failure(let error): self?.confirm(error.localizedDescription, systemImage: "exclamationmark.circle.fill")
+            }
+        }
+    }
+}

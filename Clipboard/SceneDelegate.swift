@@ -7,6 +7,7 @@
 //
 
 import UIKit
+import CoreSpotlight
 import ClipboardKit
 
 import Roxas
@@ -45,6 +46,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         {
             self.open(context)
         }
+
+        connectionOptions.userActivities.forEach(self.showFoundClipping)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity)
+    {
+        self.showFoundClipping(userActivity)
     }
 
     func sceneWillEnterForeground(_ scene: UIScene)
@@ -66,7 +74,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate
         DatabaseManager.shared.prepare { (result) in
             guard case .success = result else { return }
             DatabaseManager.shared.scheduleDeletions()
-            DispatchQueue.main.async { SmartCategorizer.shared.run() }
+            DispatchQueue.main.async {
+                SmartCategorizer.shared.run()
+                SpotlightIndexer.shared.update()
+            }
         }
 
         guard self.requestedClippingURL == nil else { return self.copyRequestedClipping() }
@@ -165,6 +176,22 @@ private extension SceneDelegate
             
         default:
             break
+        }
+    }
+
+    /// Opens the clipping that was chosen in Spotlight.
+    func showFoundClipping(_ userActivity: NSUserActivity)
+    {
+        guard userActivity.activityType == CSSearchableItemActionType,
+              let itemURL = (userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(URL.init(string:)) else { return }
+
+        DatabaseManager.shared.prepare { (result) in
+            guard case .success = result else { return }
+
+            DispatchQueue.main.async {
+                guard let item = DatabaseManager.shared.clipping(at: itemURL) else { return }
+                (self.window?.rootViewController as? LibrarySplitViewController)?.open(item)
+            }
         }
     }
 

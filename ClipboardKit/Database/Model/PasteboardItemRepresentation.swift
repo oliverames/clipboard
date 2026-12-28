@@ -117,6 +117,11 @@ public class PasteboardItemRepresentation: NSManagedObject
         self.url = url
     }
     
+    static func text(_ text: String, context: NSManagedObjectContext) -> PasteboardItemRepresentation
+    {
+        PasteboardItemRepresentation(uti: UTType.utf8PlainText.identifier, text: text, context: context)
+    }
+
     /// Builds representations from a snapshot read directly from the pasteboard daemon, with one dictionary per copied item.
     ///
     /// The daemon can return more types than we display, so this mirrors the limited set of

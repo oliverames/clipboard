@@ -27,6 +27,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         print(RoxasVersionNumber)
         
         Diagnostics.shared.log("App launched; state=\(UIApplication.shared.applicationState.rawValue)")
+
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
+        }, CFNotificationName.didChangePasteStack.rawValue, nil, .deliverImmediately)
         
         UserDefaults.shared.registerAppDefaults()
         SavingGap.startTracking()

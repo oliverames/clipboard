@@ -47,6 +47,11 @@ public extension UserDefaults
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
+    /// Lets Spotlight find clippings from the Home Screen.
+    @objc dynamic var showsInSpotlight: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
     @objc dynamic var hasCompletedOnboarding: Bool {
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }

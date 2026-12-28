@@ -33,14 +33,14 @@ public struct ClippingCell: View
         let kind = ClippingKind(self.pasteboardItem)
         let link = self.pasteboardItem.linkURL
         let preview = link.flatMap { self.linkPreviews.preview(for: $0) }
-        let title = preview?.title ?? link?.absoluteString ?? self.pasteboardItem.listTitle ?? kind.title
+        let title = self.pasteboardItem.customTitle ?? preview?.title ?? link?.absoluteString ?? self.pasteboardItem.listTitle ?? kind.title
 
         // At accessibility sizes the tile would squeeze the text into a sliver, so the text gets the full width.
         let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
 
         layout {
             // No image thumbnails here: decoding full images would push the keyboard extension past its memory limit.
-            ClippingTile(kind: kind, icon: preview?.icon)
+            ClippingTile(kind: kind, icon: preview?.icon, color: self.pasteboardItem.color)
                 .frame(width: self.tileSize, height: self.tileSize)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -92,15 +92,17 @@ public struct ClippingTile: View
     var kind: ClippingKind
     var icon: UIImage?
     var thumbnail: UIImage?
+    var color: ClippingColor?
 
     @Environment(\.displayScale)
     private var displayScale
 
-    public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil)
+    public init(kind: ClippingKind, icon: UIImage? = nil, thumbnail: UIImage? = nil, color: ClippingColor? = nil)
     {
         self.kind = kind
         self.icon = icon
         self.thumbnail = thumbnail
+        self.color = color
     }
 
     public var body: some View {
@@ -111,7 +113,11 @@ public struct ClippingTile: View
                 // How much of the tile the icon covers at one image pixel per screen pixel. More would blur it.
                 let coverage = self.icon.map { $0.size.width * $0.scale / self.displayScale / max(proxy.size.width, 1) } ?? 0
 
-                if let thumbnail = self.thumbnail
+                if let color = self.color
+                {
+                    color.color
+                }
+                else if let thumbnail = self.thumbnail
                 {
                     Image(uiImage: thumbnail)
                         .resizable()

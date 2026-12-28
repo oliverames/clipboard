@@ -80,6 +80,7 @@ struct SettingsView: View
     @State private var deletesSignInCodes = UserDefaults.shared.deletesSignInCodes
     @State private var cleansLinks = UserDefaults.shared.cleansLinks
     @State private var isClearingRecent = false
+    @State private var showsInSpotlight = UserDefaults.shared.showsInSpotlight
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -268,11 +269,19 @@ struct SettingsView: View
                 }
 
                 Section {
+                    Toggle(isOn: self.$showsInSpotlight) {
+                        Label("Show in Spotlight", systemImage: "magnifyingglass")
+                    }
+                } footer: {
+                    Text("Finds clippings when you search from the Home Screen. Sign-in codes and text that looks like a password stay out.")
+                }
+
+                Section {
                     Toggle(isOn: self.$allowsShortcutsHistory) {
                         Label("Allow Shortcuts Access", systemImage: "square.2.layers.3d")
                     }
                 } footer: {
-                    Text("Lets the Get Latest Clipping action return your newest text clipping. It only works while your iPhone is unlocked.")
+                    Text("Lets shortcuts get your newest text clipping, or the next one from the Paste Stack. It only works while your iPhone is unlocked.")
                 }
 
                 Section {
@@ -344,6 +353,10 @@ struct SettingsView: View
         }
         .onChange(of: self.cleansLinks) { _, value in
             UserDefaults.shared.cleansLinks = value
+        }
+        .onChange(of: self.showsInSpotlight) { _, value in
+            UserDefaults.shared.showsInSpotlight = value
+            SpotlightIndexer.shared.update()
         }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value

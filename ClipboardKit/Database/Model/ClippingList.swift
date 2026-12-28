@@ -4,6 +4,7 @@
 //
 
 import CoreData
+import SwiftUI
 
 @objc(ClippingList)
 public class ClippingList: NSManagedObject
@@ -11,6 +12,7 @@ public class ClippingList: NSManagedObject
     /* Properties */
     @NSManaged public var name: String
     @NSManaged public private(set) var date: Date?
+    @NSManaged private var colorName: String?
 
     /* Relationships */
     @nonobjc public var items: Set<PasteboardItem> {
@@ -34,6 +36,51 @@ public class ClippingList: NSManagedObject
 
 public extension ClippingList
 {
+    enum Color: String, CaseIterable
+    {
+        case red, orange, yellow, green, blue, purple, pink, gray
+
+        public var uiColor: UIColor {
+            switch self
+            {
+            case .red: return .systemRed
+            case .orange: return .systemOrange
+            case .yellow: return .systemYellow
+            case .green: return .systemGreen
+            case .blue: return .systemBlue
+            case .purple: return .systemPurple
+            case .pink: return .systemPink
+            case .gray: return .systemGray
+            }
+        }
+
+        public var title: String {
+            switch self
+            {
+            case .red: return NSLocalizedString("Red", comment: "")
+            case .orange: return NSLocalizedString("Orange", comment: "")
+            case .yellow: return NSLocalizedString("Yellow", comment: "")
+            case .green: return NSLocalizedString("Green", comment: "")
+            case .blue: return NSLocalizedString("Blue", comment: "")
+            case .purple: return NSLocalizedString("Purple", comment: "")
+            case .pink: return NSLocalizedString("Pink", comment: "")
+            case .gray: return NSLocalizedString("Gray", comment: "")
+            }
+        }
+    }
+
+    /// Nil for a list that has the app's tint.
+    var color: Color? {
+        get { self.colorName.flatMap(Color.init(rawValue:)) }
+        set { self.colorName = newValue?.rawValue }
+    }
+
+    /// The list's symbol in its color, for menus, which drop a tint unless the image insists.
+    var menuImage: UIImage? {
+        let image = UIImage(systemName: "list.bullet.rectangle")
+        return self.color.flatMap { image?.withTintColor($0.uiColor, renderingMode: .alwaysOriginal) } ?? image
+    }
+
     @nonobjc class func fetchRequest() -> NSFetchRequest<ClippingList>
     {
         return NSFetchRequest<ClippingList>(entityName: "ClippingList")

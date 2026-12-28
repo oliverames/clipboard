@@ -7,6 +7,7 @@
 
 import Foundation
 import CryptoKit
+import UIKit
 
 /// A one-tap text transformation that can be applied to a clipping.
 public enum ClippingTransform: CaseIterable
@@ -35,6 +36,7 @@ public enum ClippingTransform: CaseIterable
     case dateToUnixTime
     case decodeJWT
     case sha256
+    case fillPlaceholders
 
     /// A localized, human-readable name for menus and buttons.
     public var title: String
@@ -65,6 +67,7 @@ public enum ClippingTransform: CaseIterable
         case .dateToUnixTime: return NSLocalizedString("Unix Time from Date", comment: "")
         case .decodeJWT: return NSLocalizedString("Decoded JWT", comment: "")
         case .sha256: return NSLocalizedString("SHA-256", comment: "")
+        case .fillPlaceholders: return NSLocalizedString("Fill In Placeholders", comment: "")
         }
     }
 
@@ -108,6 +111,7 @@ public enum ClippingTransform: CaseIterable
             return String(Int(date.timeIntervalSince1970))
         case .decodeJWT: return Self.jwtDecoded(text)
         case .sha256: return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        case .fillPlaceholders: return Self.placeholdersFilled(in: text)
         }
     }
 }
@@ -116,6 +120,23 @@ private extension ClippingTransform
 {
     /// RFC 3986 unreserved characters. Everything else is percent-encoded, including "/" and "&".
     static let urlUnreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    /// Replaces {{date}}, {{time}}, {{uuid}} and {{clipboard}}. The clipboard is only read if the text asks for it.
+    static func placeholdersFilled(in text: String) -> String?
+    {
+        guard text.contains("{{") else { return nil }
+
+        let filled = text.replacing(#/\{\{\s*(date|time|uuid|clipboard)\s*\}\}/#.ignoresCase()) { (match) -> String in
+            switch match.1.lowercased()
+            {
+            case "date": return Date().formatted(date: .abbreviated, time: .omitted)
+            case "time": return Date().formatted(date: .omitted, time: .shortened)
+            case "uuid": return UUID().uuidString
+            default: return UIPasteboard.general.string ?? ""
+            }
+        }
+        return filled == text ? nil : filled
+    }
 
     /// Looking for links takes seconds in a very long text.
     static func isScannable(_ text: String) -> Bool { text.utf16.count <= 200_000 }

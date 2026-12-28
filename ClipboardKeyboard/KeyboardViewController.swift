@@ -93,9 +93,16 @@ class KeyboardViewController: UIInputViewController
 
         // Notifications don't arrive while iOS has the keyboard suspended.
         if self.hasFullAccess { DatabaseManager.shared.refresh() }
+        NotificationCenter.default.post(name: Keyboard.didAppearNotification, object: nil)
 
         // The window scene isn't available until now, so create the height constraint if it was deferred.
         self.view.setNeedsUpdateConstraints()
+    }
+
+    override func textDidChange(_ textInput: UITextInput?)
+    {
+        super.textDidChange(textInput)
+        NotificationCenter.default.post(name: Keyboard.textDidChangeNotification, object: nil)
     }
 
     override func updateViewConstraints()

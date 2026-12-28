@@ -27,6 +27,9 @@ public struct Keyboard: View
         case pinned
         case favorites
         case list(NSManagedObjectID)
+
+        /// Clippings that contain the word before the cursor. A keyboard can't have a search field of its own.
+        case search
     }
 
     private let inputViewController: UIInputViewController?
@@ -42,6 +45,16 @@ public struct Keyboard: View
     @State
     private var tab = Tab.recent
 
+    /// The word before the cursor, typed on another keyboard.
+    @State
+    private var typedWord = ""
+
+    @State
+    private var stack = PasteStack.current
+
+    @Environment(\.managedObjectContext)
+    private var context
+
     @Environment(\.horizontalSizeClass)
     private var horizontalSizeClass
 
@@ -50,6 +63,12 @@ public struct Keyboard: View
 
     @State
     private var feedbackTrigger = 0
+
+    /// Posted when the text around the cursor changes.
+    public static let textDidChangeNotification = Notification.Name("KeyboardTextDidChangeNotification")
+
+    /// Posted when the keyboard comes back on screen, since the Paste Stack may have changed meanwhile.
+    public static let didAppearNotification = Notification.Name("KeyboardDidAppearNotification")
 
     public init(inputViewController: UIInputViewController?,
                 needsInputModeSwitchKey: Bool? = nil,
@@ -115,6 +134,7 @@ public struct Keyboard: View
                         if canInsert
                         {
                             Button("Insert", systemImage: "text.insert") { self.insert(pasteboardItem) }
+                            self.insertAsMenu(for: pasteboardItem)
                         }
                         Button("Copy", systemImage: "doc.on.doc") { self.copy(pasteboardItem) }
                     }
@@ -129,7 +149,12 @@ public struct Keyboard: View
                 .overlay {
                     if items.isEmpty { ContentUnavailableView("No Clippings Here", systemImage: "tray") }
                 }
-                .safeAreaInset(edge: .top, spacing: 0) { self.tabBar }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        if !self.stack.isEmpty { self.stackBar }
+                        self.tabBar
+                    }
+                }
             }
 
             if self.needsInputModeSwitchKey
@@ -148,6 +173,12 @@ public struct Keyboard: View
             }
         }
         .sensoryFeedback(.success, trigger: self.feedbackTrigger)
+        .onReceive(NotificationCenter.default.publisher(for: Self.didAppearNotification)) { _ in
+            self.stack = PasteStack.current
+            self.updateTypedWord()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Self.textDidChangeNotification)) { _ in self.updateTypedWord() }
+        .onAppear(perform: self.updateTypedWord)
     }
 }
 
@@ -162,18 +193,39 @@ private extension Keyboard
         case .pinned: return items.filter(\.isPinned)
         case .favorites: return items.filter(\.isFavorite)
         case .list(let objectID): return items.filter { $0.lists.contains { $0.objectID == objectID } }
+        case .search:
+            return items.filter { (item) in
+                [item.customTitle, item.contentText, item.recognizedText].contains { $0?.localizedStandardContains(self.typedWord) == true }
+            }
         }
+    }
+
+    func updateTypedWord()
+    {
+        let text = self.inputViewController?.textDocumentProxy.documentContextBeforeInput ?? ""
+        let word = text.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace).last.map(String.init) ?? ""
+        self.typedWord = (2 ... 40).contains(word.count) ? word : ""
+        if self.typedWord.isEmpty, self.tab == .search { self.tab = .recent }
+    }
+
+    /// Takes out the word that was only typed to search with.
+    func deleteTypedWord()
+    {
+        guard self.tab == .search, let proxy = self.inputViewController?.textDocumentProxy,
+              !self.typedWord.isEmpty, proxy.documentContextBeforeInput?.hasSuffix(self.typedWord) == true else { return }
+        for _ in self.typedWord { proxy.deleteBackward() }
     }
 
     var tabBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if !self.typedWord.isEmpty { self.tabButton("“\(self.typedWord)”", systemImage: "magnifyingglass", tab: .search) }
                 self.tabButton("Recent", systemImage: "clock", tab: .recent)
                 self.tabButton("Pinned", systemImage: "pin", tab: .pinned)
                 self.tabButton("Favorites", systemImage: "star", tab: .favorites)
 
                 ForEach(self.lists, id: \.objectID) { list in
-                    self.tabButton(list.name, systemImage: "list.bullet", tab: .list(list.objectID))
+                    self.tabButton(list.name, systemImage: "list.bullet", tab: .list(list.objectID), color: list.color.map { Color(uiColor: $0.uiColor) })
                 }
             }
             .padding(.horizontal, 16)
@@ -182,22 +234,84 @@ private extension Keyboard
         .scrollIndicators(.hidden)
     }
 
-    private func tabButton(_ title: String, systemImage: String, tab: Tab) -> some View
+    private func tabButton(_ title: String, systemImage: String, tab: Tab, color: Color? = nil) -> some View
     {
         let isSelected = (self.tab == tab)
 
         return Button { self.tab = tab } label: {
-            Label(LocalizedStringKey(title), systemImage: systemImage)
+            Label { Text(LocalizedStringKey(title)) } icon: { Image(systemName: systemImage).foregroundStyle(isSelected ? .white : color ?? .primary) }
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 36)
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(isSelected ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: .capsule)
+                .background(isSelected ? color ?? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Pastes the lined-up clippings one after another. The keyboard stays until the last one.
+    var stackBar: some View {
+        HStack(spacing: 8) {
+            Button(action: self.pasteNext) {
+                Label("Paste Next (\(self.stack.position) of \(self.stack.total))", systemImage: "square.stack.3d.up.fill")
+                    .labelStyle(.titleAndIcon)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 28)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+
+            Button("Skip", systemImage: "forward.end.fill") {
+                _ = PasteStack.takeNext(in: self.context)
+                self.stack = PasteStack.current
+            }
+            .frame(minWidth: 44, minHeight: 44)
+
+            Button("Clear Paste Stack", systemImage: "xmark") {
+                PasteStack.clear()
+                self.stack = PasteStack.current
+            }
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .labelStyle(.iconOnly)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    func pasteNext()
+    {
+        guard let item = PasteStack.takeNext(in: self.context) else { return self.stack = PasteStack.current }
+        self.stack = PasteStack.current
+
+        // An image can't be typed, so it goes on the clipboard for the person to paste.
+        guard let text = item.contentText else { return self.copy(item) }
+        self.feedbackTrigger += 1
+        self.paste(text, switchesKeyboard: self.stack.isEmpty)
+    }
+
+    /// The transforms that suit most text. Ones that look for something take too long to try on every row.
+    func insertAsMenu(for pasteboardItem: PasteboardItem) -> some View
+    {
+        let text = pasteboardItem.contentText ?? ""
+        var transforms: [ClippingTransform] = [.trimWhitespace, .stripMarkdown, .uppercase, .lowercase, .titleCase, .camelCase, .snakeCase, .kebabCase, .urlEncode]
+        if pasteboardItem.linkURL != nil { transforms.insert(.cleanLinks, at: 0) }
+        if text.contains("{{") { transforms.insert(.fillPlaceholders, at: 0) }
+
+        return Menu("Insert As", systemImage: "wand.and.sparkles") {
+            ForEach(transforms, id: \.self) { (transform) in
+                Button(transform.title) {
+                    guard let result = transform.apply(to: text) else { return }
+                    self.feedbackTrigger += 1
+                    self.deleteTypedWord()
+                    self.paste(result)
+                }
+            }
+        }
     }
 
     /// Types the clipping without touching what's on the clipboard.
@@ -206,6 +320,7 @@ private extension Keyboard
         guard let text = pasteboardItem.contentText else { return }
 
         self.feedbackTrigger += 1
+        self.deleteTypedWord()
         self.paste(text)
     }
 
@@ -224,11 +339,12 @@ private extension Keyboard
         self.paste(uuid)
     }
 
-    func paste(_ text: String)
+    func paste(_ text: String, switchesKeyboard: Bool = true)
     {
         self.inputViewController?.textDocumentProxy.insertText(text)
         self.inputViewController?.inputView?.playInputClick()
 
+        guard switchesKeyboard else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             self.inputViewController?.advanceToNextInputMode()
         }

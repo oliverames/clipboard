@@ -2,11 +2,13 @@
 <model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="22757" systemVersion="23E5211a" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
     <entity name="ClippingList" representedClassName="ClippingList" syncable="YES">
         <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="colorName" optional="YES" attributeType="String"/>
         <attribute name="name" attributeType="String" defaultValueString=""/>
         <relationship name="items" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PasteboardItem" inverseName="lists" inverseEntity="PasteboardItem"/>
     </entity>
     <entity name="PasteboardItem" representedClassName="PasteboardItem" syncable="YES">
         <attribute name="categoryName" optional="YES" attributeType="String"/>
+        <attribute name="customTitle" optional="YES" attributeType="String"/>
         <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="deletionDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="expiredDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>

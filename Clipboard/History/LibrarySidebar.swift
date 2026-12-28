@@ -138,7 +138,7 @@ struct LibrarySidebar: View
             {
                 Section("Lists") {
                     ForEach(self.lists, id: \.objectID) { list in
-                        self.row(.collection(.list(list.objectID)), title: list.name, symbolName: "list.bullet.rectangle", count: counts.lists[list.objectID] ?? 0)
+                        self.row(.collection(.list(list.objectID)), title: list.name, symbolName: "list.bullet.rectangle", count: counts.lists[list.objectID] ?? 0, tint: list.color.map { Color(uiColor: $0.uiColor) } ?? .accentColor)
                     }
                 }
             }

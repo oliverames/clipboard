@@ -16,4 +16,7 @@ public extension CFNotificationName
 
     /// Posted when a Shortcuts action or the widget pauses or resumes saving, so the app can show it.
     static let didChangeSavingPause: CFNotificationName = CFNotificationName("com.oliverames.clipboard.DidChangeSavingPause" as CFString)
+
+    /// Posted when the Paste Stack changes, which the keyboard, Shortcuts and a save in the background can all do.
+    static let didChangePasteStack: CFNotificationName = CFNotificationName("com.oliverames.clipboard.DidChangePasteStack" as CFString)
 }

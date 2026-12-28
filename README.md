@@ -11,7 +11,7 @@
 <p align="center">
   <code>iOS 27.2+</code> &bull;
   <code>History stays on device</code> &bull;
-  <code>26 Copy As formats</code>
+  <code>31 Copy As formats</code>
 </p>
 
 <p align="center">
@@ -37,27 +37,33 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 
 ### Capture
 - Saves text, rich text, images, links, code, and documents such as PDFs. Several images or documents copied together stay one clipping. Empty text isn't saved. See [How capture works](#how-capture-works) for when it can.
-- Detects code snippets so you can filter for them.
+- Detects code snippets and colors so you can filter for them.
+- **Share sheet and drag and drop.** Share a link, text, images or documents to Clipboard from another app, and pick a list for them. Beside another app, drag clippings in and out.
 - Shows link previews with the page's photo and its sharpest icon, or the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
 
 ### Browse
 - **List or grid.** Read the history as a list, or as a grid of cards that preview text, links, and images.
-- **Detail.** Open a clipping to see all of it, with selectable text, scrolling code, Live Text in images, and its size, category, and lists. Documents and sets of images open in Quick Look.
+- **Detail.** Open a clipping to see all of it, with selectable text, colored code, Live Text in images, and its size, category, and lists. A color shows in hex, RGB, HSL and SwiftUI. Formats lists everything a copy came with, and copies one alone. Documents and sets of images open in Quick Look.
 - **Context menus and swipes.** Touch and hold a clipping to copy, transform, share, favorite, pin, or file it. Swipe to copy, pin, favorite, or trash.
 
 ### Organize
 - **Favorites and pins.** Mark clippings as favorites to find them in one place. Pinned clippings stay at the top of the history.
 - **Smart categories.** Apple's on-device model sorts clippings by what they're about: contacts, places, dates and plans, orders, money, travel, food, reading, messages, notes, and passcodes. Touch and hold a clipping to correct it. Without Apple Intelligence, only phone numbers, addresses, email addresses, and sign-in codes are sorted.
-- **Lists.** Group related clippings into named lists.
-- **Filters.** Chips above the history show only text, rich text, images, links, code, or documents.
-- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents. It also finds images by the words in them.
+- **Lists.** Group related clippings into named lists, each with a color if you like.
+- **Titles, notes and edits.** Give a clipping a title or a note, change its text, or write a new one.
+- **Select.** Choose several clippings to merge, add to a list, move to the Trash, or line up in the Paste Stack.
+- **Filters.** Chips above the history show only text, rich text, images, links, code, colors, or documents.
+- **Search.** Fuzzy search matches words even when you skip letters, ignoring case and accents. It also looks through titles, notes, and the words in images. An optional setting lets Spotlight find clippings from the Home Screen.
 - **Trash.** Deleted clippings move to Trash. Restore them, or empty Trash when you're done.
 - **Older clippings.** The history keeps up to 500 clippings. Ones past your limit stay in Older Clippings for up to 30 days, or until they take more than 200 MB, and you can restore them.
 
 ### Use
-- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, and dates to and from Unix time. An image has Copy Text from Image.
-- **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard. Tap an image, or a clipping's copy button, to copy it.
-- **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping. The second action is off until you turn on Allow Shortcuts Access, and it requires an unlocked device.
+- **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one.
+- **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
+- **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.
+- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Strip Markdown, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
+- **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard, or touch and hold it for Insert As. To search, type a word with another keyboard, switch to this one, and tap the word. Tap an image, or a clipping's copy button, to copy it.
+- **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping, and Get Next from Paste Stack takes the next one. Those two are off until you turn on Allow Shortcuts Access, and they require an unlocked device.
 - **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.
 - **Control Center.** One control pauses saving for 10 minutes without opening the app. Another opens Clipboard and saves the current copy. Both also work on the Lock Screen and the Action button.
 - **Clean links.** An optional setting takes trackers such as `utm_source` and `fbclid` out of a copied link before it's saved.
@@ -120,7 +126,7 @@ open Clipboard.xcodeproj
 
 Then, in Xcode:
 
-1. Set your development team for the Clipboard, ClipboardCapture, ClipboardNotification, ClipboardKeyboard, ClipboardReader, and ClipboardKit targets.
+1. Set your development team for the Clipboard, ClipboardCapture, ClipboardNotification, ClipboardKeyboard, ClipboardReader, ClipboardShare, and ClipboardKit targets.
 2. Replace the bundle identifier prefix `com.oliverames.clipboard` with one you own. Replace `group.com.oliverames.clipboard` in the `.entitlements` files and `Info.plist` files to match. All targets must share the same App Group.
 3. Run the Clipboard scheme on a physical iPhone.
 
@@ -141,6 +147,7 @@ Debug builds report only when launched with `-ClipboardCrashReports YES` or `-Cl
 | `ClipboardCapture` | Extension the app starts for a copy it can't read itself. iOS refuses its read on a phone; it's kept in case that changes |
 | `ClipboardNotification` | Notification extension that saves the current copy when its notification is pulled down |
 | `ClipboardReader` | Widget that lists the latest clippings, and opens the app to copy one or save the current copy |
+| `ClipboardShare` | Share extension that saves what another app shares |
 | `ClipboardKit` | Shared framework: the Core Data model, code detection, fuzzy search, transforms, link previews, and SwiftUI keyboard views |
 | `Dependencies/Roxas` | Utility framework, included as a Git submodule from [oliverames/Roxas](https://github.com/oliverames/Roxas/tree/clipboard-ios16), a fork of Riley Testut's Roxas with the iOS deployment target raised to 16.0 for current Xcode |
 

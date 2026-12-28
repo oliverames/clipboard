@@ -92,6 +92,23 @@ extension LibrarySplitViewController
         self.sidebarModel.selection = item
         self.show(item)
     }
+
+    /// Shows one clipping, wherever the app is.
+    func open(_ item: PasteboardItem)
+    {
+        self.dismiss(animated: false)
+
+        if self.isCollapsed
+        {
+            self.compactNavigationController.popToRootViewController(animated: false)
+            self.compactNavigationController.pushViewController(ClippingDetailViewController(pasteboardItem: item), animated: false)
+        }
+        else
+        {
+            self.select(.collection(.history))
+            self.historyViewController.choose(item)
+        }
+    }
 }
 
 private extension LibrarySplitViewController

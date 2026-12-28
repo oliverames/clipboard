@@ -38,6 +38,7 @@ enum ContentFilter: CaseIterable
     case image
     case link
     case code
+    case color
     case document
 
     var title: String {
@@ -49,6 +50,7 @@ enum ContentFilter: CaseIterable
         case .image: return NSLocalizedString("Images", comment: "")
         case .link: return NSLocalizedString("Links", comment: "")
         case .code: return NSLocalizedString("Code", comment: "")
+        case .color: return NSLocalizedString("Colors", comment: "")
         case .document: return NSLocalizedString("Documents", comment: "")
         }
     }
@@ -62,6 +64,7 @@ enum ContentFilter: CaseIterable
         case .image: return "photo"
         case .link: return "link"
         case .code: return "chevron.left.forwardslash.chevron.right"
+        case .color: return "paintpalette"
         case .document: return "doc"
         }
     }
@@ -76,6 +79,7 @@ enum ContentFilter: CaseIterable
         case (.image, .image): return true
         case (.link, .link): return true
         case (.code, .code): return true
+        case (.color, .color): return true
         case (.document, .document): return true
         default: return false
         }
@@ -84,16 +88,16 @@ enum ContentFilter: CaseIterable
 
 class HistoryViewController: UIViewController
 {
-    fileprivate enum Section: Hashable
+    enum Section: Hashable
     {
         case main
     }
 
-    private var collectionView: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<Section, NSManagedObjectID>!
+    var collectionView: UICollectionView!
+    var dataSource: UICollectionViewDiffableDataSource<Section, NSManagedObjectID>!
     private var fetchedResultsController: NSFetchedResultsController<PasteboardItem>!
 
-    private var collection = HistoryCollection.history
+    var collection = HistoryCollection.history
     private var contentFilter = ContentFilter.all
     private var category: SmartCategory?
 
@@ -115,6 +119,9 @@ class HistoryViewController: UIViewController
     private var listedFilter: ContentFilter?
     private var layoutMode = HistoryLayout.saved
     private var searchText: String?
+
+    /// The clippings chosen while selecting, in the order they were chosen.
+    var chosenObjectIDs = [NSManagedObjectID]()
 
     /// What a search found, and the text it was found in.
     private var matches = [NSManagedObjectID: (text: String, match: FuzzyMatch)]()
@@ -163,6 +170,10 @@ class HistoryViewController: UIViewController
         self.collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.collectionView.delegate = self
         self.collectionView.keyboardDismissMode = .onDrag
+        self.collectionView.allowsMultipleSelectionDuringEditing = true
+        self.collectionView.dragDelegate = self
+        self.collectionView.dropDelegate = self
+        self.collectionView.dragInteractionEnabled = true
 
         // The last clipping can scroll clear of the message that offers Undo.
         self.collectionView.contentInset.bottom = 72
@@ -398,7 +409,7 @@ extension HistoryViewController
 
 // MARK: - Layout and data
 
-private extension HistoryViewController
+extension HistoryViewController
 {
     func makeLayout() -> UICollectionViewLayout
     {
@@ -419,6 +430,7 @@ private extension HistoryViewController
                 if state.isSelected { background.backgroundColor = .tintColor.withAlphaComponent(0.14) }
                 cell.backgroundConfiguration = background
             }
+            cell.accessories = [.multiselect(displayed: .whenEditing)]
             self.configureAccessibility(of: cell, content: content)
         }
 
@@ -571,7 +583,7 @@ private extension HistoryViewController
                 autoreleasepool {
                     let item = try? context.existingObject(with: objectID) as? PasteboardItem
                     searchTexts[objectID] = item.map { (item) in
-                        [item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle, item.recognizedText].compactMap { $0 }.joined(separator: "\n")
+                        [item.linkURL?.absoluteString ?? item.contentText ?? item.filesTitle, item.recognizedText, item.customTitle, item.note].compactMap { $0 }.joined(separator: "\n")
                     } ?? ""
                 }
             }
@@ -654,7 +666,8 @@ private extension HistoryViewController
     /// Keeps a clipping selected beside the next column: the current one while it's listed, otherwise the first.
     func updateSelection()
     {
-        guard let onSelectItem = self.onSelectItem else { return }
+        // While selecting, the checkmarks are the person's.
+        guard let onSelectItem = self.onSelectItem, !self.collectionView.isEditing else { return }
 
         let objectIDs = self.dataSource.snapshot().itemIdentifiers
 
@@ -717,7 +730,7 @@ private extension HistoryViewController
             linkPreview = preview
             subtitle = link.host()
 
-            if let previewTitle = preview?.title
+            if let previewTitle = item.customTitle ?? preview?.title
             {
                 title = previewTitle
             }
@@ -952,7 +965,7 @@ private extension HistoryViewController
 
 // MARK: - Navigation
 
-private extension HistoryViewController
+extension HistoryViewController
 {
     /// Says in a note above the history when copies from other apps aren't being saved.
     func updateBackgroundSavingStatus()
@@ -977,6 +990,26 @@ private extension HistoryViewController
         func update() { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
 
         guard defaults.hasCompletedOnboarding else { return nil }
+
+        // Leaves the room to the clippings being chosen.
+        guard !self.collectionView.isEditing else { return nil }
+
+        let stack = PasteStack.current
+        if stack.isActive
+        {
+            let count = stack.clippingURIs.count
+            let detail = count == 0 ? NSLocalizedString("Copy a few things, and they line up here to paste in order.", comment: "")
+                : NSLocalizedString("The Clipboard keyboard pastes them in order. Or copy the next one here, and paste it anywhere.", comment: "")
+            return HistoryNote(title: stack.isEmpty ? NSLocalizedString("Collecting Copies", comment: "") : String(format: NSLocalizedString("Paste Stack: %d Left", comment: ""), count),
+                               detail: detail,
+                               symbolName: "square.stack.3d.up.fill",
+                               actionTitle: count == 0 ? nil : NSLocalizedString("Copy Next", comment: ""),
+                               action: { [weak self] in
+                                   guard let item = PasteStack.takeNext(in: DatabaseManager.shared.persistentContainer.viewContext) else { return }
+                                   self?.copy(item)
+                               },
+                               onDismiss: { PasteStack.clear() })
+        }
 
         if ApplicationMonitor.shared.pasteboardMonitor.hasPossiblyPausedCopy
         {
@@ -1040,6 +1073,13 @@ private extension HistoryViewController
         self.updateBackgroundSavingStatus()
         self.shownPauseEndDate = UserDefaults.shared.savingPauseEndDate
 
+        if self.collectionView.isEditing
+        {
+            self.navigationItem.leftBarButtonItems = []
+            self.navigationItem.rightBarButtonItems = [UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setSelecting(false) })]
+            return
+        }
+
         // Each item has a title as well as a symbol: the title appears in the overflow menu when the bar runs out of
         // room, as on iPhone Duo's outer display, and VoiceOver reads it.
         let settingsButton = UIBarButtonItem(title: NSLocalizedString("Settings", comment: ""), image: UIImage(systemName: "gearshape"), target: self, action: #selector(HistoryViewController.showSettings(_:)), menu: nil)
@@ -1080,7 +1120,17 @@ private extension HistoryViewController
             leftItems.append(emptyButton)
 
         case .list:
+            let list = self.currentList()
+            let colorActions = ClippingList.Color.allCases.map { (color) in
+                UIAction(title: color.title, image: UIImage(systemName: list?.color == color ? "checkmark.circle.fill" : "circle.fill")?.withTintColor(color.uiColor, renderingMode: .alwaysOriginal)) { [weak self] _ in
+                    list?.color = (list?.color == color) ? nil : color
+                    self?.saveChanges()
+                    self?.updateNavigationItems()
+                }
+            }
+
             let listMenu = UIMenu(children: [
+                UIMenu(title: NSLocalizedString("Color", comment: ""), options: [.displayInline, .displayAsPalette], children: colorActions),
                 UIAction(title: NSLocalizedString("Rename List…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
                     self?.renameCurrentList()
                 },
@@ -1090,7 +1140,9 @@ private extension HistoryViewController
             ])
 
             // The ellipsis is reserved for the system overflow menu on iPhone Duo, so this menu gets its own symbol.
-            leftItems.append(UIBarButtonItem(title: NSLocalizedString("List Options", comment: ""), image: UIImage(systemName: "list.bullet.rectangle"), target: nil, action: nil, menu: listMenu))
+            let listButton = UIBarButtonItem(title: NSLocalizedString("List Options", comment: ""), image: UIImage(systemName: "list.bullet.rectangle"), target: nil, action: nil, menu: listMenu)
+            listButton.tintColor = list?.color?.uiColor
+            leftItems.append(listButton)
         }
 
         self.navigationItem.leftItemsSupplementBackButton = true
@@ -1172,7 +1224,7 @@ private extension HistoryViewController
             var listActions: [UIMenuElement] = self.fetchLists().map { list in
                 let count = list.items.filter { $0.trashedDate == nil && !$0.isMarkedForDeletion }.count
                 let subtitle = String.localizedStringWithFormat(NSLocalizedString(count == 1 ? "%d clipping" : "%d clippings", comment: ""), count)
-                return UIAction(title: list.name, subtitle: subtitle, image: UIImage(systemName: "list.bullet.rectangle"), state: self.collection == .list(list.objectID) ? .on : .off) { [weak self] _ in
+                return UIAction(title: list.name, subtitle: subtitle, image: list.menuImage, state: self.collection == .list(list.objectID) ? .on : .off) { [weak self] _ in
                     self?.select(collection: .list(list.objectID))
                 }
             }
@@ -1192,7 +1244,19 @@ private extension HistoryViewController
             self?.select(collection: .trash)
         }
 
+        let isCollecting = PasteStack.current.isCollecting
+        let writeActions = [
+            UIAction(title: NSLocalizedString("New Clipping…", comment: ""), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.presentNewClipping() },
+            UIAction(title: NSLocalizedString("Select Clippings", comment: ""), image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in self?.setSelecting(true) },
+            UIAction(title: NSLocalizedString("Collect Copies in Order", comment: ""), subtitle: NSLocalizedString("Then paste them one by one.", comment: ""), image: UIImage(systemName: "square.stack.3d.up"), state: isCollecting ? .on : .off) { [weak self] _ in
+                PasteStack.setCollecting(!isCollecting)
+                Haptics.selection()
+                self?.updateNavigationItems()
+            }
+        ]
+
         return UIMenu(title: NSLocalizedString("Collections", comment: ""), children: [
+            UIMenu(options: .displayInline, children: writeActions),
             UIMenu(options: .displayInline, children: collectionActions),
             listsMenu,
             UIMenu(options: .displayInline, children: [expiredAction, trashAction])
@@ -1349,7 +1413,7 @@ private extension HistoryViewController
 
 // MARK: - Item actions
 
-private extension HistoryViewController
+extension HistoryViewController
 {
     func saveChanges(canUndo: Bool = true)
     {
@@ -1443,7 +1507,7 @@ private extension HistoryViewController
     func makeAddToListMenu(for item: PasteboardItem) -> UIMenu
     {
         var actions: [UIMenuElement] = self.fetchLists().map { list in
-            UIAction(title: list.name, state: item.lists.contains(list) ? .on : .off) { [weak self] _ in
+            UIAction(title: list.name, image: list.menuImage, state: item.lists.contains(list) ? .on : .off) { [weak self] _ in
                 self?.toggleMembership(of: item, in: list)
             }
         }
@@ -1522,7 +1586,20 @@ private extension HistoryViewController
             self?.togglePin(item)
         }
 
-        var organizeActions: [UIMenuElement] = [favoriteAction, pinAction, self.makeAddToListMenu(for: item)]
+        let editAction = UIAction(title: NSLocalizedString("Edit…", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
+            self?.presentEditor(for: item)
+        }
+
+        let selectAction = UIAction(title: NSLocalizedString("Select", comment: ""), image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in
+            self?.setSelecting(true, choosing: item)
+        }
+
+        let stackAction = UIAction(title: NSLocalizedString("Add to Paste Stack", comment: ""), image: UIImage(systemName: "square.stack.3d.up")) { [weak self] _ in
+            PasteStack.append([item])
+            self?.confirm(NSLocalizedString("Added to Paste Stack", comment: ""), systemImage: "square.stack.3d.up.fill")
+        }
+
+        var organizeActions: [UIMenuElement] = [editAction, favoriteAction, pinAction, self.makeAddToListMenu(for: item)]
 
         if UserDefaults.shared.usesSmartCategories
         {
@@ -1544,6 +1621,7 @@ private extension HistoryViewController
         return [
             UIMenu(options: .displayInline, children: copyActions),
             UIMenu(options: .displayInline, children: organizeActions),
+            UIMenu(options: .displayInline, children: [selectAction, stackAction]),
             trashAction
         ]
     }
@@ -1712,8 +1790,25 @@ private extension HistoryViewController
 
 extension HistoryViewController: UICollectionViewDelegate
 {
+    func collectionView(_ collectionView: UICollectionView, shouldBeginMultipleSelectionInteractionAt indexPath: IndexPath) -> Bool
+    {
+        return !self.collection.isForRecovery
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didBeginMultipleSelectionInteractionAt indexPath: IndexPath)
+    {
+        self.setSelecting(true)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath)
+    {
+        if collectionView.isEditing { self.didChangeChosenItems() }
+    }
+
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath)
     {
+        guard !collectionView.isEditing else { return self.didChangeChosenItems() }
+
         if self.isColumn
         {
             guard let item = self.item(at: indexPath) else { return }
@@ -1755,6 +1850,7 @@ extension HistoryViewController: NSFetchedResultsControllerDelegate
     {
         self.applySnapshot(animated: true)
         SmartCategorizer.shared.run()
+        SpotlightIndexer.shared.update()
 
         if self.collection.isForRecovery
         {
@@ -1800,7 +1896,7 @@ private extension HistoryViewController
 {
     /// Opens the screen named by the -ClipboardDemoScreen launch argument, for simulator screenshots.
     /// Values: grid, grid-favorites, favorites, trash, expired, list, filter-code, search, detail-text, detail-image,
-    /// detail-images, detail-document, detail-link, detail-code, settings, shortcut, onboarding, diagnostics, category, keyboard.
+    /// detail-images, detail-document, detail-link, detail-code, detail-color, select, edit, new, stack, settings, shortcut, onboarding, diagnostics, category, keyboard.
     func showDemoScreenIfRequested()
     {
         guard let screen = UserDefaults.standard.string(forKey: "ClipboardDemoScreen"), !self.hasShownDemoScreen else { return }
@@ -1851,6 +1947,17 @@ private extension HistoryViewController
         case "detail-link": showDetail { $0.linkURL != nil }
         case "detail-code": showDetail { $0.contentText?.hasPrefix("func") == true }
         case "detail-document": showDetail { $0.preferredRepresentation?.type == .document }
+        case "detail-color": showDetail { $0.color != nil }
+        case "select":
+            self.setSelecting(true, choosing: items.first)
+            if items.count > 1, let indexPath = self.dataSource.indexPath(for: items[1].objectID)
+            {
+                self.collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
+                self.didChangeChosenItems()
+            }
+        case "edit": self.presentEditor(for: items.first { $0.isTextEditable })
+        case "new": self.presentNewClipping()
+        case "stack": PasteStack.load(Array(items.prefix(3)))
         case "detail-images": showDetail { $0.files.count > 1 }
         case "expired":
             items.suffix(3).forEach { $0.setValue(Date(), forKey: #keyPath(PasteboardItem.expiredDate)) }
