@@ -122,6 +122,24 @@ public class PasteboardItemRepresentation: NSManagedObject
         self.url = url
     }
     
+    /// Everything it holds, for iCloud.
+    var syncedContent: SyncedClipping.Representation {
+        .init(uti: self.uti, type: self.type.rawValue, itemIndex: self.itemIndex, orderIndex: self.orderIndex, name: self.name, data: self.data, string: self.string, url: self.url)
+    }
+
+    convenience init?(_ content: SyncedClipping.Representation, context: NSManagedObjectContext)
+    {
+        guard let type = RepresentationType(rawValue: content.type) else { return nil }
+
+        self.init(uti: content.uti, type: type, context: context)
+        self.itemIndex = content.itemIndex
+        self.orderIndex = content.orderIndex
+        self.name = content.name
+        self.data = content.data
+        self.string = content.string
+        self.url = content.url
+    }
+
     static func text(_ text: String, context: NSManagedObjectContext) -> PasteboardItemRepresentation
     {
         PasteboardItemRepresentation(uti: UTType.utf8PlainText.identifier, text: text, context: context)

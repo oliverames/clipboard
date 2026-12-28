@@ -77,7 +77,7 @@ struct OnboardingView: View
                        opensSettings: false, isOptional: true),
         OnboardingStep(id: 6, symbolName: "square.2.layers.3d.fill", tint: .indigo,
                        title: "Let Shortcuts read clippings",
-                       detail: "In Clipboard's settings, turn on Allow Shortcuts Access. A locked iPhone never returns clipboard history.",
+                       detail: "In Clipboard's settings, open Spotlight & Shortcuts and turn on Allow Shortcuts Access. A locked iPhone never returns clipboard history.",
                        opensSettings: false, isOptional: true)
     ]
 
@@ -94,7 +94,7 @@ struct OnboardingView: View
                         .font(.largeTitle.bold())
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("Clipboard keeps a history of what you copy, so nothing you copied is lost. It all stays on this iPhone.")
+                    Text("Clipboard keeps a history of what you copy, so nothing you copied is lost. It all stays on this iPhone unless you turn on Sync with iCloud.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

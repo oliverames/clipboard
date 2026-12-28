@@ -71,7 +71,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.
 - **Control Center.** One control pauses saving for 10 minutes without opening the app. Another opens Clipboard and saves the current copy. Both also work on the Lock Screen and the Action button.
 - **Clean links.** An optional setting takes trackers such as `utm_source` and `fbclid` out of a copied link before it's saved.
-- **Sign-in codes.** An optional setting keeps a code for 5 minutes, or until you copy it from Clipboard, and then deletes it without putting it in the Trash. Clear Last 15 Minutes in Settings deletes what you just copied.
+- **Sign-in codes.** An optional setting keeps a code for 5 minutes, or until you copy it from Clipboard, and then deletes it without putting it in the Trash. Clear Last 15 Minutes, in Settings under History, deletes what you just copied.
 - **Settings.** Choose how many clippings to keep, choose how copies from other apps are saved, turn link previews on or off, and reopen the setup guide.
 
 ## How capture works
@@ -128,8 +128,8 @@ The guide starts by saying what the app does behind the scenes, then:
 
 1. **Allow paste access.** Go to Settings, then Privacy & Security, then Paste from Other Apps, then Clipboard, and choose Allow. The option appears after Clipboard reads the clipboard once.
 2. **Keep Clipboard running.** Go to Settings, then Clipboard, then Location, and choose Always.
-3. **Optional: save copies from other apps.** Allow notifications, then swipe down on the banner that follows each copy. For the experimental way, choose Save by Itself in Clipboard's settings, then Set Up the Shortcut. Add the shortcut from there, and turn on its automation in Shortcuts, which iOS doesn't let an app do. iOS only starts the automation when notifications are fully allowed. The automation can't tell when an app marks a copy as private, so pause saving before you copy a password.
-4. **Optional: Shortcuts access.** In Clipboard's settings, turn on Allow Shortcuts Access.
+3. **Optional: save copies from other apps.** Allow notifications, then swipe down on the banner that follows each copy. For the experimental way, open Background Saving in Clipboard's settings, choose Save by Itself, then Set Up the Shortcut. Add the shortcut from there, and turn on its automation in Shortcuts, which iOS doesn't let an app do. iOS only starts the automation when notifications are fully allowed. The automation can't tell when an app marks a copy as private, so pause saving before you copy a password.
+4. **Optional: Shortcuts access.** In Clipboard's settings, open Spotlight & Shortcuts and turn on Allow Shortcuts Access.
 
 ### Adding the widget
 
@@ -138,7 +138,7 @@ The widget is optional. It shows your newest clipping as a card, with a picture 
 ## Privacy
 
 - Clipboard history stays on your device, in an App Group container shared by the app and its extensions.
-- Clipboard has no accounts, no sync, and no analytics. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links or file names, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
+- Clipboard has no accounts and no analytics. Sync with iCloud is off until you turn it on, and uses your private iCloud storage. It sends crash, freeze and error reports to Sentry, which never include what you copied, item titles, links or file names, and you can turn them off in Settings. [PRIVACY.md](PRIVACY.md) lists what a report contains.
 - Location access only keeps Clipboard running in the background. Your location is never saved or sent anywhere.
 - Smart categories use Apple's on-device model, so nothing you copy leaves your iPhone to be sorted. You can turn them off in Settings. The words in images are read on your iPhone too.
 - Link previews contact the page you copied. For App Store icons, Clipboard searches Apple's iTunes Search API for the site's brand name, such as "github", and downloads the icon. Turn off link previews in Settings to stop these requests.
@@ -192,7 +192,7 @@ The Core Data model has three entities. `PasteboardItem` holds each clipping, wi
 
 Everything listed under Features is implemented. Capture while Clipboard is open works on a phone. Saving copies from other apps, through a notification and a Shortcuts automation, also works on a phone. In a short test the notification stayed out of sight. Saving while the phone is locked, and a full day of use, still have to be tested. Settings, then Diagnostics, counts how many copies were saved, skipped and missed, and can copy, share or clear the logs. They never hold what you copied.
 
-**Planned:** iCloud sync. It needs an iCloud container and a Core Data model that CloudKit can sync. Clipboard doesn't sync between devices yet.
+**iCloud sync** uses `CKSyncEngine`, because Core Data's own sync would send the whole store, and sign-in codes and locked lists have to stay on the device. A copy that Universal Clipboard and iCloud both bring is kept once. The device a copy was made on decides how long iCloud keeps it: once it's past that device's history limit for 30 days, it goes everywhere.
 
 ## Credits and license
 

@@ -29,7 +29,7 @@ public extension PasteboardItemRepresentation.RepresentationType
 public class PasteboardItem: NSManagedObject, Identifiable
 {
     /* Properties */
-    @NSManaged public private(set) var date: Date
+    @NSManaged public internal(set) var date: Date
     @NSManaged public var isMarkedForDeletion: Bool
     @NSManaged public var isFavorite: Bool
     @NSManaged public var isPinned: Bool
@@ -64,6 +64,19 @@ public class PasteboardItem: NSManagedObject, Identifiable
 
     /// How much space the clipping's images and documents take, measured when it went past the limit.
     @NSManaged var expiredSize: Int64
+
+    /* iCloud. See `DatabaseManager+Sync`. */
+    /// The device the copy was made on, or nil for this one. It decides how long iCloud keeps the clipping.
+    @NSManaged var syncDevice: String?
+    /// Lists it belongs to that haven't arrived from iCloud yet.
+    @NSManaged var syncMissingLists: String?
+    @NSManaged public internal(set) var syncID: String?
+    /// Its ID in iCloud before its list was locked. It takes the ID back when it's unlocked.
+    @NSManaged var syncWithdrawnID: String?
+    @NSManaged var syncDate: Date?
+    @NSManaged var syncLocalState: String?
+    @NSManaged var syncSentState: String?
+    @NSManaged public internal(set) var syncRecordData: Data?
     
     /* Relationships */
     @nonobjc public var representations: [PasteboardItemRepresentation] {
@@ -146,6 +159,20 @@ public class PasteboardItem: NSManagedObject, Identifiable
         self.kindName = nil
         self.kindName = ClippingKind(self).storedName
         self.categoryName = nil // Sorted again, as the new text may be about something else.
+    }
+
+    /// Takes over a clipping's content as another device has it now.
+    func replaceContent(with representations: [PasteboardItemRepresentation])
+    {
+        let replaced = self.representations
+        self.setRepresentations(representations)
+        self.preferredRepresentation = PasteboardItemRepresentation.RepresentationType.allCases.sorted { $0.priority > $1.priority }.lazy
+            .compactMap { (type) in representations.first { $0.type == type && $0.itemIndex == 0 } }.first
+        replaced.forEach { self.managedObjectContext?.delete($0) }
+
+        self.combineText()
+        self.kindName = nil
+        self.kindName = ClippingKind(self).storedName
     }
 
     private func setRepresentations(_ representations: [PasteboardItemRepresentation])

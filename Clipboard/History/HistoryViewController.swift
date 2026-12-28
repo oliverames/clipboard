@@ -1550,7 +1550,12 @@ extension HistoryViewController
 
     @objc func showSettings(_ sender: UIBarButtonItem)
     {
-        let settingsViewController = SettingsViewController()
+        self.showSettings(from: sender)
+    }
+
+    func showSettings(from sender: UIBarButtonItem, page: SettingsPage? = nil)
+    {
+        let settingsViewController = SettingsViewController(page: page)
         settingsViewController.onShowSetupGuide = { [weak self] in
             self?.dismiss(animated: true) {
                 self?.presentOnboarding()
@@ -2199,7 +2204,10 @@ private extension HistoryViewController
             let hostingController = UIHostingController(rootView: keyboard)
             hostingController.sheetPresentationController?.detents = [.medium()]
             self.present(hostingController, animated: false)
-        default: break
+        default:
+            // settings-saving, settings-iCloud and so on.
+            guard let page = SettingsPage(rawValue: screen.replacingOccurrences(of: "settings-", with: "")) else { return }
+            self.showSettings(from: self.navigationItem.rightBarButtonItems![0], page: page)
         }
     }
 }

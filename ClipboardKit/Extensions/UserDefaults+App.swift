@@ -52,6 +52,16 @@ public extension UserDefaults
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
+    /// Keeps the history the same on the person's devices. See `DatabaseManager+Sync`.
+    @objc dynamic var syncsWithICloud: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    /// Tells this device's copies from the others'. The app sets it, and the extensions read it.
+    @objc dynamic var syncDeviceID: String? {
+        get { self.string(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
     @objc dynamic var hasCompletedOnboarding: Bool {
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }

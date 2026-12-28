@@ -61,7 +61,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             if case .success = result
             {
                 DatabaseManager.shared.classifyClippings()
-                DispatchQueue.main.async { PasteStackActivityController.shared.update() }
+                DispatchQueue.main.async {
+                    PasteStackActivityController.shared.update()
+                    CloudSync.shared.start()
+                }
             }
         }
         

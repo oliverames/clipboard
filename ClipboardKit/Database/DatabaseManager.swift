@@ -125,7 +125,14 @@ private struct ChangeReversal
         }
 
         // A deleted list gets its clippings back here, after their own changes are undone.
-        self.deleted.forEach { set($0.values, on: NSManagedObject(entity: $0.entity, insertInto: context)) }
+        for (entity, values) in self.deleted
+        {
+            let object = NSManagedObject(entity: entity, insertInto: context)
+            set(values, on: object)
+
+            // iCloud may have deleted it by now, so it has to be sent again.
+            for key in ["syncSentState", "syncRecordData"] where entity.attributesByName[key] != nil { object.setValue(nil, forKey: key) }
+        }
         self.inserted.compactMap { try? context.existingObject(with: $0.objectID) }.forEach(context.delete)
     }
 }
@@ -251,6 +258,9 @@ public class DatabaseManager
     /// Posted when the app deleted history that this process hadn't merged yet, as a suspended keyboard can miss.
     public static let didLoseHistoryNotification = Notification.Name("DatabaseManagerDidLoseHistoryNotification")
 
+    /// Posted on the main thread after anything in the history changed, here or in an extension.
+    public static let didChangeNotification = Notification.Name("DatabaseManagerDidChangeNotification")
+
     /// Shows what the widget, the extensions and the app's own background saves changed in the store.
     public func refresh()
     {
@@ -310,7 +320,11 @@ public class DatabaseManager
                 // The widget and the extensions save from their own processes. This call also updates the row cache,
                 // without which a clipping trashed in the widget stays in the list.
                 changes.forEach { NSManagedObjectContext.mergeChanges(fromRemoteContextSave: $0, into: [self.persistentContainer.viewContext]) }
-                if !changes.isEmpty { self.scheduleDeletions() }
+                if !changes.isEmpty
+                {
+                    self.scheduleDeletions()
+                    NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
+                }
 
                 self.isRefreshing = false
                 if self.needsRefresh { self.refresh() }
@@ -350,6 +364,7 @@ public class DatabaseManager
         try context.obtainPermanentIDs(for: Array(context.insertedObjects))
         try context.save()
         self.reloadWidget()
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
 
         guard let undoManager, let reversal else { return }
         undoManager.registerUndo(withTarget: self) { (manager) in
@@ -386,6 +401,7 @@ public class DatabaseManager
             do
             {
                 let expiredObjectIDs = try self.expiredObjectIDs(in: context, returnsOlderClippings: returnsOlderClippings)
+                try self.recordSyncDeletions(of: expiredObjectIDs, in: context)
 
                 if context.hasChanges
                 {

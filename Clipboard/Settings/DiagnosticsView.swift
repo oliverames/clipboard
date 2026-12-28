@@ -16,6 +16,7 @@ struct DiagnosticsView: View
 {
     @AppStorage("captureDiagnosticsEnabled", store: UserDefaults.shared) private var isEnabled = true
 
+    @AppStorage(CrashReporting.preferenceKey) private var shareCrashReports = true
     @State private var stats = CaptureStats()
     @State private var recent: [CaptureLedgerEntry] = []
     @State private var startDate = UserDefaults.shared.statisticsStartDate
@@ -27,6 +28,19 @@ struct DiagnosticsView: View
     var body: some View
     {
         Form {
+            Section {
+                // On unless turned off. A build without a DSN can't report, so the switch says so.
+                Toggle("Share Crash Reports", isOn: Binding(
+                    get: { CrashReporting.isConfigured && self.shareCrashReports },
+                    set: { self.shareCrashReports = $0; CrashReporting.setEnabled($0) }
+                ))
+                .disabled(!CrashReporting.isConfigured)
+            } footer: {
+                Text(CrashReporting.isConfigured
+                    ? "Sends crash, freeze and error details so problems can be fixed. They never include what you copied, your clippings' titles, links or file names, your location, or your IP address."
+                    : "This build doesn't include crash reporting.")
+            }
+
             Section {
                 Toggle("Verbose Logging", isOn: self.$isEnabled)
             } footer: {

@@ -52,6 +52,16 @@ public extension PasteStack
         }
     }
 
+    /// Puts one clipping in the place of another that had the same content.
+    static func replace(_ item: PasteboardItem, with newItem: PasteboardItem)
+    {
+        let uri = item.objectID.uriRepresentation()
+        guard self.current.clippingURIs.contains(uri) else { return }
+
+        let newURI = newItem.objectID.uriRepresentation()
+        self.update { (stack) in stack.clippingURIs = stack.clippingURIs.map { $0 == uri ? newURI : $0 } }
+    }
+
     static func setCollecting(_ isCollecting: Bool)
     {
         self.update { $0.isCollecting = isCollecting }
