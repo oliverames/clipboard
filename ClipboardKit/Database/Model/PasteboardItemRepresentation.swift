@@ -53,7 +53,7 @@ extension PasteboardItemRepresentation
 
 extension PasteboardItemRepresentation.RepresentationType
 {
-    var isFile: Bool { self == .image || self == .document }
+    public var isFile: Bool { self == .image || self == .document }
 }
 
 @objc(PasteboardItemRepresentation)

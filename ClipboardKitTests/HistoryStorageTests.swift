@@ -99,6 +99,21 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertFalse(item.takeOffShelves())
     }
 
+    /// The shelf's footer promises that a used clipping stays in the history.
+    @MainActor func testAnOldClippingStaysInTheHistoryAfterItsShelf() throws
+    {
+        let shelf = ClippingList(name: "Shelf", context: self.context)
+        shelf.isShelf = true
+
+        let item = PasteboardItem(text: "Old", context: self.context)
+        item.date = Date(timeIntervalSinceNow: -60 * 60)
+        item.mutableSetValue(forKey: "lists").add(shelf)
+        for index in 0 ..< UserDefaults.shared.historyLimit.rawValue { _ = PasteboardItem(text: "New \(index)", context: self.context) }
+
+        XCTAssertTrue(item.takeOffShelves())
+        XCTAssertGreaterThan(item.date.timeIntervalSinceNow, -60)
+    }
+
     /// A clipping trashed after it was lined up is skipped.
     @MainActor func testThePasteStackKeepsItsOrder() throws
     {

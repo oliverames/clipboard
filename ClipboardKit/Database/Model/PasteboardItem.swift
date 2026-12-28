@@ -10,7 +10,7 @@ import CoreData
 import CryptoKit
 import MobileCoreServices
 
-private extension PasteboardItemRepresentation.RepresentationType
+public extension PasteboardItemRepresentation.RepresentationType
 {
     var priority: Int {
         switch self
@@ -118,8 +118,7 @@ public class PasteboardItem: NSManagedObject, Identifiable
         self.combinedText = nil
         guard self.preferredRepresentation?.type.isFile == false else { return }
 
-        let items = Dictionary(grouping: self.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
-        let texts = items.compactMap { (representations) in
+        let texts = self.representationsByItem.compactMap { (representations) in
             [.text, .url, .attributedText].lazy.compactMap { (type) in representations.first { $0.type == type }?.stringValue }.first
         }
         if texts.count > 1 { self.combinedText = texts.joined(separator: "\n") }
@@ -256,6 +255,15 @@ public class PasteboardItem: NSManagedObject, Identifiable
     {
         if self.expiredDate != nil { self.returnToHistory() }
         self.trashedDate = nil
+    }
+
+    /// Whether nothing keeps the clipping and enough newer ones have filled the history.
+    var isPastHistoryLimit: Bool {
+        guard !self.isPinned, !self.isFavorite, self.lists.isEmpty, let context = self.managedObjectContext else { return false }
+
+        let fetchRequest = PasteboardItem.historyFetchRequest()
+        fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [fetchRequest.predicate!, NSPredicate(format: "isPinned == NO AND date > %@", self.date as NSDate)])
+        return ((try? context.count(for: fetchRequest)) ?? 0) >= UserDefaults.shared.historyLimit.rawValue
     }
 
     /// Puts a clipping that went past the history limit back at the top, where the limit doesn't take it again at once.
