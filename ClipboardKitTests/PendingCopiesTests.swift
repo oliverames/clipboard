@@ -51,5 +51,22 @@ struct PendingCopiesTests
 
         defaults.markShortcutRead(startedAt: self.start + 3, isRich: true)
         #expect(defaults.shortcutCopyState(heardAt: self.start, offersRichFormats: true) == .saved)
+        #expect(defaults.shortcutCopyState(heardAt: self.start + 2.065, offersRichFormats: true) == .saved, "A fast run, as an iPhone logged it")
+    }
+
+    @Test func openingTheAppGivesTheShortcutAMomentToFinish()
+    {
+        let suiteName = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.backgroundSavingMethod = .automatic
+        #expect(defaults.shortcutWait(for: .notSaved, heardAt: self.start, now: self.start + 1) == 3)
+        #expect(defaults.shortcutWait(for: .notSaved, heardAt: self.start, now: self.start + 4) == nil)
+        #expect(defaults.shortcutWait(for: .notHeard, heardAt: nil, now: self.start) == nil)
+        #expect(defaults.shortcutWait(for: .noShortcut, heardAt: self.start, now: self.start) == nil)
+
+        defaults.backgroundSavingMethod = .banner
+        #expect(defaults.shortcutWait(for: .notSaved, heardAt: self.start, now: self.start) == nil)
     }
 }

@@ -240,6 +240,16 @@ extension PasteboardMonitor
             return
         }
 
+        // Opened right after a copy, the app would paste what the shortcut is about to save. Not while something waits to replace the copy.
+        if pasteboard.numberOfItems == 1, self.activationHandlers.isEmpty, let wait = UserDefaults.shared.shortcutWait(for: state, heardAt: self.lastChangeDate)
+        {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                guard UIApplication.shared.applicationState == .active else { return }
+                self.savePasteboardUponBecomingActive()
+            }
+            return
+        }
+
         // iOS's own paste alert makes the app inactive and active again, so each copy gets one try or it would ask forever.
         guard self.claim(changeCount: changeCount) else { return }
 

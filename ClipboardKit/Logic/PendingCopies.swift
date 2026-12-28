@@ -63,7 +63,7 @@ public enum ShortcutCopyState: String
     case formattingMissing = "the shortcut saved the words, not the formatting"
     case noShortcut = "no shortcut has saved a copy"
     case notHeard = "no copy heard since the app started"
-    case tooSoon = "the shortcut ran less than a second after the copy"
+    case tooSoon = "the shortcut ran less than half a second after the copy"
     case notSaved = "the copy is newer than the shortcut's last save"
 }
 
@@ -95,8 +95,19 @@ public extension UserDefaults
         guard let heardDate else { return .notHeard }
 
         // Shortcuts gets the copy a moment before its action starts. A copy made in between isn't the one it saved.
-        guard readDate.timeIntervalSince(heardDate) >= 1 else { return readDate > heardDate ? .tooSoon : .notSaved }
+        // On an iPhone, a copy's own run starts 0.9 seconds after it at the earliest.
+        guard readDate.timeIntervalSince(heardDate) >= 0.5 else { return readDate > heardDate ? .tooSoon : .notSaved }
         return (self.lastShortcutReadWasRich || !offersRichFormats) ? .saved : .formattingMissing
+    }
+
+    /// How long to give a shortcut that may still be saving the newest copy, or nil if there's nothing to wait for.
+    func shortcutWait(for state: ShortcutCopyState, heardAt heardDate: Date?, now: Date = Date()) -> TimeInterval?
+    {
+        guard state == .notSaved || state == .tooSoon, let heardDate, self.allowsSaving(by: .shortcut) else { return nil }
+
+        // It usually takes one to three seconds.
+        let wait = heardDate.addingTimeInterval(4).timeIntervalSince(now)
+        return (wait > 0 && wait <= 4) ? wait : nil
     }
 }
 
