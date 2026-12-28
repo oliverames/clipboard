@@ -58,6 +58,12 @@ final class LibrarySplitViewController: UISplitViewController
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func viewDidLoad()
+    {
+        super.viewDidLoad()
+        self.view.addInteraction(UIDropInteraction(delegate: self))
+    }
+
     override func viewWillLayoutSubviews()
     {
         super.viewWillLayoutSubviews()
@@ -91,6 +97,33 @@ extension LibrarySplitViewController
     {
         self.sidebarModel.selection = item
         self.show(item)
+    }
+
+    /// Slides the sidebar in when a drag reaches the leading edge, so its lists can be dropped on.
+    func revealSidebar(for session: any UIDropSession)
+    {
+        guard !self.isCollapsed, self.displayMode == .oneBesideSecondary else { return }
+
+        let x = session.location(in: self.view).x
+        let distance = self.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? self.view.bounds.width - x : x
+        if distance < 60 { self.show(.primary) }
+    }
+
+    /// Shows one clipping, wherever the app is.
+    func open(_ item: PasteboardItem)
+    {
+        self.dismiss(animated: false)
+
+        if self.isCollapsed
+        {
+            self.compactNavigationController.popToRootViewController(animated: false)
+            self.compactNavigationController.pushViewController(ClippingDetailViewController(pasteboardItem: item), animated: false)
+        }
+        else
+        {
+            self.select(.collection(.history))
+            self.historyViewController.choose(item)
+        }
     }
 }
 
@@ -143,6 +176,18 @@ private extension LibrarySplitViewController
     @objc func showSettings(_ sender: UIBarButtonItem)
     {
         self.historyViewController.presentSettings(from: sender)
+    }
+}
+
+extension LibrarySplitViewController: UIDropInteractionDelegate
+{
+    // Nothing is dropped here. The history doesn't take its own clippings, so their drags arrive here instead.
+    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool { !self.isCollapsed }
+
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal
+    {
+        self.revealSidebar(for: session)
+        return UIDropProposal(operation: .cancel)
     }
 }
 

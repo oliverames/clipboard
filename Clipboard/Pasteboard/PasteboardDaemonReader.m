@@ -37,6 +37,7 @@ typedef NS_ENUM(NSInteger, PasteboardDaemonReaderErrorCode) {
 @protocol PBItemInterface <NSObject>
 @optional
 @property (nonatomic, copy, readonly) NSString * _Nullable suggestedName;
+@property (nonatomic, copy, readonly) NSArray<id<PBItemRepresentationInterface>> *representations;
 @required
 - (id<PBItemRepresentationInterface> _Nullable)representationConformingToType:(NSString *)typeIdentifier;
 @end
@@ -208,24 +209,7 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
                 if (name.length > 0) { snapshot[PasteboardDaemonReaderSuggestedNameKey] = name; }
             }
 
-            void (^loadFirstType)(NSArray<NSString *> *) = ^(NSArray<NSString *> *typeGroup) {
-                id<PBItemRepresentationInterface> representation = nil;
-                NSString *requestedType = nil;
-
-                for (NSString *typeIdentifier in typeGroup)
-                {
-                    representation = [item representationConformingToType:typeIdentifier];
-                    if (representation != nil)
-                    {
-                        requestedType = typeIdentifier;
-                        break;
-                    }
-                }
-
-                if (representation == nil) { return; }
-
-                NSString *typeIdentifier = representation.typeIdentifier ?: requestedType;
-                if (typeIdentifier.length == 0) { return; }
+            void (^load)(id<PBItemRepresentationInterface>, NSString *) = ^(id<PBItemRepresentationInterface> representation, NSString *typeIdentifier) {
                 if ([selectedTypes containsObject:typeIdentifier]) { return; }
 
                 [selectedTypes addObject:typeIdentifier];
@@ -247,6 +231,27 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
 
                     dispatch_group_leave(itemGroup);
                 }];
+            };
+
+            void (^loadFirstType)(NSArray<NSString *> *) = ^(NSArray<NSString *> *typeGroup) {
+                id<PBItemRepresentationInterface> representation = nil;
+                NSString *requestedType = nil;
+
+                for (NSString *typeIdentifier in typeGroup)
+                {
+                    representation = [item representationConformingToType:typeIdentifier];
+                    if (representation != nil)
+                    {
+                        requestedType = typeIdentifier;
+                        break;
+                    }
+                }
+
+                if (representation == nil) { return; }
+
+                NSString *typeIdentifier = representation.typeIdentifier ?: requestedType;
+                if (typeIdentifier.length == 0) { return; }
+                load(representation, typeIdentifier);
             };
 
             for (NSArray<NSString *> *typeGroup in typeGroups) { loadFirstType(typeGroup); }
@@ -281,8 +286,25 @@ static NSString * const PasteboardDaemonReaderSuggestedNameKey = @"com.oliverame
 
                 if (mayBeFile) { loadFirstType(PasteboardDaemonReaderDocumentTypes()); }
 
+                // The app's own formats, or whatever there is if nothing above was found.
+                BOOL hasAdditionalTypes = NO;
+                if (self.additionalTypes != nil && [item respondsToSelector:@selector(representations)])
+                {
+                    NSArray<id<PBItemRepresentationInterface>> *representations = item.representations;
+                    NSArray<NSString *> *loadedTypes;
+                    @synchronized(snapshot) { loadedTypes = snapshot.allKeys; }
+
+                    NSArray<NSString *> *types = self.additionalTypes([(NSArray *)representations valueForKey:@"typeIdentifier"], loadedTypes);
+                    for (id<PBItemRepresentationInterface> representation in representations)
+                    {
+                        if (![types containsObject:representation.typeIdentifier]) { continue; }
+                        hasAdditionalTypes = YES;
+                        load(representation, representation.typeIdentifier);
+                    }
+                }
+
                 dispatch_group_notify(itemGroup, queue, ^{
-                    if (mayBeFile) { storeItem(); }
+                    if (mayBeFile || hasAdditionalTypes) { storeItem(); }
                     dispatch_group_leave(allItemsGroup);
                 });
             });

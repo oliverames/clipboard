@@ -98,6 +98,12 @@ struct SidebarCounts: Equatable
 
         for list in try context.fetch(ClippingList.fetchRequest())
         {
+            if let rule = list.rule
+            {
+                self.lists[list.objectID] = try context.fetch(PasteboardItem.historyFetchRequest()).withinHistoryLimit.filter(rule.matches).count
+                continue
+            }
+
             self.lists[list.objectID] = try count(NSPredicate(format: "isMarkedForDeletion == NO AND trashedDate == nil AND ANY lists == %@", list))
         }
     }
@@ -125,6 +131,9 @@ struct LibrarySidebar: View
                 self.row(.collection(.trash), title: NSLocalizedString("Trash", comment: ""), symbolName: "trash", count: counts.trash)
             }
 
+            self.section("Lists", self.lists.filter { !$0.isSmart }, counts: counts)
+            self.section("Smart Lists", self.lists.filter(\.isSmart), counts: counts)
+
             if !counts.categories.isEmpty
             {
                 Section("Smart Categories") {
@@ -133,18 +142,53 @@ struct LibrarySidebar: View
                     }
                 }
             }
-
-            if !self.lists.isEmpty
-            {
-                Section("Lists") {
-                    ForEach(self.lists, id: \.objectID) { list in
-                        self.row(.collection(.list(list.objectID)), title: list.name, symbolName: "list.bullet.rectangle", count: counts.lists[list.objectID] ?? 0)
-                    }
-                }
-            }
         }
         .listStyle(.sidebar)
         .onAppear { self.model.startCounting() }
+    }
+
+    @ViewBuilder
+    private func section(_ title: LocalizedStringKey, _ lists: [ClippingList], counts: SidebarCounts) -> some View
+    {
+        if !lists.isEmpty
+        {
+            Section(title) {
+                ForEach(lists, id: \.objectID) { list in
+                    self.row(.collection(.list(list.objectID)), title: list.name, symbolName: list.symbolName, count: counts.lists[list.objectID] ?? 0, tint: list.color.map { Color(uiColor: $0.uiColor) } ?? .accentColor)
+                        .onDrop(of: [.data, .text, .url, .image], isTargeted: nil) { (itemProviders) in
+                            guard !list.isSmart else { return false }
+                            self.add(itemProviders, to: list)
+                            return true
+                        }
+                }
+            }
+        }
+    }
+
+    /// Files clippings dragged from the history, and saves anything dragged from another app.
+    private func add(_ itemProviders: [NSItemProvider], to list: ClippingList)
+    {
+        let clippings = itemProviders.filter { $0.hasItemConformingToTypeIdentifier(PasteboardItem.dragIdentifier) }
+        for itemProvider in clippings
+        {
+            itemProvider.loadDataRepresentation(forTypeIdentifier: PasteboardItem.dragIdentifier) { (data, _) in
+                DispatchQueue.main.async {
+                    guard let itemURL = data.flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }), !list.isDeleted, list.managedObjectContext != nil,
+                          let item = DatabaseManager.shared.clipping(at: itemURL), !item.lists.contains(list) else { return }
+
+                    item.mutableSetValue(forKey: "lists").add(list)
+                    try? DatabaseManager.shared.saveViewContext()
+                    Haptics.success()
+                }
+            }
+        }
+
+        let otherItems = itemProviders.filter { !clippings.contains($0) }
+        guard !otherItems.isEmpty else { return }
+
+        DatabaseManager.shared.saveDroppedItems(otherItems, to: list.objectID, isDrop: true) { (result) in
+            if case .success = result { Haptics.success() } else { Haptics.warning() }
+        }
     }
 
     private func row(_ item: SidebarItem, title: String, symbolName: String, count: Int = 0, tint: Color = .accentColor) -> some View

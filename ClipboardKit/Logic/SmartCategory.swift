@@ -8,7 +8,7 @@
 import Foundation
 import SwiftUI
 
-public enum SmartCategory: String, CaseIterable, Identifiable
+public enum SmartCategory: String, Codable, CaseIterable, Identifiable
 {
     case contact
     case place

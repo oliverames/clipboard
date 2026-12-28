@@ -1,5 +1,21 @@
 # Worklog
 
+## 2026-12-27 - what Paste and Pastebot have
+
+- Model 5 went in before any TestFlight build had it, so its fields for titles and list colors could still be added in place.
+  Once a build ships it, the next field needs Model 6.
+- The Paste Stack lives in the shared defaults, behind a file lock, because the app, the keyboard and Shortcuts can all
+  take from it at the same moment.
+- Decision by Oliver: Pastebot and Paste are there for ideas, not to copy. The app keeps its own look, closer to Pastebot's
+  dense rows than to Paste's tall cards with colored headers.
+- A copy can hold any format. One the app knows decides what it shows, and up to 12 others of at most 1 MB each are kept
+  so the app they came from gets them back. The PDF or picture many apps add to every copy is left out.
+- A keyboard can't have a search field, so it searches for the word before the cursor, and takes that word out when a
+  clipping goes in.
+- Code is colored by one set of rules for every language instead of a library. It doesn't parse, so it can be wrong about
+  unusual syntax.
+- What the share sheet sends doesn't pass through the clipboard, so none of the limits on background reading apply to it.
+
 ## 2026-12-27 - open issues
 
 - The miss rate counted capture events, not copies, so retries and copies skipped on purpose changed it. Each copy now

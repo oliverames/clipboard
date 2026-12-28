@@ -4,6 +4,7 @@
 //
 
 import UIKit
+import SwiftUI
 
 import ClipboardKit
 
@@ -34,9 +35,9 @@ extension ClippingTransform
         switch self
         {
         case .uppercase, .lowercase, .titleCase, .camelCase, .snakeCase, .kebabCase: return .letterCase
-        case .prettyJSON, .minifiedJSON, .stripMarkdown: return .format
-        case .urlEncode, .urlDecode, .base64Encode, .base64Decode, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .sha256: return .encoding
-        case .trimWhitespace, .sortLines, .removeDuplicateLines: return .lines
+        case .prettyJSON, .minifiedJSON, .stripMarkdown, .stripHTML, .markdownQuote, .fillPlaceholders: return .format
+        case .urlEncode, .urlDecode, .base64Encode, .base64Decode, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .sha256, .jsonEscape: return .encoding
+        case .trimWhitespace, .singleLine, .smartPunctuation, .sortLines, .removeDuplicateLines: return .lines
         case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers: return .contents
         }
     }
@@ -63,6 +64,12 @@ extension ClippingTransform
         case .unixTimeToDate, .dateToUnixTime: return "clock"
         case .decodeJWT: return "key.horizontal"
         case .sha256: return "number"
+        case .fillPlaceholders: return "curlybraces.square"
+        case .singleLine: return "arrow.right.to.line"
+        case .smartPunctuation: return "quote.opening"
+        case .jsonEscape: return "curlybraces"
+        case .stripHTML: return "chevron.left.forwardslash.chevron.right"
+        case .markdownQuote: return "text.quote"
         }
     }
 }
@@ -82,7 +89,7 @@ private extension ClippingTransform
     var isHiddenWhenUnavailable: Bool {
         switch self
         {
-        case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers, .unixTimeToDate, .dateToUnixTime, .decodeJWT: return true
+        case .cleanLinks, .extractLinks, .extractEmails, .extractPhoneNumbers, .unixTimeToDate, .dateToUnixTime, .decodeJWT, .fillPlaceholders, .stripHTML: return true
         default: return false
         }
     }
@@ -90,7 +97,9 @@ private extension ClippingTransform
     /// The start of the result, or nil if the transform can't apply to the text.
     func preview(of text: String) -> String?
     {
-        guard let result = self.apply(to: self.needsWholeText ? text : String(text.prefix(2_000))) else { return nil }
+        // A preview shouldn't read the clipboard, which can make iOS ask about pasting.
+        let previewText = (self == .fillPlaceholders) ? text.replacing(#/\{\{\s*clipboard\s*\}\}/#.ignoresCase(), with: "…") : text
+        guard let result = self.apply(to: self.needsWholeText ? previewText : String(text.prefix(2_000))) ?? (previewText != text ? previewText : nil) else { return nil }
 
         // A link on its own has nothing to extract.
         if self.group == .contents, result == text.trimmingCharacters(in: .whitespacesAndNewlines) { return nil }
@@ -109,7 +118,7 @@ extension PasteboardItem
         switch self.preferredRepresentation?.type
         {
         case .text, .attributedText, .url: break
-        case .image, .document, nil: return nil
+        case .image, .document, .other, nil: return nil
         }
 
         // The previews are only worked out when the menu opens, and off the main thread.
@@ -119,7 +128,7 @@ extension PasteboardItem
 
             DispatchQueue.global(qos: .userInitiated).async {
                 let previews = Dictionary(uniqueKeysWithValues: ClippingTransform.allCases.map { ($0, $0.preview(of: text)) })
-                DispatchQueue.main.async { completionHandler(formatActions + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
+                DispatchQueue.main.async { completionHandler(formatActions + Self.makeCustomFilterMenu(for: text, onCopy: onCopy) + Self.makeWritingToolsMenu(for: text) + Self.makeTransformMenus(for: text, previews: previews, onCopy: onCopy)) }
             }
         }
 
@@ -144,6 +153,11 @@ extension PasteboardItem
             actions.append(action(NSLocalizedString("Plain Text", comment: ""), "text.alignleft", text))
         }
 
+        if let color = self.color
+        {
+            actions += color.notations.map { action($0.title, "paintpalette", $0.text) }
+        }
+
         if let link = self.linkURL
         {
             // Brackets would end the title early, and parentheses the address.
@@ -154,6 +168,34 @@ extension PasteboardItem
         }
 
         return actions.isEmpty ? [] : [UIMenu(options: .displayInline, children: actions)]
+    }
+
+    @MainActor private static func makeCustomFilterMenu(for text: String, onCopy: (() -> Void)?) -> [UIMenuElement]
+    {
+        let actions = CustomFilter.saved.map { (filter) in
+            UIAction(title: filter.name, image: UIImage(systemName: "camera.filters")) { _ in
+                guard let result = filter.apply(to: text) else { return Haptics.warning() }
+                UIPasteboard.general.copyResult(result)
+                onCopy?()
+            }
+        }
+        return actions.isEmpty ? [] : [UIMenu(title: NSLocalizedString("My Filters", comment: ""), options: .displayInline, children: actions)]
+    }
+
+    /// Left out where Apple Intelligence is off or the text is too long, rather than shown and refused.
+    @MainActor private static func makeWritingToolsMenu(for text: String) -> [UIMenuElement]
+    {
+        guard WritingTool.isAvailable, text.count <= WritingTool.maximumLength, text.split(maxSplits: 8, whereSeparator: \.isWhitespace).count > 8 else { return [] }
+
+        let actions = WritingTool.allCases.map { (tool) in
+            UIAction(title: tool.title, image: UIImage(systemName: tool.symbolName)) { _ in
+                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                var presenter = scenes.first { $0.activationState == .foregroundActive }?.keyWindow?.rootViewController
+                while let presented = presenter?.presentedViewController { presenter = presented }
+                presenter?.present(UIHostingController(rootView: WritingToolsView(tool: tool, text: text)), animated: true)
+            }
+        }
+        return [UIMenu(title: NSLocalizedString("Apple Intelligence", comment: ""), options: .displayInline, children: actions)]
     }
 
     private static func makeTransformMenus(for text: String, previews: [ClippingTransform: String?], onCopy: (() -> Void)?) -> [UIMenuElement]

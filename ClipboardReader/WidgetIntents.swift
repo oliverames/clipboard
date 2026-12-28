@@ -92,6 +92,8 @@ struct TrashLatestClippingIntent: AppIntent
             let fetchRequest = PasteboardItem.historyFetchRequest()
             fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \PasteboardItem.date, ascending: false)]
             fetchRequest.fetchLimit = 1
+            // The widget leaves sign-in codes out, so this must be the one it shows first.
+            fetchRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [fetchRequest.predicate!, NSPredicate(format: "deletionDate == nil")])
 
             guard let item = try context.fetch(fetchRequest).first else { return }
             item.trashedDate = Date()

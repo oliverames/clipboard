@@ -48,6 +48,7 @@ private extension DemoClippings
     struct Sample
     {
         var objects: [NSItemProviderWriting]
+        var file: (typeIdentifier: String, contents: String)?
         var minutesAgo: Double
         var isFavorite = false
         var isPinned = false
@@ -68,6 +69,14 @@ private extension DemoClippings
             self.isTrashed = isTrashed
             self.listName = listName
         }
+    }
+
+    /// A copy that's only a file, as a contact is.
+    private static func file(_ typeIdentifier: String, _ contents: String, minutesAgo: Double) -> Sample
+    {
+        var sample = Sample(objects: [], minutesAgo: minutesAgo)
+        sample.file = (typeIdentifier, contents)
+        return sample
     }
 
     /// A one-page PDF with a name.
@@ -103,9 +112,13 @@ private extension DemoClippings
         let samples: [Sample] = [
             Sample(object: "The quick brown fox jumps over the lazy dog." as NSString, minutesAgo: 1),
             Sample(object: NSURL(string: "https://developer.apple.com/design/human-interface-guidelines/")!, minutesAgo: 4, isFavorite: true),
+            Sample(object: "#F5A542" as NSString, minutesAgo: 6),
             Sample(object: self.makeImage(), minutesAgo: 9),
             Sample(object: self.makeScreenshot(), minutesAgo: 10),
             Sample(object: Document(), minutesAgo: 11),
+            self.file("public.vcard", "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Appleseed;Johnny;;;\r\nFN:Johnny Appleseed\r\nTEL:802-555-0142\r\nEND:VCARD", minutesAgo: 11.5),
+            self.file("com.example.diagram", "A drawing only its own app can read", minutesAgo: 12),
+            Sample(objects: [NSURL(string: "https://www.apple.com/iphone/")!, NSURL(string: "https://www.apple.com/ipad/")!], minutesAgo: 12.5),
             Sample(objects: [self.makeImage(), self.makeImage([.systemTeal, .systemIndigo]), self.makeImage([.systemGreen, .systemYellow])], minutesAgo: 13),
             Sample(object: code as NSString, minutesAgo: 16, isPinned: true, listName: "Snippets"),
             Sample(object: "Order #48213 ships Tuesday" as NSString, minutesAgo: 34, isPinned: true),
@@ -131,7 +144,8 @@ private extension DemoClippings
         {
             group.enter()
 
-            let providers = sample.objects.map { (object) in
+            let fileProviders = sample.file.map { [NSItemProvider(item: Data($0.contents.utf8) as NSData, typeIdentifier: $0.typeIdentifier)] } ?? []
+            let providers = fileProviders + sample.objects.map { (object) in
                 let provider = NSItemProvider(object: object)
                 if object is Document { provider.suggestedName = "Trip Itinerary" }
                 return provider

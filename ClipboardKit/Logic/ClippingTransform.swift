@@ -7,9 +7,10 @@
 
 import Foundation
 import CryptoKit
+import UIKit
 
 /// A one-tap text transformation that can be applied to a clipping.
-public enum ClippingTransform: CaseIterable
+public enum ClippingTransform: String, CaseIterable, Codable
 {
     case uppercase
     case lowercase
@@ -35,6 +36,12 @@ public enum ClippingTransform: CaseIterable
     case dateToUnixTime
     case decodeJWT
     case sha256
+    case fillPlaceholders
+    case singleLine
+    case smartPunctuation
+    case jsonEscape
+    case stripHTML
+    case markdownQuote
 
     /// A localized, human-readable name for menus and buttons.
     public var title: String
@@ -65,6 +72,12 @@ public enum ClippingTransform: CaseIterable
         case .dateToUnixTime: return NSLocalizedString("Unix Time from Date", comment: "")
         case .decodeJWT: return NSLocalizedString("Decoded JWT", comment: "")
         case .sha256: return NSLocalizedString("SHA-256", comment: "")
+        case .fillPlaceholders: return NSLocalizedString("Fill In Placeholders", comment: "")
+        case .singleLine: return NSLocalizedString("Single Line", comment: "")
+        case .smartPunctuation: return NSLocalizedString("Smart Punctuation", comment: "")
+        case .jsonEscape: return NSLocalizedString("Escape for JSON", comment: "")
+        case .stripHTML: return NSLocalizedString("Strip HTML", comment: "")
+        case .markdownQuote: return NSLocalizedString("Markdown Quote", comment: "")
         }
     }
 
@@ -108,6 +121,15 @@ public enum ClippingTransform: CaseIterable
             return String(Int(date.timeIntervalSince1970))
         case .decodeJWT: return Self.jwtDecoded(text)
         case .sha256: return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        case .fillPlaceholders: return Self.placeholdersFilled(in: text)
+        case .singleLine: return text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+        case .smartPunctuation: return Self.punctuated(text)
+        case .jsonEscape:
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            return (try? encoder.encode(text)).flatMap { String(data: $0, encoding: .utf8) }.map { String($0.dropFirst().dropLast()) }
+        case .stripHTML: return Self.htmlStripped(text)
+        case .markdownQuote: return Self.mapLines(of: text) { $0.map { $0.isEmpty ? ">" : "> " + $0 } }
         }
     }
 }
@@ -116,6 +138,62 @@ private extension ClippingTransform
 {
     /// RFC 3986 unreserved characters. Everything else is percent-encoded, including "/" and "&".
     static let urlUnreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    /// Replaces {{date}}, {{time}}, {{uuid}} and {{clipboard}}. The clipboard is only read if the text asks for it.
+    static func placeholdersFilled(in text: String) -> String?
+    {
+        guard text.contains("{{") else { return nil }
+
+        let filled = text.replacing(#/\{\{\s*(date|time|uuid|clipboard)\s*\}\}/#.ignoresCase()) { (match) -> String in
+            switch match.1.lowercased()
+            {
+            case "date": return Date().formatted(date: .abbreviated, time: .omitted)
+            case "time": return Date().formatted(date: .omitted, time: .shortened)
+            case "uuid": return UUID().uuidString
+            default: return UIPasteboard.general.string ?? ""
+            }
+        }
+        return filled == text ? nil : filled
+    }
+
+    /// Curls quotes, and joins dots and hyphens into an ellipsis and dashes.
+    static func punctuated(_ text: String) -> String
+    {
+        // Three hyphens in a row are more likely a rule or Markdown than a dash.
+        let text = text.replacing(#/\.{3,}|-{2,}/#) { $0.output == "..." ? "…" : $0.output == "--" ? "—" : String($0.output) }
+
+        var result = ""
+        for character in text
+        {
+            guard character == "\"" || character == "'" else { result.append(character); continue }
+
+            let isOpening = result.last.map { $0.isWhitespace || "([{“‘—–-/".contains($0) } ?? true
+            result.append(character == "\"" ? (isOpening ? "“" : "”") : (isOpening ? "‘" : "’"))
+        }
+        return result
+    }
+
+    /// The text between the tags. Nil if there are none.
+    static func htmlStripped(_ text: String) -> String?
+    {
+        guard self.isScannable(text), text.contains(#/<\/?[a-zA-Z][^<>]*>/#) else { return nil }
+
+        var result = text
+            .replacing(#/<(script|style)\b[^>]*>.*?<\/\1\s*>/#.ignoresCase().dotMatchesNewlines(), with: "")
+            .replacing(#/<!--.*?-->/#.dotMatchesNewlines(), with: "")
+            .replacing(#/<br\b[^<>]*>|<\/(p|div|li|tr|h[1-6])\s*>/#.ignoresCase(), with: "\n")
+            .replacing(#/<\/?[a-zA-Z][^<>]*>/#, with: "")
+            .replacing(#/&#(x?)([0-9a-fA-F]{1,6});/#) { (match) in
+                UInt32(match.2, radix: match.1.isEmpty ? 10 : 16).flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? String(match.output.0)
+            }
+
+        // The ampersand goes last, so "&amp;lt;" becomes "&lt;".
+        for (entity, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&amp;", "&")]
+        {
+            result = result.replacing(entity, with: character)
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     /// Looking for links takes seconds in a very long text.
     static func isScannable(_ text: String) -> Bool { text.utf16.count <= 200_000 }

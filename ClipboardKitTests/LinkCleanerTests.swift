@@ -22,6 +22,18 @@ struct LinkCleanerTests
         #expect(LinkCleaner.clean(try #require(URL(string: link))).absoluteString == cleanLink)
     }
 
+    @Test(arguments: [
+        (ClippingTransform.stripHTML, "<p>Fish &amp; <b>chips</b></p><script>x()</script><p>&#8364;5</p>", "Fish & chips\n€5"),
+        (.smartPunctuation, "\"It's 5--6...\" --- ('ok')", "“It’s 5—6…” --- (‘ok’)"),
+        (.singleLine, "a\r\n\n  b ", "a b"),
+        (.jsonEscape, "a\"b\n/", "a\\\"b\\n/"),
+        (.markdownQuote, "a\n\nb\n", "> a\n>\n> b\n")
+    ])
+    func textIsTransformed(_ transform: ClippingTransform, _ text: String, _ result: String)
+    {
+        #expect(transform.apply(to: text) == result)
+    }
+
     /// The same names mean something on other sites, and a signed link breaks when it changes.
     @Test(arguments: [
         "https://example.com/search?si=1&t=2&s=3&tag=news",

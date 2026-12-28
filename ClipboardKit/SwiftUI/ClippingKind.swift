@@ -16,10 +16,11 @@ public enum ClippingKind: Equatable
     case image
     case link
     case document
+    case color
     case code(CodeLanguage)
 
     /// Goes up when kinds are worked out differently, so that stored ones are worked out again.
-    static let storedPrefix = "1:"
+    static let storedPrefix = "2:"
 
     var storedName: String {
         let name: String
@@ -30,6 +31,7 @@ public enum ClippingKind: Equatable
         case .image: name = "image"
         case .link: name = "link"
         case .document: name = "document"
+        case .color: name = "color"
         case .code(let language): name = "code." + language.rawValue
         }
         return Self.storedPrefix + name
@@ -47,6 +49,7 @@ public enum ClippingKind: Equatable
         case "image": self = .image
         case "link": self = .link
         case "document": self = .document
+        case "color": self = .color
         case let name where name.hasPrefix("code."):
             guard let language = CodeLanguage(rawValue: String(name.dropFirst("code.".count))) else { return nil }
             self = .code(language)
@@ -73,8 +76,15 @@ public enum ClippingKind: Equatable
         {
         case .image?: self = .image
         case .document?: self = .document
+        case .url? where item.combinedText != nil: self = .text
         case .url?: self = .link
         case .attributedText?, .text?:
+            if item.color != nil
+            {
+                self = .color
+                return
+            }
+
             // Detection only needs the start of a clipping, and long clippings shouldn't stall scrolling.
             if detectsCode, let text = item.contentText, let language = CodeDetector.detect(String(text.prefix(4_000)))
             {
@@ -84,7 +94,7 @@ public enum ClippingKind: Equatable
             {
                 self = (item.preferredRepresentation?.type == .attributedText) ? .richText : .text
             }
-        case nil: self = .text
+        case .other?, nil: self = .text
         }
     }
 
@@ -97,6 +107,7 @@ public enum ClippingKind: Equatable
         case .image: return NSLocalizedString("Image", comment: "")
         case .link: return NSLocalizedString("Link", comment: "")
         case .document: return NSLocalizedString("Document", comment: "")
+        case .color: return NSLocalizedString("Color", comment: "")
         case .code(let language): return language.displayName
         }
     }
@@ -109,6 +120,7 @@ public enum ClippingKind: Equatable
         case .image: return "photo"
         case .link: return "link"
         case .document: return "doc"
+        case .color: return "paintpalette"
         case .code: return "chevron.left.forwardslash.chevron.right"
         }
     }
@@ -122,6 +134,7 @@ public enum ClippingKind: Equatable
         case .image: return .systemPink
         case .link: return .systemBlue
         case .document: return .systemTeal
+        case .color: return .systemPurple
         case .code: return .systemIndigo
         }
     }

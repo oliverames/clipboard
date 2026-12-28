@@ -27,12 +27,14 @@ enum ClipIntentError: LocalizedError
     case backgroundSavingOff
     case fileNotRequested
     case fileTooLate
+    case pasteStackIsEmpty
 
     var errorDescription: String? {
         switch self
         {
         case .noClippings: return NSLocalizedString("There are no clippings in Clipboard yet.", comment: "")
         case .latestClippingIsNotText: return NSLocalizedString("The latest clipping in Clipboard isn't text.", comment: "")
+        case .pasteStackIsEmpty: return NSLocalizedString("The Paste Stack is empty.", comment: "")
         case .shortcutsAccessDisabled: return NSLocalizedString("Shortcuts access is off. Turn on Allow Shortcuts Access in Clipboard's settings.", comment: "")
         case .backgroundSavingOff: return NSLocalizedString("Clipboard isn't set to save copies from a shortcut. Choose Save by Itself in Clipboard's settings.", comment: "")
         case .fileNotRequested: return NSLocalizedString("This shortcut is set up wrong. If you copied a link, Shortcuts has already opened it, which can use up a one-time link. Nothing was saved. Delete this shortcut, then add the one in Clipboard's settings.", comment: "")
@@ -173,7 +175,7 @@ struct AddImageOrFormattedTextIntent: AppIntent
     // Optional because a copy replaced while Shortcuts reads it arrives as nothing. A required one would stop to ask for
     // a file, and no later copy is saved until someone answers.
     // The documents match `PasteboardItemRepresentation.documentType(in:)`, but the list has to be written out here.
-    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent], inputConnectionBehavior: .connectToPreviousIntentResult)
+    @Parameter(title: "Content", supportedContentTypes: [.rtf, .image, .pdf, .epub, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent, .font, .threeDContent, .database], inputConnectionBehavior: .connectToPreviousIntentResult)
     var content: [IntentFile]?
 
     static var parameterSummary: some ParameterSummary { Summary("Add image or formatted text \(\.$content) to Clipboard") }
@@ -312,6 +314,30 @@ struct GetLatestClippingIntent: AppIntent
             return text
         }
 
+        return .result(value: text)
+    }
+}
+
+struct GetNextFromPasteStackIntent: AppIntent
+{
+    static let title: LocalizedStringResource = "Get Next from Paste Stack"
+    static let description = IntentDescription("Takes the next clipping off the Paste Stack and returns its text.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    func perform() async throws -> some ReturnsValue<String>
+    {
+        guard UserDefaults.shared.allowsShortcutsHistory else { throw ClipIntentError.shortcutsAccessDisabled }
+
+        try await DatabaseManager.shared.prepareStore()
+
+        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+        let text: String = try await context.perform {
+            // Looked at first, so an image stays in the stack.
+            guard let next = PasteStack.next(in: context) else { throw ClipIntentError.pasteStackIsEmpty }
+            guard next.contentText != nil else { throw ClipIntentError.latestClippingIsNotText }
+            guard let text = PasteStack.takeNext(in: context)?.contentText else { throw ClipIntentError.pasteStackIsEmpty }
+            return text
+        }
         return .result(value: text)
     }
 }

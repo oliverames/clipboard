@@ -48,7 +48,18 @@ public extension UIPasteboard
         }
 
         // Only an item provider can carry a file name.
-        self.itemProviders = items.map { (representations) in
+        self.itemProviders = pasteboardItem.itemProviders()
+    }
+}
+
+public extension PasteboardItem
+{
+    /// The clipping in every format it has, with one provider for each thing that was copied.
+    func itemProviders() -> [NSItemProvider]
+    {
+        let items = Dictionary(grouping: self.representations, by: \.itemIndex).sorted { $0.key < $1.key }.map(\.value)
+
+        return items.map { (representations) in
             let itemProvider = NSItemProvider()
             itemProvider.suggestedName = representations.lazy.compactMap(\.name).first
 
@@ -63,7 +74,7 @@ public extension UIPasteboard
     }
 }
 
-private extension PasteboardItemRepresentation
+public extension PasteboardItemRepresentation
 {
     /// Text and links aren't stored as data, and an item provider only takes data.
     var itemProviderData: Data? {
@@ -71,7 +82,7 @@ private extension PasteboardItemRepresentation
         {
         case .text: return self.stringValue.map { Data($0.utf8) }
         case .url: return self.urlValue?.dataRepresentation
-        case .attributedText, .image, .document: return self.dataValue
+        case .attributedText, .image, .document, .other: return self.dataValue
         }
     }
 }

@@ -80,6 +80,7 @@ struct SettingsView: View
     @State private var deletesSignInCodes = UserDefaults.shared.deletesSignInCodes
     @State private var cleansLinks = UserDefaults.shared.cleansLinks
     @State private var isClearingRecent = false
+    @State private var showsInSpotlight = UserDefaults.shared.showsInSpotlight
     @State private var allowsShortcutsHistory = UserDefaults.shared.allowsShortcutsHistory
     @State private var locationStatus = CLLocationManager().authorizationStatus
 
@@ -90,6 +91,12 @@ struct SettingsView: View
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink { HowItWorksView() } label: { Label("How Clipboard Works", systemImage: "questionmark.circle") }
+                } footer: {
+                    Text("Clipboard uses private parts of iOS that App Store apps can't. See which, and what each is for.")
+                }
+
                 Section {
                     Picker("When Clipboard Is Closed", selection: self.$savingMethod) {
                         ForEach(BackgroundSavingMethod.allCases, id: \.self) { method in
@@ -207,7 +214,7 @@ struct SettingsView: View
                 } header: {
                     Text("Background Capture")
                 } footer: {
-                    Text("Always location access keeps Clipboard running, and your location is never saved.")
+                    Text("Always location access keeps Clipboard running, so it hears each copy through a private part of iOS. Your location is never saved.")
                 }
 
                 Section {
@@ -268,11 +275,25 @@ struct SettingsView: View
                 }
 
                 Section {
+                    NavigationLink { CustomFiltersView() } label: { Label("My Filters", systemImage: "camera.filters") }
+                } footer: {
+                    Text("Your own changes for Copy As, such as finding and replacing text.")
+                }
+
+                Section {
+                    Toggle(isOn: self.$showsInSpotlight) {
+                        Label("Show in Spotlight", systemImage: "magnifyingglass")
+                    }
+                } footer: {
+                    Text("Finds clippings when you search from the Home Screen. Sign-in codes and text that looks like a password stay out.")
+                }
+
+                Section {
                     Toggle(isOn: self.$allowsShortcutsHistory) {
                         Label("Allow Shortcuts Access", systemImage: "square.2.layers.3d")
                     }
                 } footer: {
-                    Text("Lets the Get Latest Clipping action return your newest text clipping. It only works while your iPhone is unlocked.")
+                    Text("Lets shortcuts get your newest text clipping, or the next one from the Paste Stack. It only works while your iPhone is unlocked.")
                 }
 
                 Section {
@@ -344,6 +365,10 @@ struct SettingsView: View
         }
         .onChange(of: self.cleansLinks) { _, value in
             UserDefaults.shared.cleansLinks = value
+        }
+        .onChange(of: self.showsInSpotlight) { _, value in
+            UserDefaults.shared.showsInSpotlight = value
+            SpotlightIndexer.shared.update()
         }
         .onChange(of: self.allowsShortcutsHistory) { _, value in
             UserDefaults.shared.allowsShortcutsHistory = value

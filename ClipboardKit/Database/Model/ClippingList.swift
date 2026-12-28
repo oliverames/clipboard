@@ -4,6 +4,7 @@
 //
 
 import CoreData
+import SwiftUI
 
 @objc(ClippingList)
 public class ClippingList: NSManagedObject
@@ -11,6 +12,9 @@ public class ClippingList: NSManagedObject
     /* Properties */
     @NSManaged public var name: String
     @NSManaged public private(set) var date: Date?
+    @NSManaged private var colorName: String?
+    @NSManaged private var iconName: String?
+    @NSManaged private var ruleData: Data?
 
     /* Relationships */
     @nonobjc public var items: Set<PasteboardItem> {
@@ -34,6 +38,77 @@ public class ClippingList: NSManagedObject
 
 public extension ClippingList
 {
+    enum Color: String, CaseIterable
+    {
+        case red, orange, yellow, green, blue, purple, pink, gray
+
+        public var uiColor: UIColor {
+            switch self
+            {
+            case .red: return .systemRed
+            case .orange: return .systemOrange
+            case .yellow: return .systemYellow
+            case .green: return .systemGreen
+            case .blue: return .systemBlue
+            case .purple: return .systemPurple
+            case .pink: return .systemPink
+            case .gray: return .systemGray
+            }
+        }
+
+        public var title: String {
+            switch self
+            {
+            case .red: return NSLocalizedString("Red", comment: "")
+            case .orange: return NSLocalizedString("Orange", comment: "")
+            case .yellow: return NSLocalizedString("Yellow", comment: "")
+            case .green: return NSLocalizedString("Green", comment: "")
+            case .blue: return NSLocalizedString("Blue", comment: "")
+            case .purple: return NSLocalizedString("Purple", comment: "")
+            case .pink: return NSLocalizedString("Pink", comment: "")
+            case .gray: return NSLocalizedString("Gray", comment: "")
+            }
+        }
+    }
+
+    /// Nil for a list that has the app's tint.
+    var color: Color? {
+        get { self.colorName.flatMap(Color.init(rawValue:)) }
+        set { self.colorName = newValue?.rawValue }
+    }
+
+    /// What a smart list looks for. Nil for a list that's filled by hand.
+    var rule: ListRule? {
+        get { self.ruleData.flatMap { try? JSONDecoder().decode(ListRule.self, from: $0) } }
+        set { self.ruleData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var isSmart: Bool { self.ruleData != nil }
+
+    /// The symbols to choose from.
+    static let icons = [
+        "bookmark", "tag", "flag", "heart", "bolt", "lightbulb", "folder", "tray", "archivebox", "paperclip",
+        "briefcase", "building.2", "house", "cart", "creditcard", "gift", "fork.knife", "airplane", "car", "map",
+        "person.2", "bubble.left", "envelope", "phone", "globe", "book", "graduationcap", "newspaper", "pencil", "quote.opening",
+        "chevron.left.forwardslash.chevron.right", "terminal", "wrench.and.screwdriver", "paintpalette", "camera", "photo", "film", "music.note", "gamecontroller", "leaf"
+    ]
+
+    /// The symbol chosen for it. Nil for the usual one.
+    var icon: String? {
+        get { self.iconName }
+        set { self.iconName = newValue }
+    }
+
+    static func defaultSymbolName(isSmart: Bool) -> String { isSmart ? "gearshape" : "list.bullet.rectangle" }
+
+    var symbolName: String { self.iconName ?? Self.defaultSymbolName(isSmart: self.isSmart) }
+
+    /// The list's symbol in its color, for menus, which drop a tint unless the image insists.
+    var menuImage: UIImage? {
+        let image = UIImage(systemName: self.symbolName)
+        return self.color.flatMap { image?.withTintColor($0.uiColor, renderingMode: .alwaysOriginal) } ?? image
+    }
+
     @nonobjc class func fetchRequest() -> NSFetchRequest<ClippingList>
     {
         return NSFetchRequest<ClippingList>(entityName: "ClippingList")

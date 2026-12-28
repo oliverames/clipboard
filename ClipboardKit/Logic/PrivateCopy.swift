@@ -33,15 +33,29 @@ public enum PrivateCopy
         return text.wholeMatch(of: #/(19|20)\d{2}[01]\d[0-3]\d|[01]\d[0-3]\d(19|20)\d{2}|\d+000/#) == nil
     }
 
+    /// Whether text is nothing but a payment card number, with the check digit that every card has.
+    static func looksLikeCardNumber(_ text: String) -> Bool
+    {
+        guard text.wholeMatch(of: #/[3-6]\d{3}([ -]?)\d{4}\1\d{4}\1\d{4}|3[47]\d{2}([ -]?)\d{6}\2\d{5}/#) != nil else { return false }
+
+        let sum = text.compactMap(\.wholeNumberValue).reversed().enumerated().reduce(0) { (sum, digit) in
+            let value = digit.element * (digit.offset.isMultiple(of: 2) ? 1 : 2)
+            return sum + (value > 9 ? value - 9 : value)
+        }
+        return sum.isMultiple(of: 10)
+    }
+
     /// Whether text looks like a password, a key or a sign-in code. It can only guess, so it's for people who ask for it.
     public static func looksLikeSecret(_ text: String) -> Bool
     {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if self.looksLikeSignInCode(text) { return true }
+        if self.looksLikeSignInCode(text) || self.looksLikeCardNumber(text) { return true }
+        if text.contains(#/-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----/#) { return true }
 
         guard (8 ... 128).contains(text.count), !text.contains(where: \.isWhitespace) else { return false }
-        if text.wholeMatch(of: #/(sk-|ghp_|gho_|github_pat_|xox[abp]-|AKIA|eyJ).{12,}/#) != nil { return true }
+        if text.wholeMatch(of: #/(sk-|[sr]k_(live|test)_|gh[oprsu]_|github_pat_|glpat-|xox[abeprs]-|AIza|SG\.|whsec_|eyJ).{12,}/#) != nil { return true }
+        if text.wholeMatch(of: #/A[KS]IA[A-Z0-9]{16}|(npm_|hf_)[A-Za-z0-9]{30,}/#) != nil { return true }
 
         // Addresses, paths and file names mix characters the same way passwords do.
         guard !text.contains("://"), !text.hasPrefix("/"), !text.hasPrefix("www."),

@@ -84,6 +84,10 @@ struct WidgetClipping: Identifiable
         return self.date.formatted(.dateTime.month(.abbreviated).day())
     }
 
+    var accessibilityLabel: Text {
+        Text([self.kind.title, self.title, self.dateText].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
     static let samples: [WidgetClipping] = {
         func sample(_ index: Int, _ title: String, _ kind: ClippingKind, image: UIImage? = nil) -> WidgetClipping
         {
@@ -140,7 +144,7 @@ struct ClipboardWidgetView: View
             }
             else
             {
-                self.cards
+                self.clippings
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -218,54 +222,69 @@ struct ClipboardWidgetView: View
         }
     }
 
-    /// Larger text needs wider cards, so fewer fit.
-    private var columnCount: Int {
+    /// How many clippings go in rows, after the newest one's card. Larger text needs taller rows.
+    private var rowCount: Int {
+        let isLarge = self.dynamicTypeSize > .xLarge
         switch self.family
         {
-        case .systemSmall: return 1
-        case .systemLarge: return self.dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        default: return self.dynamicTypeSize.isAccessibilitySize ? 1 : (self.dynamicTypeSize > .xLarge ? 2 : 3)
+        case .systemSmall: return 0
+        case .systemLarge: return (self.dynamicTypeSize.isAccessibilitySize ? 2 : (isLarge ? 3 : 4)) + (self.hasTallCard ? 0 : 1)
+        default: return self.dynamicTypeSize.isAccessibilitySize ? 0 : (isLarge ? 2 : 3)
         }
     }
 
-    private var cards: some View
-    {
-        let rowCount = (self.family == .systemLarge) ? 3 : 1
-        let columnCount = self.columnCount
-        let clippings = Array(self.entry.clippings.prefix(rowCount * columnCount))
+    /// Words need less room than a picture, so in the large size another row takes it.
+    private var hasTallCard: Bool { self.entry.clippings.first?.image != nil }
 
-        return VStack(spacing: 8) {
-            ForEach(0 ..< rowCount, id: \.self) { (row) in
-                HStack(spacing: 8) {
-                    ForEach(0 ..< columnCount, id: \.self) { (column) in
-                        let index = row * columnCount + column
-                        if clippings.indices.contains(index)
-                        {
-                            self.card(for: clippings[index])
-                        }
-                        else
-                        {
-                            // Keeps the other cards the size they have when there are enough.
-                            Color.clear
-                        }
-                    }
-                }
+    @ViewBuilder private var clippings: some View
+    {
+        let newest = self.entry.clippings[0]
+        let others = Array(self.entry.clippings.dropFirst().prefix(self.rowCount))
+
+        switch self.family
+        {
+        case .systemSmall:
+            // Links don't work in the small size.
+            WidgetCard(clipping: newest)
+
+        case .systemLarge:
+            VStack(spacing: 8) {
+                self.link(to: newest) { WidgetCard(clipping: newest) }
+                    .containerRelativeFrame(.vertical) { (height, _) in height * (self.hasTallCard ? 0.4 : 0.27) }
+                self.rows(others)
+            }
+
+        default:
+            HStack(spacing: 8) {
+                self.link(to: newest) { WidgetCard(clipping: newest) }
+                if !others.isEmpty { self.rows(others) }
             }
         }
     }
 
-    @ViewBuilder private func card(for clipping: WidgetClipping) -> some View
+    /// One panel of rows with hairlines between them. Fewer clippings than rows leave the rest of it empty.
+    private func rows(_ clippings: [WidgetClipping]) -> some View
     {
-        if self.family == .systemSmall
-        {
-            // Links don't work in the small size.
-            WidgetCard(clipping: clipping)
+        VStack(spacing: 0) {
+            ForEach(0 ..< self.rowCount, id: \.self) { (index) in
+                if clippings.indices.contains(index)
+                {
+                    self.link(to: clippings[index]) { WidgetRow(clipping: clippings[index], showsDate: self.family == .systemLarge) }
+                        .overlay(alignment: .top) { if index > 0 { Divider().padding(.leading, 36) } }
+                }
+                else
+                {
+                    Color.clear
+                }
+            }
         }
-        else
-        {
-            Link(destination: clipping.copyURL) { WidgetCard(clipping: clipping) }
-                .accessibilityHint(Text("Copies this clipping."))
-        }
+        .widgetPanel()
+    }
+
+    private func link(to clipping: WidgetClipping, @ViewBuilder label: () -> some View) -> some View
+    {
+        Link(destination: clipping.copyURL) { label() }
+            .accessibilityHint(Text("Copies this clipping."))
     }
 
     private var emptyMessage: some View
@@ -306,6 +325,87 @@ struct ClipboardWidgetView: View
     }
 }
 
+private extension View
+{
+    /// Paper in full color, so clippings stand off the warm wash. Glass comes from the system in the other modes.
+    func widgetPanel() -> some View { self.modifier(WidgetPanel()) }
+}
+
+private struct WidgetPanel: ViewModifier
+{
+    @Environment(\.widgetRenderingMode)
+    private var renderingMode
+
+    @Environment(\.colorScheme)
+    private var colorScheme
+
+    func body(content: Content) -> some View
+    {
+        let paper = self.colorScheme == .dark ? Color.white.opacity(0.1) : Color.white.opacity(0.8)
+        content
+            .background(self.renderingMode == .fullColor ? AnyShapeStyle(paper) : AnyShapeStyle(.quaternary.opacity(0.6)))
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// A clipping on one line: its kind or picture, and its first words.
+struct WidgetRow: View
+{
+    var clipping: WidgetClipping
+    var showsDate = false
+
+    @Environment(\.widgetRenderingMode)
+    private var renderingMode
+
+    var body: some View
+    {
+        HStack(spacing: 8) {
+            self.icon
+                .frame(width: 20, height: 20)
+
+            Text(self.clipping.title.isEmpty ? self.clipping.kind.title : self.clipping.title)
+                .font(self.clipping.kind.isCode ? .caption.monospaced() : .caption.weight(.medium))
+                .lineLimit(1)
+                .privacySensitive()
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if self.showsDate
+            {
+                Text(self.clipping.dateText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(self.clipping.accessibilityLabel)
+    }
+
+    @ViewBuilder private var icon: some View
+    {
+        if let image = self.clipping.image
+        {
+            Image(uiImage: image)
+                .resizable()
+                .widgetAccentedRenderingMode(.desaturated)
+                .scaledToFill()
+                .frame(width: 20, height: 20)
+                .clipShape(.rect(cornerRadius: 5, style: .continuous))
+                .privacySensitive()
+        }
+        else
+        {
+            Image(systemName: self.clipping.kind.symbolName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(self.renderingMode == .fullColor ? AnyShapeStyle(self.clipping.kind.color) : AnyShapeStyle(.primary))
+        }
+    }
+}
+
 /// A clipping's picture or first words, with its kind and when it was copied.
 struct WidgetCard: View
 {
@@ -327,8 +427,9 @@ struct WidgetCard: View
             if self.showsTitle
             {
                 Text(self.clipping.title)
-                    .font(self.clipping.kind.isCode ? .caption.monospaced() : .caption.weight(.medium))
+                    .font(self.clipping.kind.isCode ? .caption.monospaced() : .subheadline.weight(.medium))
                     .lineLimit(hasImage ? 2 : nil)
+                    .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.leading)
                     // Hides what was copied while the phone is locked.
                     .privacySensitive()
@@ -347,14 +448,14 @@ struct WidgetCard: View
             }
             .font(.caption2.weight(.medium))
         }
-        .padding(8)
+        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(hasImage ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .background { self.background }
-        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .widgetPanel()
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text([self.clipping.kind.title, self.clipping.title, self.clipping.dateText].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityLabel(self.clipping.accessibilityLabel)
     }
 
     @ViewBuilder private var background: some View
@@ -373,10 +474,6 @@ struct WidgetCard: View
                     // Keeps white text readable on a pale picture.
                     LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: self.showsTitle ? .top : .center, endPoint: .bottom)
                 }
-        }
-        else
-        {
-            Rectangle().fill(.quaternary.opacity(0.6))
         }
     }
 }
@@ -437,6 +534,8 @@ enum ClipboardStore
                 let clippings = ((try? context.fetch(fetchRequest)) ?? []).map { (item) -> WidgetClipping in
                     // Pictures are read one at a time, and only the small version stays.
                     autoreleasepool {
+                        defer { context.refresh(item, mergeChanges: false) }
+
                         let kind = ClippingKind(item, detectsCode: false)
                         var text = item.linkURL?.absoluteString ?? item.listTitle ?? kind.title
                         var image: UIImage?

@@ -13,13 +13,20 @@ public extension PasteboardItem
 {
     /// The web link this clipping holds, if any.
     var linkURL: URL? {
+        guard self.combinedText == nil else { return nil }
         return LinkPreviewStore.linkURL(for: self.preferredRepresentation)
     }
 
     /// The text this clipping shows before any link preview arrives.
     var contentText: String? {
+        if let text = self.combinedText { return text }
         guard let representation = self.preferredRepresentation else { return nil }
         return representation.stringValue ?? representation.attributedStringValue?.string ?? representation.urlValue?.absoluteString
+    }
+
+    /// The text to search or measure. It takes the copy's plain text when there is one, because reading formatted text is slow.
+    var searchableText: String? {
+        self.combinedText ?? self.representations.first { $0.type == .text && $0.itemIndex == 0 }?.stringValue ?? self.contentText
     }
 
     /// What to call the clipping when it has no text: a document's name, or how many images or documents there are.
@@ -35,9 +42,9 @@ public extension PasteboardItem
         return String(format: NSLocalizedString("%d Files", comment: ""), files.count)
     }
 
-    /// What names the clipping in a list: its text, the words in its image, or its files.
+    /// What names the clipping in a list: the title someone gave it, its text, the words in its image, or its files.
     var listTitle: String? {
-        if let title = self.contentText ?? self.filesTitle { return title }
+        if let title = self.customTitle ?? self.contentText ?? self.filesTitle { return title }
         guard self.hasRecognizedText, let text = self.recognizedText else { return nil }
         return text.prefix(300).split(whereSeparator: \.isNewline).joined(separator: " ")
     }

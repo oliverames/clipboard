@@ -22,6 +22,9 @@ typedef void (^PasteboardDaemonReaderCompletion)(NSArray<NSDictionary<NSString *
 /// Types that say something about a copy, such as that it's private. An item that has one gets it in its dictionary, with no data.
 @property (nonatomic, copy) NSArray<NSString *> *markerTypes;
 
+/// Chooses what else to read, given every type an item has and the ones already read. Called on any queue.
+@property (nonatomic, copy, nullable) NSArray<NSString *> *(^additionalTypes)(NSArray<NSString *> *types, NSArray<NSString *> *loadedTypes);
+
 /// Reads the general pasteboard. The completion handler is always called on the main queue.
 ///
 /// This only works while iOS shows the app the pasteboard, which is when it's active.

@@ -46,6 +46,7 @@ struct OnboardingView: View
     var onFinish: () -> Void
 
     @State private var skipsLikelySecrets = UserDefaults.shared.skipsLikelySecrets
+    @State private var isShowingHowItWorks = false
 
     @ScaledMetric(relativeTo: .largeTitle)
     private var heroSize = 88.0
@@ -60,7 +61,7 @@ struct OnboardingView: View
                        opensSettings: true),
         OnboardingStep(id: 2, symbolName: "location.fill", tint: .green,
                        title: "Keep Clipboard running",
-                       detail: "In Settings, go to Clipboard, then Location, and choose Always. This lets Clipboard notice copies while you use other apps. If you swipe it away in the app switcher, open it again to resume.",
+                       detail: "In Settings, go to Clipboard, then Location, and choose Always. Clipboard doesn't need your location, and never saves it. iOS would stop the app without this access, and then it couldn't notice copies you make in other apps. If you swipe it away in the app switcher, open it again to resume.",
                        opensSettings: true),
         OnboardingStep(id: 3, symbolName: "bell.badge.fill", tint: .red,
                        title: "Save copies from other apps",
@@ -99,6 +100,8 @@ struct OnboardingView: View
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                self.howItWorks
+
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(self.steps) { step in
                         self.stepView(step)
@@ -128,6 +131,36 @@ struct OnboardingView: View
                 // Steps scroll under the button, so fade them out behind it.
                 LinearGradient(stops: [.init(color: Color(uiColor: .systemGroupedBackground).opacity(0), location: 0), .init(color: Color(uiColor: .systemGroupedBackground), location: 0.4)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
+            }
+        }
+    }
+
+    private var howItWorks: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Before You Start")
+                .font(.headline)
+
+            Text("iOS has no public way to keep a clipboard history in the background. Clipboard uses private parts of iOS to hear each copy, and location access to stay running. Apple doesn't allow that in App Store apps, and an iOS update could break it.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button("How Clipboard Works") { self.isShowingHowItWorks = true }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .sheet(isPresented: self.$isShowingHowItWorks) {
+            NavigationStack {
+                HowItWorksView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done", systemImage: "checkmark", role: .confirm) { self.isShowingHowItWorks = false }
+                        }
+                    }
             }
         }
     }

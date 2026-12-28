@@ -113,7 +113,9 @@ private extension ClippingDetailViewController
                                             primaryAction: UIAction { [weak self] _ in self?.togglePin() })
             pinButton.tintColor = item.isPinned ? .systemOrange : nil
 
-            self.navigationItem.rightBarButtonItems = [favoriteButton, pinButton]
+            let editButton = UIBarButtonItem(title: NSLocalizedString("Edit", comment: ""), image: UIImage(systemName: "pencil"), primaryAction: UIAction { [weak self] _ in self?.editItem() })
+
+            self.navigationItem.rightBarButtonItems = [favoriteButton, pinButton, editButton]
         }
 
         // No symbol, so it says Copy. It's what most people open a clipping to do.
@@ -182,6 +184,16 @@ private extension ClippingDetailViewController
     {
         UIPasteboard.general.copy(self.pasteboardItem)
         self.confirm()
+    }
+
+    func editItem()
+    {
+        self.present(PasteboardItem.makeEditor(for: self.pasteboardItem) { [weak self] in
+            // Undo can't bring back the formatting that editing removes.
+            try? DatabaseManager.shared.saveViewContext(canUndo: false)
+            self?.barState = nil
+            self?.updateBarItems()
+        }, animated: true)
     }
 
     func toggleFavorite()
@@ -270,7 +282,9 @@ struct ClippingDetailView: View
             VStack(alignment: .leading, spacing: 20) {
                 self.header(kind: kind)
                 self.content(kind: kind)
+                if let note = self.item.note { self.noteCard(note) }
                 self.metadata(kind: kind)
+                if self.item.representations.count > 1 { FormatList(item: self.item) }
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
@@ -290,11 +304,14 @@ struct ClippingDetailView: View
         let layout = self.dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
 
         layout {
-            ClippingTile(kind: kind, icon: self.item.linkURL.flatMap { self.linkPreviews.preview(for: $0)?.icon })
+            let tile = ClippingTile(kind: kind, icon: self.item.linkURL.flatMap { self.linkPreviews.preview(for: $0)?.icon }, color: self.item.color)
                 .frame(width: self.tileSize, height: self.tileSize)
 
+            // The text below can be selected, so the whole clipping is dragged by its tile.
+            tile.overlay { ClippingDragSource(item: self.item, preview: tile) }
+
             VStack(alignment: .leading, spacing: 2) {
-                Text(self.item.files.count > 1 ? self.item.filesTitle ?? kind.title : kind.title)
+                Text(self.item.customTitle ?? (self.item.files.count > 1 ? self.item.filesTitle ?? kind.title : kind.title))
                     .font(.title2.bold())
 
                 Text(self.item.date.formatted(date: .complete, time: .shortened))
@@ -374,14 +391,18 @@ struct ClippingDetailView: View
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+        else if let color = self.item.color
+        {
+            ColorNotations(color: color)
+        }
         else
         {
             VStack(alignment: .leading, spacing: 10) {
-                if kind.isCode
+                if case .code(let language) = kind
                 {
                     // Code keeps its line structure; long lines scroll sideways instead of wrapping.
                     ScrollView(.horizontal) {
-                        self.text(kind: kind)
+                        CodeText(code: String((self.item.contentText ?? "").prefix(Self.displayLimit)), language: language)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: true, vertical: false)
                     }
@@ -419,7 +440,22 @@ struct ClippingDetailView: View
         }
 
         let text = String((self.item.contentText ?? "").prefix(Self.displayLimit))
-        return Text(text).font(kind.isCode ? .callout.monospaced() : .body)
+        return Text(text).font(.body)
+    }
+
+    private func noteCard(_ note: String) -> some View
+    {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("Note", systemImage: "note.text")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            Text(note)
+                .textSelection(.enabled)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: Metadata
@@ -508,6 +544,179 @@ struct ClippingDetailView: View
     }
 }
 
+/// Drags a clipping with everything it holds. SwiftUI's own drag carries only one thing.
+private struct ClippingDragSource<Preview: View>: UIViewRepresentable
+{
+    var item: PasteboardItem
+    var preview: Preview
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView
+    {
+        let view = UIView()
+        let interaction = UIDragInteraction(delegate: context.coordinator)
+        interaction.isEnabled = true // It's off on iPhone.
+        view.addInteraction(interaction)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context)
+    {
+        context.coordinator.dragItems = { [item] in item.isGone || item.trashedDate != nil ? [] : item.dragItems() }
+        context.coordinator.previewView = { [preview] in UIHostingConfiguration { preview }.margins(.all, 0).makeContentView() }
+    }
+
+    final class Coordinator: NSObject, UIDragInteractionDelegate
+    {
+        var dragItems: () -> [UIDragItem] = { [] }
+        var previewView: () -> UIView = { UIView() }
+
+        func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession) -> [UIDragItem] { self.dragItems() }
+
+        func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: any UIDragSession) -> UITargetedDragPreview?
+        {
+            guard let view = interaction.view, view.window != nil else { return nil }
+
+            let preview = self.previewView()
+            preview.frame = view.bounds
+            let parameters = UIDragPreviewParameters()
+            parameters.visiblePath = UIBezierPath(roundedRect: view.bounds, cornerRadius: view.bounds.width * 0.22)
+            return UITargetedDragPreview(view: preview, parameters: parameters, target: UIDragPreviewTarget(container: view, center: CGPoint(x: view.bounds.midX, y: view.bounds.midY)))
+        }
+    }
+}
+
+/// Code, which gets its colors a moment after it appears.
+struct CodeText: View
+{
+    var code: String
+    var language: CodeLanguage
+    var font = Font.callout.monospaced()
+
+    @State private var highlighted: AttributedString?
+
+    var body: some View {
+        Text(self.highlighted ?? AttributedString(self.code))
+            .font(self.font)
+            .task(id: self.code) {
+                let (code, language) = (self.code, self.language)
+                self.highlighted = await Task.detached { CodeHighlighter.highlight(code, language: language) }.value
+            }
+    }
+}
+
+/// A copied color, large, with each way to write it. A tap copies one.
+private struct ColorNotations: View
+{
+    var color: ClippingColor
+
+    @State private var copiedTitle: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            self.color.color
+                .frame(height: 160)
+                .accessibilityHidden(true)
+
+            ForEach(self.color.notations, id: \.title) { (notation) in
+                Button {
+                    UIPasteboard.general.copyResult(notation.text)
+                    self.copiedTitle = notation.title
+                    Haptics.success()
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: notation.title)
+                            .foregroundStyle(.secondary)
+
+                        Spacer(minLength: 12)
+
+                        Text(verbatim: notation.text)
+                            .font(.callout.monospaced())
+                            .multilineTextAlignment(.trailing)
+
+                        Image(systemName: self.copiedTitle == notation.title ? "checkmark" : "doc.on.doc")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Copies this notation."))
+
+                if notation.title != self.color.notations.last?.title { Divider().padding(.leading, 16) }
+            }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// Every format the copy came in. A tap copies one alone.
+private struct FormatList: View
+{
+    var item: PasteboardItem
+
+    @State private var isExpanded = false
+    @State private var copiedID: NSManagedObjectID?
+
+    var body: some View {
+        DisclosureGroup("Formats", isExpanded: self.$isExpanded) {
+            // Sizes take reading every format, so they wait until someone looks.
+            if self.isExpanded
+            {
+                VStack(spacing: 0) {
+                    ForEach(self.item.representations, id: \.objectID) { (format) in
+                        Divider()
+
+                        Button { self.copy(format) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    // The line below has the name an app gave its own format.
+                                    Text(format.typeName.flatMap { $0 == format.uti ? nil : $0 } ?? format.type.localizedName)
+                                        .foregroundStyle(.primary)
+
+                                    Text(verbatim: format.uti)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Text((format.itemProviderData?.count ?? 0).formatted(.byteCount(style: .file)))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+
+                                Image(systemName: self.copiedID == format.objectID ? "checkmark" : "doc.on.doc")
+                                    .foregroundStyle(.tint)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.vertical, 10)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text("Copies only this format."))
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .tint(.secondary)
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func copy(_ format: PasteboardItemRepresentation)
+    {
+        guard let data = format.itemProviderData else { return }
+        UIPasteboard.general.setItems([[format.uti: data, UTI.clipping: Data()]])
+        self.copiedID = format.objectID
+        Haptics.success()
+    }
+}
+
 /// A clipping's documents, or its images when there are several. A tap opens one in Quick Look.
 private struct ClippingFiles: View
 {
@@ -521,10 +730,11 @@ private struct ClippingFiles: View
     private var minimumWidth = 140.0
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: self.minimumWidth), spacing: 12)], spacing: 12) {
+        // One document has the width to itself.
+        LazyVGrid(columns: [GridItem(self.files.count == 1 ? .flexible() : .adaptive(minimum: self.minimumWidth), spacing: 12)], spacing: 12) {
             ForEach(self.files, id: \.objectID) { file in
                 Button { self.preview(file) } label: {
-                    if file.type == .document { self.document(file) } else { FileImage(file: file) }
+                    if file.type == .document { DocumentCard(file: file, isAlone: self.files.count == 1) } else { FileImage(file: file) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(file.documentName ?? file.type.localizedName))
@@ -532,27 +742,6 @@ private struct ClippingFiles: View
             }
         }
         .quickLookPreview(self.$previewURL, in: self.previewURLs)
-    }
-
-    private func document(_ file: PasteboardItemRepresentation) -> some View
-    {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "doc.fill")
-                .font(.largeTitle)
-                .foregroundStyle(ClippingKind.document.color)
-
-            Text(file.documentName ?? "")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(3)
-
-            Text([file.typeName, file.dataValue?.count.formatted(.byteCount(style: .file))].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .contentShape(.rect)
     }
 
     private func preview(_ file: PasteboardItemRepresentation)
@@ -565,6 +754,51 @@ private struct ClippingFiles: View
 
             self.previewURLs = urls
             self.previewURL = urls[index]
+        }
+    }
+}
+
+/// A document's first page, or an icon for its kind, over its name.
+private struct DocumentCard: View
+{
+    var file: PasteboardItemRepresentation
+    var isAlone: Bool
+
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let thumbnail = self.thumbnail
+            {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: self.isAlone ? 400 : 180, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
+            }
+            else
+            {
+                Image(systemName: self.file.documentSymbolName)
+                    .font(.largeTitle)
+                    .foregroundStyle(ClippingKind.document.color)
+            }
+
+            Text(self.file.documentName ?? "")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(3)
+
+            Text([self.file.typeName, self.file.dataValue?.count.formatted(.byteCount(style: .file))].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(.rect)
+        .task(id: self.file.objectID) {
+            guard let data = self.file.dataValue else { return }
+            self.thumbnail = await DocumentThumbnail.make(from: data, typeIdentifier: self.file.uti, size: CGSize(width: 500, height: 500))
         }
     }
 }
