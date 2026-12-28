@@ -205,7 +205,14 @@ extension PasteboardMonitor
         guard changeCount != 0 else { return }
         defer { UserDefaults.shared.pasteboardCheckDate = Date() }
 
-        guard pasteboard.numberOfItems > 0, UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
+        guard UserDefaults.shared.needsCapture(changeCount: changeCount) else { return }
+
+        // Password managers clear the pasteboard after a while. In the background that looks like a copy nothing could read.
+        guard pasteboard.numberOfItems > 0 else {
+            CaptureLedger.shared.record(.skipped, changeCount: changeCount, note: "the clipboard was cleared")
+            UserDefaults.shared.markCaptured(changeCount: changeCount)
+            return
+        }
 
         // This is a newer copy than the one in question, made while the app was suspended.
         self.forgetPossiblyPausedCopy(keepingHandlers: completionHandler == nil ? 0 : 1)
@@ -272,7 +279,10 @@ extension PasteboardMonitor
     func readUponActivation(changeCount: Int, reason: String? = nil)
     {
         let pasteboard = UIPasteboard.general
-        CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount, note: reason)
+
+        // The names of the formats, never what's in them, show what kind of copy the shortcut couldn't read.
+        let formats = "formats: " + pasteboard.types.prefix(12).joined(separator: ", ")
+        CaptureLedger.shared.record(.foregroundRead, changeCount: changeCount, note: [reason, formats].compactMap { $0 }.joined(separator: " · "))
         let date = Date()
         self.isReadingUponActivation = true
 
