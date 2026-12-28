@@ -176,6 +176,19 @@ struct HistoryCard: View
         {
             self.link
         }
+        else if self.content.kind == .document
+        {
+            VStack(alignment: .leading, spacing: 8) {
+                ClippingTile(kind: .document, symbolName: self.content.symbolName)
+                    .frame(width: 36, height: 36)
+
+                Text(self.content.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+            }
+            .padding([.horizontal, .top], 12)
+        }
         else
         {
             Group {
@@ -185,8 +198,9 @@ struct HistoryCard: View
                 }
                 else
                 {
-                    // A few words get larger type, so the card isn't mostly empty.
-                    let isShort = self.content.title.characters.count <= 60
+                    // A few words get larger type, so the card isn't mostly empty. A long one, such as an address, would break and gain a hyphen.
+                    let title = String(self.content.title.characters.prefix(61))
+                    let isShort = title.count <= 60 && title.split(whereSeparator: \.isWhitespace).allSatisfy { $0.count <= 12 }
                     Text(self.content.title).font(self.content.kind.isCode ? .caption.monospaced() : (isShort ? .title3.weight(.medium) : .subheadline))
                 }
             }
