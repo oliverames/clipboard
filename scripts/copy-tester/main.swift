@@ -1,0 +1,54 @@
+// A small simulator app that makes one kind of copy, to see what the shortcut does with it. See copy-tester.sh.
+import UIKit
+import UniformTypeIdentifiers
+
+// Puts one kind of copy on the clipboard at launch: -kind <name>
+func data(_ s: String) -> Data { Data(s.utf8) }
+let stamp = String(Int(Date().timeIntervalSince1970))
+let vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Test;Copy;;;\r\nFN:Copy Test \(stamp)\r\nTEL:5550100\r\nEND:VCARD\r\n"
+let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\nUID:\(stamp)\r\nDTSTAMP:20261228T150000Z\r\nDTSTART:20261228T150000Z\r\nSUMMARY:Test \(stamp)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+
+func lazy(_ type: UTType, after delay: Double?, _ d: Data) {
+    let p = NSItemProvider()
+    p.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { done in
+        NSLog("COPYTESTER asked for \(type.identifier)")
+        if let delay { DispatchQueue.global().asyncAfter(deadline: .now() + delay) { done(d, nil) } }
+        return Progress(totalUnitCount: 1)
+    }
+    UIPasteboard.general.setItemProviders([p], localOnly: false, expirationDate: nil)
+}
+func makeCopy(_ kind: String) {
+    let pb = UIPasteboard.general
+    let html = data("<p>Web <b>bold</b> \(stamp)</p>")
+    let rtf = try! NSAttributedString(string: "Rich \(stamp)", attributes: [.font: UIFont.boldSystemFont(ofSize: 20)]).data(from: NSRange(location: 0, length: 5), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+    switch kind {
+    case "text": pb.string = "Plain \(stamp)"
+    case "rtf": pb.setItems([[UTType.rtf.identifier: rtf, UTType.utf8PlainText.identifier: "Rich \(stamp)"]])
+    case "htmlonly": pb.setItems([[UTType.html.identifier: html]])
+    case "htmltext": pb.setItems([[UTType.html.identifier: html, UTType.utf8PlainText.identifier: "Web bold \(stamp)"]])
+    case "vcard": pb.setItems([[UTType.vCard.identifier: data(vcard)]])
+    case "ics": pb.setItems([[UTType.calendarEvent.identifier: data(ics)]])
+    case "custom": pb.setItems([["com.example.unknown-format": data("custom \(stamp)")]])
+    case "empty": pb.items = []
+    case "emptytext": pb.string = ""
+    case "lazytext5": lazy(.utf8PlainText, after: 5, data("Late \(stamp)"))
+    case "lazytext20": lazy(.utf8PlainText, after: 20, data("Later \(stamp)"))
+    case "lazynever": lazy(.utf8PlainText, after: nil, Data())
+    case "lazyimagenever": lazy(.png, after: nil, Data())
+    default: NSLog("COPYTESTER unknown kind \(kind)")
+    }
+    NSLog("COPYTESTER copied \(kind) \(stamp)")
+}
+class App: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        window = UIWindow(frame: UIScreen.main.bounds)
+        let c = UIViewController(); let l = UILabel(frame: CGRect(x: 40, y: 200, width: 320, height: 60))
+        let kind = UserDefaults.standard.string(forKey: "kind") ?? "text"
+        l.text = "Copied: \(kind)"; l.font = .systemFont(ofSize: 28); c.view.backgroundColor = .white; c.view.addSubview(l)
+        window?.rootViewController = c; window?.makeKeyAndVisible()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { makeCopy(kind) }
+        return true
+    }
+}
+UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(App.self))
