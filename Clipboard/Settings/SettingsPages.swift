@@ -14,6 +14,7 @@ import ClipboardKit
 struct SavingSettingsView: View
 {
     @State private var method = UserDefaults.shared.backgroundSavingMethod
+    @State private var pastesMissingFormatting = UserDefaults.shared.pastesMissingFormatting
     @State private var status: BackgroundSavingStatus?
     @State private var notificationAdvice: String?
     @State private var missedCopyCount = UserDefaults.shared.missedCopyCount
@@ -93,6 +94,13 @@ struct SavingSettingsView: View
                     NavigationLink { AutomationSetupView() } label: { Label("Set Up the Shortcut", systemImage: "square.2.layers.3d") }
                 } footer: {
                     if UserDefaults.shared.needsOldShortcutNote { Text("Images need the new shortcut.") }
+                }
+
+                Section {
+                    Toggle("Add Missing Formatting", isOn: self.$pastesMissingFormatting)
+                        .onChange(of: self.pastesMissingFormatting) { _, value in UserDefaults.shared.pastesMissingFormatting = value }
+                } footer: {
+                    Text("Some apps give the shortcut only the words of a copy. Opening Clipboard then pastes it once more to add bold text, links and the like, and iOS shows that it pasted. Turn this off to keep just the words.")
                 }
             }
 

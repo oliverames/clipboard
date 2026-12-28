@@ -151,11 +151,14 @@ struct ClipboardWidgetView: View
     @ScaledMetric(relativeTo: .caption)
     private var iconSize = 20
 
+    /// The medium size has the least height to spare.
+    private var buttonSize: CGFloat { self.family == .systemMedium ? 28 : 32 }
+
     private var accent: Color { self.renderingMode == .fullColor ? Self.amber : .primary }
 
     var body: some View
     {
-        VStack(spacing: 8) {
+        VStack(spacing: self.family == .systemMedium ? 6 : 8) {
             self.header
 
             if self.entry.clippings.isEmpty
@@ -257,7 +260,7 @@ struct ClipboardWidgetView: View
         {
         case .systemSmall: return 0
         case .systemLarge: return (self.dynamicTypeSize.isAccessibilitySize ? 2 : (isLarge ? 3 : 4)) + (self.hasTallCard ? 0 : 1)
-        default: return self.dynamicTypeSize.isAccessibilitySize ? 0 : (isLarge ? 2 : 3)
+        default: return self.dynamicTypeSize.isAccessibilitySize ? 0 : (isLarge ? 1 : 3)
         }
     }
 
@@ -291,12 +294,26 @@ struct ClipboardWidgetView: View
             }
 
         default:
-            HStack(spacing: 8) {
-                self.link(to: newest) { WidgetCard(clipping: newest) }
-                if others.count == 1, let other = others.first { self.link(to: other) { WidgetCard(clipping: other) } }
-                else if !others.isEmpty { self.rows(others, count: self.rowCount) }
+            // Two clippings share the room as cards. More get a tile each, with two lines for their words.
+            if others.count < 2
+            {
+                HStack(spacing: 8) {
+                    ForEach([newest] + others) { (clipping) in self.link(to: clipping) { WidgetCard(clipping: clipping) } }
+                }
+            }
+            else
+            {
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) { ForEach([newest] + others.prefix(1)) { self.tile($0) } }
+                    HStack(spacing: 6) { ForEach(others.dropFirst().prefix(2)) { self.tile($0) } }
+                }
             }
         }
+    }
+
+    private func tile(_ clipping: WidgetClipping) -> some View
+    {
+        self.link(to: clipping) { WidgetRow(clipping: clipping, isTile: true).widgetPanel() }
     }
 
     /// One panel of rows with hairlines between them. Fewer clippings than rows leave the rest of it empty.
@@ -356,7 +373,7 @@ struct ClipboardWidgetView: View
             .labelStyle(.iconOnly)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(isProminent ? AnyShapeStyle(self.accent) : AnyShapeStyle(.secondary))
-            .frame(width: 32, height: 32)
+            .frame(width: self.buttonSize, height: self.buttonSize)
             .background(isProminent ? AnyShapeStyle(self.accent.opacity(0.18)) : AnyShapeStyle(.quaternary.opacity(0.6)), in: .circle)
             .contentShape(.circle)
     }
@@ -385,14 +402,17 @@ private struct WidgetPanel: ViewModifier
     }
 }
 
-/// A clipping on one line: its kind or picture, and its first words.
+/// A clipping's kind or picture beside its first words, on one line or as a tile with two.
 struct WidgetRow: View
 {
     var clipping: WidgetClipping
     var showsDate = false
+    var isTile = false
 
     @ScaledMetric(relativeTo: .caption)
-    private var iconSize = 20
+    private var rowIconSize = 20
+
+    private var iconSize: CGFloat { self.isTile ? self.rowIconSize * 1.4 : self.rowIconSize }
 
     @Environment(\.widgetRenderingMode)
     private var renderingMode
@@ -405,7 +425,7 @@ struct WidgetRow: View
 
             Text(self.clipping.title.isEmpty ? self.clipping.kind.title : self.clipping.title)
                 .font(self.clipping.kind.isCode ? .caption.monospaced() : .caption.weight(.medium))
-                .lineLimit(1)
+                .lineLimit(self.isTile ? 2 : 1)
                 .privacySensitive()
                 .frame(maxWidth: .infinity, alignment: .leading)
 

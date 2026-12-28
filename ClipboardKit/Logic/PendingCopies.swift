@@ -21,7 +21,7 @@ public struct PendingCopies
     }
 
     /// Some apps write to the pasteboard more than once for a single copy.
-    static let repeatInterval: TimeInterval = 0.5
+    public static let repeatInterval: TimeInterval = 0.5
 
     public private(set) var copies = [Copy]()
     private var lastChangeDate: Date?
@@ -56,6 +56,17 @@ public struct PendingCopies
     }
 }
 
+/// Whether a shortcut has saved the newest copy, and if not, why the app can't be sure of it. The reasons go in the log.
+public enum ShortcutCopyState: String
+{
+    case saved
+    case formattingMissing = "the shortcut saved the words, not the formatting"
+    case noShortcut = "no shortcut has saved a copy"
+    case notHeard = "no copy heard since the app started"
+    case tooSoon = "the shortcut ran less than a second after the copy"
+    case notSaved = "the copy is newer than the shortcut's last save"
+}
+
 public extension UserDefaults
 {
     /// Records that the pasteboard was read and its copy is in the history. The app hears about it through `didChangePasteboard`.
@@ -72,19 +83,20 @@ public extension UserDefaults
         self.lastShortcutReadWasRich = isRich
     }
 
-    /// Whether a shortcut has saved the newest copy, so the app needn't paste it again. When in doubt it says no.
+    /// Whether a shortcut has saved the newest copy, so the app needn't paste it again.
     ///
     /// - Parameters:
     ///   - heardDate: When the app heard of the newest copy, or nil if it hasn't heard of one since it started.
     ///   - offersRichFormats: Whether the pasteboard has an image, a document or formatted text. Part of a web page can reach a
     ///     shortcut as its address alone, so the app still has to read the rest.
-    func hasShortcutSavedCopy(heardAt heardDate: Date?, offersRichFormats: Bool) -> Bool
+    func shortcutCopyState(heardAt heardDate: Date?, offersRichFormats: Bool) -> ShortcutCopyState
     {
-        guard let heardDate, let readDate = self.lastShortcutReadDate else { return false }
+        guard let readDate = self.lastShortcutReadDate else { return .noShortcut }
+        guard let heardDate else { return .notHeard }
 
         // Shortcuts gets the copy a moment before its action starts. A copy made in between isn't the one it saved.
-        guard readDate.timeIntervalSince(heardDate) >= 1 else { return false }
-        return self.lastShortcutReadWasRich || !offersRichFormats
+        guard readDate.timeIntervalSince(heardDate) >= 1 else { return readDate > heardDate ? .tooSoon : .notSaved }
+        return (self.lastShortcutReadWasRich || !offersRichFormats) ? .saved : .formattingMissing
     }
 }
 

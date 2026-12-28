@@ -144,6 +144,12 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    /// Whether opening the app pastes a copy again to add formatting that the shortcut didn't get.
+    @objc dynamic var pastesMissingFormatting: Bool {
+        get { self.object(forKey: #function) as? Bool ?? true }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     /// Whether that copy was saved as an image or formatted text, rather than as words or a link.
     @objc dynamic var lastShortcutReadWasRich: Bool {
         get { self.bool(forKey: #function) }
