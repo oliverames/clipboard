@@ -143,7 +143,7 @@ extension PasteboardItem
     @MainActor private static func makeRichTextAction(for document: MarkdownDocument?, onCopy: (() -> Void)?) -> [UIMenuElement]
     {
         guard let document else { return [] }
-        return [UIAction(title: NSLocalizedString("Rich Text", comment: ""), subtitle: NSLocalizedString("Formatted from Markdown", comment: ""), image: UIImage(systemName: "textformat")) { _ in
+        return [UIAction(title: NSLocalizedString("Rich Text", comment: ""), subtitle: NSLocalizedString("From Markdown", comment: ""), image: UIImage(systemName: "textformat")) { _ in
             UIPasteboard.general.copyResult(document)
             onCopy?()
         }]
