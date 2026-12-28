@@ -83,7 +83,9 @@ struct HowItWorksView: View
                 Fact(symbolName: "lock.shield.fill", tint: .green, title: "iOS still protects your copies",
                      detail: "Clipboard doesn't break into anything or need a jailbreak. It still needs your permission to paste, use your location and notify you, and it can't read a copy that iOS hides from it.")
                 Fact(symbolName: "iphone.gen3", tint: .green, title: "Your history stays here",
-                     detail: "It's on this iPhone, and in your private iCloud storage if you turn on Sync with iCloud. Link previews contact the pages you copy, and crash reports never include what you copied. You can turn both off in Settings.")
+                     detail: CloudSync.isAvailable
+                        ? "It's on this iPhone, and in your private iCloud storage if you turn on Sync with iCloud. Link previews contact the pages you copy, and crash reports never include what you copied. You can turn both off in Settings."
+                        : "It's on this iPhone only. Link previews contact the pages you copy, and crash reports never include what you copied. You can turn both off in Settings.")
 
                 Link(destination: URL(string: "https://github.com/oliverames/clipboard#private-interfaces-and-workarounds")!) {
                     Label("Read the Details on GitHub", systemImage: "arrow.up.right.square")
