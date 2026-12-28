@@ -1067,16 +1067,47 @@ extension HistoryViewController
     /// Says in a note above the history when copies from other apps aren't being saved.
     func updateBackgroundSavingStatus()
     {
+        // The Paste Stack comes first whatever the status is, and iOS can take a while to give that.
+        if let note = self.makePasteStackNote() { return self.show(note) }
+
         Task { [weak self] in
             let status = await BackgroundSavingStatus.current()
             guard let self else { return }
-
-            let note = self.makeNote(for: status)
-            guard note?.title != self.note?.title || note?.detail != self.note?.detail else { return }
-            self.note = note
-            self.refreshFilterBar()
-            self.setNeedsUpdateContentUnavailableConfiguration()
+            self.show(self.makePasteStackNote() ?? self.makeNote(for: status))
         }
+    }
+
+    private func show(_ note: HistoryNote?)
+    {
+        guard note?.title != self.note?.title || note?.detail != self.note?.detail else { return }
+        self.note = note
+        self.refreshFilterBar()
+        self.setNeedsUpdateContentUnavailableConfiguration()
+    }
+
+    /// Leaves the room to the clippings being chosen.
+    private var hasRoomForNote: Bool { UserDefaults.shared.hasCompletedOnboarding && !self.collectionView.isEditing }
+
+    private func makePasteStackNote() -> HistoryNote?
+    {
+        guard self.hasRoomForNote, PasteStack.current.isActive else { return nil }
+
+        let count = PasteStack.remaining(in: DatabaseManager.shared.persistentContainer.viewContext).count
+        guard count > 0 || PasteStack.current.isCollecting else { return nil }
+
+        let detail = count == 0 ? NSLocalizedString("Copy a few things, and they line up here to paste in order.", comment: "")
+            : NSLocalizedString("The Clipboard keyboard pastes them in order. Or copy the next one here, and paste it anywhere.", comment: "")
+        return HistoryNote(title: count == 0 ? NSLocalizedString("Collecting Copies", comment: "") : String(format: NSLocalizedString("Paste Stack: %d Left", comment: ""), count),
+                           detail: detail,
+                           symbolName: "square.stack.3d.up.fill",
+                           actionTitle: count == 0 ? nil : NSLocalizedString("Copy Next", comment: ""),
+                           action: { [weak self] in
+                               guard let item = PasteStack.takeNext(in: DatabaseManager.shared.persistentContainer.viewContext) else { return }
+                               self?.copy(item)
+                           },
+                           secondaryTitle: NSLocalizedString("Show All", comment: ""),
+                           secondaryAction: count == 0 ? nil : { [weak self] in self?.present(UIHostingController(rootView: PasteStackView()), animated: true) },
+                           onDismiss: { PasteStack.clear() })
     }
 
     /// The most pressing thing to say, if any.
@@ -1086,29 +1117,7 @@ extension HistoryViewController
 
         func update() { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
 
-        guard defaults.hasCompletedOnboarding else { return nil }
-
-        // Leaves the room to the clippings being chosen.
-        guard !self.collectionView.isEditing else { return nil }
-
-        let stack = PasteStack.current
-        if stack.isActive
-        {
-            let count = stack.clippingURIs.count
-            let detail = count == 0 ? NSLocalizedString("Copy a few things, and they line up here to paste in order.", comment: "")
-                : NSLocalizedString("The Clipboard keyboard pastes them in order. Or copy the next one here, and paste it anywhere.", comment: "")
-            return HistoryNote(title: stack.isEmpty ? NSLocalizedString("Collecting Copies", comment: "") : String(format: NSLocalizedString("Paste Stack: %d Left", comment: ""), count),
-                               detail: detail,
-                               symbolName: "square.stack.3d.up.fill",
-                               actionTitle: count == 0 ? nil : NSLocalizedString("Copy Next", comment: ""),
-                               action: { [weak self] in
-                                   guard let item = PasteStack.takeNext(in: DatabaseManager.shared.persistentContainer.viewContext) else { return }
-                                   self?.copy(item)
-                               },
-                               secondaryTitle: NSLocalizedString("Show All", comment: ""),
-                               secondaryAction: count == 0 ? nil : { [weak self] in self?.present(UIHostingController(rootView: PasteStackView()), animated: true) },
-                               onDismiss: { PasteStack.clear() })
-        }
+        guard self.hasRoomForNote else { return nil }
 
         if ApplicationMonitor.shared.pasteboardMonitor.hasPossiblyPausedCopy
         {
@@ -2005,6 +2014,9 @@ extension HistoryViewController: NSFetchedResultsControllerDelegate
         self.applySnapshot(animated: true)
         SmartCategorizer.shared.run()
         SpotlightIndexer.shared.update()
+
+        // One of its clippings may have gone.
+        if PasteStack.current.isActive { self.updateBackgroundSavingStatus() }
 
         if self.collection.isForRecovery
         {

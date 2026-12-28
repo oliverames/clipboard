@@ -64,6 +64,7 @@ private struct CustomFilterEditor: View
     @State private var name: String
     @State private var rows: [Row]
     @State private var sample = "  Hello, World  "
+    @State private var result = ""
 
     @Environment(\.dismiss)
     private var dismiss
@@ -96,6 +97,7 @@ private struct CustomFilterEditor: View
                     Menu {
                         Button("Find and Replace", systemImage: "magnifyingglass") { self.add(.replace(find: "", replacement: "", isPattern: false)) }
                         Button("Add Text Around", systemImage: "quote.opening") { self.add(.surround(before: "", after: "")) }
+                        Button("JavaScript", systemImage: "curlybraces") { self.add(.script("return text")) }
 
                         ForEach(ClippingTransform.Group.allCases, id: \.self) { (group) in
                             Menu(group.title) {
@@ -118,13 +120,14 @@ private struct CustomFilterEditor: View
                 Section {
                     TextField("Sample Text", text: self.$sample, axis: .vertical)
 
-                    Text(self.editedFilter.apply(to: self.sample) ?? NSLocalizedString("This filter can't be used on that text.", comment: ""))
+                    Text(self.result)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 } header: {
                     Text("Try It")
                 }
             }
+            .task(id: TryOut(steps: self.rows.map(\.step), sample: self.sample)) { await self.tryOut() }
             .navigationTitle(self.filter.steps.isEmpty ? "New Filter" : "Edit Filter")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -141,6 +144,25 @@ private struct CustomFilterEditor: View
                 }
             }
         }
+    }
+
+    private struct TryOut: Equatable
+    {
+        var steps: [CustomFilter.Step]
+        var sample: String
+    }
+
+    /// Off the main thread, since a script can take a while.
+    private func tryOut() async
+    {
+        let (filter, sample) = (self.editedFilter, self.sample)
+
+        // Waits for a pause in the typing before it runs a script.
+        if filter.steps.contains(where: { if case .script = $0 { true } else { false } }) { try? await Task.sleep(for: .milliseconds(400)) }
+        guard !Task.isCancelled else { return }
+
+        let result = await Task.detached { filter.apply(to: sample) ?? filter.scriptError(on: sample) ?? NSLocalizedString("This filter can't be used on that text.", comment: "") }.value
+        if !Task.isCancelled { self.result = result }
     }
 
     private func add(_ step: CustomFilter.Step)
@@ -175,17 +197,92 @@ private struct StepRow: View
                 self.field("Before", text: self.$step.first)
                 self.field("After", text: self.$step.second)
             }
+
+        case .script(let script):
+            VStack(alignment: .leading, spacing: 10) {
+                Text(self.step.title).font(.footnote).foregroundStyle(.secondary)
+                CodeField(title: "return text", text: self.$step.first)
+                if let error = FilterScript.syntaxError(in: script) { Text(error).font(.footnote).foregroundStyle(.red) }
+                Text("Gets the clipping as text and returns the new text. It can't reach the internet or your files, and stops after half a second.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
-    /// Quotes and dashes have to stay as typed.
     private func field(_ title: LocalizedStringKey, text: Binding<String>) -> some View
     {
-        TextField(title, text: text)
-            .font(.body.monospaced())
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
-            .keyboardType(.asciiCapable)
+        CodeField(title: title, text: text)
+    }
+}
+
+/// A text field that leaves quotes and dashes as they're typed. SwiftUI's own can't be told to.
+private struct CodeField: View
+{
+    var title: LocalizedStringKey
+    @Binding var text: String
+
+    var body: some View {
+        CodeTextView(text: self.$text)
+            .overlay(alignment: .topLeading) {
+                if self.text.isEmpty
+                {
+                    Text(self.title)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel(Text(self.title))
+    }
+}
+
+private struct CodeTextView: UIViewRepresentable
+{
+    @Binding var text: String
+
+    func makeUIView(context: Context) -> UITextView
+    {
+        let textView = UITextView()
+        textView.delegate = context.coordinator
+        textView.font = UIFontMetrics(forTextStyle: .callout).scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
+        textView.adjustsFontForContentSizeCategory = true
+        textView.backgroundColor = .clear
+        textView.isScrollEnabled = false
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.smartQuotesType = .no
+        textView.smartDashesType = .no
+        textView.smartInsertDeleteType = .no
+        textView.autocorrectionType = .no
+        textView.autocapitalizationType = .none
+        textView.spellCheckingType = .no
+        textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return textView
+    }
+
+    func updateUIView(_ textView: UITextView, context: Context)
+    {
+        context.coordinator.text = self.$text
+        if textView.text != self.text { textView.text = self.text }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize?
+    {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: self.$text) }
+
+    final class Coordinator: NSObject, UITextViewDelegate
+    {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        func textViewDidChange(_ textView: UITextView) { self.text.wrappedValue = textView.text }
     }
 }
 
@@ -198,6 +295,7 @@ private extension CustomFilter.Step
             {
             case .replace(let find, _, _): return find
             case .surround(let before, _): return before
+            case .script(let script): return script
             case .transform: return ""
             }
         }
@@ -206,6 +304,7 @@ private extension CustomFilter.Step
             {
             case .replace(_, let replacement, let isPattern): self = .replace(find: newValue, replacement: replacement, isPattern: isPattern)
             case .surround(_, let after): self = .surround(before: newValue, after: after)
+            case .script: self = .script(newValue)
             case .transform: break
             }
         }
@@ -217,7 +316,7 @@ private extension CustomFilter.Step
             {
             case .replace(_, let replacement, _): return replacement
             case .surround(_, let after): return after
-            case .transform: return ""
+            case .transform, .script: return ""
             }
         }
         set {
@@ -225,7 +324,7 @@ private extension CustomFilter.Step
             {
             case .replace(let find, _, let isPattern): self = .replace(find: find, replacement: newValue, isPattern: isPattern)
             case .surround(let before, _): self = .surround(before: before, after: newValue)
-            case .transform: break
+            case .transform, .script: break
             }
         }
     }
@@ -244,6 +343,7 @@ private extension CustomFilter.Step
         case .transform(let transform): return transform.title
         case .replace: return NSLocalizedString("Find and Replace", comment: "")
         case .surround: return NSLocalizedString("Add Text Around", comment: "")
+        case .script: return NSLocalizedString("JavaScript", comment: "")
         }
     }
 }

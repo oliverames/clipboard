@@ -174,6 +174,8 @@ public struct Keyboard: View
         }
         .sensoryFeedback(.success, trigger: self.feedbackTrigger)
         .onReceive(NotificationCenter.default.publisher(for: Self.didAppearNotification)) { _ in
+            // Ones deleted since would count in "2 of 5".
+            PasteStack.removeMissing(in: self.context)
             self.stack = PasteStack.current
             self.updateTypedWord()
         }

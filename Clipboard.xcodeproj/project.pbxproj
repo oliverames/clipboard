@@ -12,6 +12,7 @@
 		CB9700000000000000000201 /* SavingGap.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000101 /* SavingGap.swift */; };
 		CB970000000000000000002D /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
 		CB970000000000000000002E /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002C /* WidgetIntents.swift */; };
+		CB9700000000000000000427 /* PasteStackLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000327 /* PasteStackLiveActivity.swift */; };
 		CB970000000000000000002B /* PrivateCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB970000000000000000002A /* PrivateCopyTests.swift */; };
 		CB9700000000000000000402 /* LinkCleanerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000302 /* LinkCleanerTests.swift */; };
 		CB9700000000000000000410 /* ClippingColorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000310 /* ClippingColorTests.swift */; };
@@ -91,6 +92,7 @@
 		CB9700000000000000000422 /* SearchToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000322 /* SearchToken.swift */; };
 		CB9700000000000000000421 /* PasteStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000321 /* PasteStackView.swift */; };
 		CB9700000000000000000423 /* ListLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000323 /* ListLock.swift */; };
+		CB9700000000000000000428 /* PasteStackActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000328 /* PasteStackActivityController.swift */; };
 		CB9700000000000000000413 /* WritingToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000313 /* WritingToolsView.swift */; };
 		CB9700000000000000000412 /* CodeHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000312 /* CodeHighlighter.swift */; };
 		CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000311 /* SpotlightIndexer.swift */; };
@@ -111,6 +113,9 @@
 		0E5AC0DBA185414B8638C53F /* FuzzyMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5FD35F721B4F21AA53772A /* FuzzyMatcher.swift */; };
 		9DA9A948508CB9DFF316FE3E /* SmartCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA49676AB7A34033062198A /* SmartCategory.swift */; };
 		F421D2E806BF401687EAC324 /* ClippingTransform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */; };
+		CB9700000000000000000424 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000324 /* MarkdownDocument.swift */; };
+		CB9700000000000000000425 /* FilterScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000325 /* FilterScript.swift */; };
+		CB9700000000000000000426 /* PasteStackActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000326 /* PasteStackActivity.swift */; };
 		BFC9E66322B1B03C00974663 /* PasteboardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1D5D4A22B094DB0062F474 /* PasteboardItem.swift */; };
 		C1A55E0100000000000000A1 /* ClippingList.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A55E0100000000000000A2 /* ClippingList.swift */; };
 		BFC9E66422B1B03C00974663 /* PasteboardItemRepresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1D5D4822B088F40062F474 /* PasteboardItemRepresentation.swift */; };
@@ -259,6 +264,7 @@
 		CB970000000000000000002F /* BackgroundSavingStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSavingStatus.swift; sourceTree = "<group>"; };
 		CB9700000000000000000101 /* SavingGap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavingGap.swift; sourceTree = "<group>"; };
 		CB970000000000000000002C /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
+		CB9700000000000000000327 /* PasteStackLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackLiveActivity.swift; sourceTree = "<group>"; };
 		CB970000000000000000002A /* PrivateCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCopyTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000302 /* LinkCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCleanerTests.swift; sourceTree = "<group>"; };
 		CB9700000000000000000310 /* ClippingColorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingColorTests.swift; sourceTree = "<group>"; };
@@ -318,6 +324,9 @@
 		FA5FD35F721B4F21AA53772A /* FuzzyMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuzzyMatcher.swift; sourceTree = "<group>"; };
 		7EA49676AB7A34033062198A /* SmartCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCategory.swift; sourceTree = "<group>"; };
 		4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingTransform.swift; sourceTree = "<group>"; };
+		CB9700000000000000000324 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
+		CB9700000000000000000325 /* FilterScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterScript.swift; sourceTree = "<group>"; };
+		CB9700000000000000000326 /* PasteStackActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackActivity.swift; sourceTree = "<group>"; };
 		BF1D5D4A22B094DB0062F474 /* PasteboardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardItem.swift; sourceTree = "<group>"; };
 		C1A55E0100000000000000A2 /* ClippingList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingList.swift; sourceTree = "<group>"; };
 		BF235BC0247D8B5300CCFCB0 /* UIPasteboard+PasteboardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIPasteboard+PasteboardItem.swift"; sourceTree = "<group>"; };
@@ -357,6 +366,7 @@
 		CB9700000000000000000322 /* SearchToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchToken.swift; sourceTree = "<group>"; };
 		CB9700000000000000000321 /* PasteStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000323 /* ListLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListLock.swift; sourceTree = "<group>"; };
+		CB9700000000000000000328 /* PasteStackActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackActivityController.swift; sourceTree = "<group>"; };
 		CB9700000000000000000313 /* WritingToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingToolsView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000312 /* CodeHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeHighlighter.swift; sourceTree = "<group>"; };
 		CB9700000000000000000311 /* SpotlightIndexer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexer.swift; sourceTree = "<group>"; };
@@ -635,6 +645,7 @@
 				CB9700000000000000000322 /* SearchToken.swift */,
 				CB9700000000000000000321 /* PasteStackView.swift */,
 				CB9700000000000000000323 /* ListLock.swift */,
+				CB9700000000000000000328 /* PasteStackActivityController.swift */,
 				CB9700000000000000000313 /* WritingToolsView.swift */,
 				CB9700000000000000000312 /* CodeHighlighter.swift */,
 				CB9700000000000000000311 /* SpotlightIndexer.swift */,
@@ -651,6 +662,7 @@
 				BFC1770C2399BCF90058AC51 /* ClipboardReader.entitlements */,
 				D1A2B3C4D5E6F708192A3B602 /* ClipboardWidget.swift */,
 				CB970000000000000000002C /* WidgetIntents.swift */,
+				CB9700000000000000000327 /* PasteStackLiveActivity.swift */,
 				6FA289D7946A913A3D97ED75 /* ClipboardWidgetPreviews.swift */,
 				CB9700000000000000000304 /* ClipboardControls.swift */,
 				BFC177052399BC4F0058AC51 /* Info.plist */,
@@ -830,6 +842,9 @@
 				FA5FD35F721B4F21AA53772A /* FuzzyMatcher.swift */,
 				7EA49676AB7A34033062198A /* SmartCategory.swift */,
 				4EC55C8F48AB4F9893C54B90 /* ClippingTransform.swift */,
+				CB9700000000000000000324 /* MarkdownDocument.swift */,
+				CB9700000000000000000325 /* FilterScript.swift */,
+				CB9700000000000000000326 /* PasteStackActivity.swift */,
 				A87694482FE90DB2AD392F02 /* CaptureLedger.swift */,
 				CA9700000000000000000006 /* PasteboardCapturer.swift */,
 				CB9700000000000000000022 /* PendingCopies.swift */,
@@ -1196,6 +1211,7 @@
 			files = (
 				D1A2B3C4D5E6F708192A3B601 /* ClipboardWidget.swift in Sources */,
 				CB970000000000000000002D /* WidgetIntents.swift in Sources */,
+				CB9700000000000000000427 /* PasteStackLiveActivity.swift in Sources */,
 				A7DD84BA4EF3B63AE520FAE5 /* ClipboardWidgetPreviews.swift in Sources */,
 				CB9700000000000000000404 /* ClipboardControls.swift in Sources */,
 			);
@@ -1222,6 +1238,7 @@
 				CB9700000000000000000422 /* SearchToken.swift in Sources */,
 				CB9700000000000000000421 /* PasteStackView.swift in Sources */,
 				CB9700000000000000000423 /* ListLock.swift in Sources */,
+				CB9700000000000000000428 /* PasteStackActivityController.swift in Sources */,
 				CB9700000000000000000413 /* WritingToolsView.swift in Sources */,
 				CB9700000000000000000412 /* CodeHighlighter.swift in Sources */,
 				CB9700000000000000000411 /* SpotlightIndexer.swift in Sources */,
@@ -1290,6 +1307,9 @@
 				0E5AC0DBA185414B8638C53F /* FuzzyMatcher.swift in Sources */,
 				9DA9A948508CB9DFF316FE3E /* SmartCategory.swift in Sources */,
 				F421D2E806BF401687EAC324 /* ClippingTransform.swift in Sources */,
+				CB9700000000000000000424 /* MarkdownDocument.swift in Sources */,
+				CB9700000000000000000425 /* FilterScript.swift in Sources */,
+				CB9700000000000000000426 /* PasteStackActivity.swift in Sources */,
 				C1A55E0100000000000000A1 /* ClippingList.swift in Sources */,
 				BFA2DF60247DD21F00E31E4D /* Keyboard.swift in Sources */,
 				34E2B9FD67760CE285438556 /* LinkPreviewStore.swift in Sources */,

@@ -32,6 +32,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DispatchQueue.main.async { NotificationCenter.default.post(name: .backgroundSavingDidChange, object: nil) }
         }, CFNotificationName.didChangePasteStack.rawValue, nil, .deliverImmediately)
         
+        PasteStackActivityController.shared.start()
+
         UserDefaults.shared.registerAppDefaults()
         SavingGap.startTracking()
         
@@ -56,7 +58,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DemoClippings.seedIfRequested()
             #endif
 
-            if case .success = result { DatabaseManager.shared.classifyClippings() }
+            if case .success = result
+            {
+                DatabaseManager.shared.classifyClippings()
+                DispatchQueue.main.async { PasteStackActivityController.shared.update() }
+            }
         }
         
         ApplicationMonitor.shared.start()

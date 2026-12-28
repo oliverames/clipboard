@@ -11,7 +11,7 @@
 <p align="center">
   <code>iOS 27.2+</code> &bull;
   <code>History stays on device</code> &bull;
-  <code>36 Copy As formats</code>
+  <code>39 Copy As formats</code>
 </p>
 
 <p align="center">
@@ -62,8 +62,9 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 - **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one. Show All lists what's left, to reorder it or take something out.
 - **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
 - **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.
-- **My Filters.** Save several changes under one name, such as a find and replace followed by a trim, and use them from Copy As and the keyboard.
-- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Escape for JSON, Strip Markdown, Markdown Quote, Smart Punctuation, Single Line, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, the text of HTML, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
+- **Live Activity.** The Paste Stack shows what's next and how many are left in the Dynamic Island. The Lock Screen shows the kind of clipping, not what's in it. It needs Always location access, which keeps Clipboard running.
+- **My Filters.** Save several changes under one name, such as a find and replace followed by a trim, or write your own in JavaScript, and use them from Copy As and the keyboard.
+- **Copy As.** Copy a clipping after a transform, with a preview of each result: UPPERCASE, lowercase, Title Case, camelCase, snake_case, kebab-case, Pretty JSON, Minified JSON, URL Encode, URL Decode, Base64 Encode, Base64 Decode, Escape for JSON, Strip Markdown, Markdown Quote, Rich Text and HTML from Markdown, Smart Punctuation, Single Line, Trim Whitespace, Sort Lines, Remove Duplicate Lines, SHA-256, and, where they apply, Plain Text, Markdown from formatted text, Markdown Link, Clean Link, the links, email addresses or phone numbers alone, a decoded JWT, the text of HTML, dates to and from Unix time, and a color in four notations. An image has Copy Text from Image.
 - **Keyboard.** A keyboard extension shows your recent, pinned and favorite clippings and your lists. Tap text to type it into any app without changing the clipboard, or touch and hold it for Insert As. To search, type a word with another keyboard, switch to this one, and tap the word. Tap an image, or a clipping's copy button, to copy it.
 - **Shortcuts.** Save Clipboard saves the current clipboard. Get Latest Clipping returns the newest text clipping, and Get Next from Paste Stack takes the next one. Those two are off until you turn on Allow Shortcuts Access, and they require an unlocked device.
 - **Pause.** Stop saving for 10 minutes or until you resume, from the app or the widget. The widget can also move the latest clipping to the Trash. An optional setting, also offered during setup, skips text that looks like a password or a code. It's a guess: it catches most random passwords and codes, but not passwords made of plain words.
@@ -104,6 +105,7 @@ App Review's rules allow only public interfaces ([guideline 2.5.1](https://devel
 | `com.apple.springboard.lockstate` | Knowing that the iPhone locked, to take the notification off the Lock Screen | The public signal is used, which needs a passcode and can come later | [LockMonitor.swift](Clipboard/Pasteboard/LockMonitor.swift) |
 | `NSExtension`'s host methods | Starting Clipboard's own extension to read a copy. It's only tried with Save by Itself chosen and notifications off, and iPhones have refused the read so far | The widget is asked to try instead | [CaptureExtensionClient.m](Clipboard/Pasteboard/CaptureExtensionClient.m) |
 | `UIApplication.sharedApplication` from the keyboard | Opening Clipboard from its keyboard, which extensions aren't allowed to do | Open the app from the Home Screen | [Keyboard.swift](ClipboardKit/SwiftUI/Keyboard.swift) |
+| `JSContextGroupSetExecutionTimeLimit` | Stopping a script in My Filters that never ends | Scripts don't run | [FilterScript.swift](ClipboardKit/Logic/FilterScript.swift) |
 
 The app looks these up by name while it runs, and the first is assembled from pieces, as in Clip. They're all named here so nobody has to find them in the code.
 

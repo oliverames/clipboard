@@ -32,6 +32,15 @@ public extension UIPasteboard
         self.setItems([[UTType.utf8PlainText.identifier: text, UTI.clipping: [:]]])
     }
 
+    /// Copies formatted text along with its plain text and HTML, so every app gets the best one it can take.
+    func copyResult(_ document: MarkdownDocument)
+    {
+        let text = document.attributedString
+        var item: [String: Any] = [UTType.utf8PlainText.identifier: text.string, UTType.html.identifier: Data("<meta charset=\"utf-8\">\(document.html)".utf8), UTI.clipping: [:]]
+        item[UTType.rtf.identifier] = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        self.setItems([item])
+    }
+
     func copy(_ pasteboardItem: PasteboardItem)
     {
         defer { DatabaseManager.shared.deleteAfterCopying(pasteboardItem) }
