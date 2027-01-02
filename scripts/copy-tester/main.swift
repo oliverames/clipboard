@@ -2,7 +2,7 @@
 import UIKit
 import UniformTypeIdentifiers
 
-// Puts one kind of copy on the clipboard at launch: -kind <name>
+// Puts one kind of copy on the clipboard at launch: -kind <name>, and -url <address> for a link
 func data(_ s: String) -> Data { Data(s.utf8) }
 let stamp = String(Int(Date().timeIntervalSince1970))
 let vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Test;Copy;;;\r\nFN:Copy Test \(stamp)\r\nTEL:5550100\r\nEND:VCARD\r\n"
@@ -17,12 +17,21 @@ func lazy(_ type: UTType, after delay: Double?, _ d: Data) {
     }
     UIPasteboard.general.setItemProviders([p], localOnly: false, expirationDate: nil)
 }
+/// Something to look at, different each time.
+func page(_ context: CGContext) {
+    context.setFillColor(UIColor.systemYellow.cgColor)
+    context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+    (stamp as NSString).draw(at: CGPoint(x: 40, y: 80), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 32)])
+}
 func makeCopy(_ kind: String) {
     let pb = UIPasteboard.general
     let html = data("<p>Web <b>bold</b> \(stamp)</p>")
     let rtf = try! NSAttributedString(string: "Rich \(stamp)", attributes: [.font: UIFont.boldSystemFont(ofSize: 20)]).data(from: NSRange(location: 0, length: 5), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
     switch kind {
     case "text": pb.string = "Plain \(stamp)"
+    case "link": pb.url = URL(string: (UserDefaults.standard.string(forKey: "url") ?? "https://example.com/") + "?\(stamp)")
+    case "image": pb.setItems([[UTType.png.identifier: UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).pngData { page($0.cgContext) }]])
+    case "pdf": pb.setItems([[UTType.pdf.identifier: UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 200)).pdfData { $0.beginPage(); page($0.cgContext) }]])
     case "rtf": pb.setItems([[UTType.rtf.identifier: rtf, UTType.utf8PlainText.identifier: "Rich \(stamp)"]])
     case "htmlonly": pb.setItems([[UTType.html.identifier: html]])
     case "htmltext": pb.setItems([[UTType.html.identifier: html, UTType.utf8PlainText.identifier: "Web bold \(stamp)"]])
