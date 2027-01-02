@@ -69,13 +69,13 @@ private struct ClippingDragArea: UIViewRepresentable
         func contains(_ subview: UIView) -> Bool { subview.bounds.contains(subview.convert(point, from: view)) }
 
         let areas = view.descendants.compactMap { $0 as? ClippingDragArea.AreaView }.filter(contains)
-        guard UserDefaults.standard.bool(forKey: "ClipboardProbeTextDrags") || !areas.contains(where: { $0.cornerRadius == nil }) else { return nil }
+        guard !areas.contains(where: { $0.cornerRadius == nil }) else { return nil }
 
         // Live Text selects words in an image, and opens its links and codes.
         let hasLiveText = view.descendants.filter(contains).contains { (subview) in
             subview.interactions.contains { ($0 as? ImageAnalysisInteraction)?.hasInteractiveItem(at: subview.convert(point, from: view)) == true }
         }
-        return hasLiveText ? nil : areas.first { $0.cornerRadius != nil }
+        return hasLiveText ? nil : areas.first
     }
 }
 

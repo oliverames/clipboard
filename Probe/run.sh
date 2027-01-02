@@ -16,7 +16,9 @@ app=$(find dd/Build/Products -maxdepth 2 -name Clipboard.app | head -1)
 xctestrun=$(ls ddp/Build/Products/*.xctestrun | head -1)
 run() { # name udid only...
   local n=$1 u=$2; shift 2
+  for try in 1 2; do rm -rf "out/$n.xcresult"
   xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$u" -resultBundlePath "out/$n.xcresult" -collect-test-diagnostics never "$@" > "out/$n.log" 2>&1
+  grep -q "Test Case" "out/$n.log" && break; done # The runner sometimes stalls before it starts.
   grep "PROBE|" "out/$n.log" | sed "s/^/$n /"; grep -E "error:|Test Case.*failed" "out/$n.log" | head -20
   xcrun xcresulttool export attachments --path "out/$n.xcresult" --output-path "out/$n-shots" >/dev/null 2>&1; rm -rf "out/$n.xcresult"
 }
@@ -24,8 +26,7 @@ for d in phone pad duo; do
   u=${!d}; [ -n "$u" ] || { echo "no $d"; continue; }
   case " ${PROBE_DEVICES:-phone pad duo} " in *" $d "*) ;; *) continue;; esac
   xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" >/dev/null; xcrun simctl install "$u" "$app"
-  run "$d" "$u" -only-testing:DragProbeUITests/ProbeTests
-  if [ "$d" = phone ] || [ "$d" = pad ]; then
+  if [ -z "${PROBE_KEYBOARD:-}" ]; then run "$d" "$u" -only-testing:DragProbeUITests/ProbeTests; else
     xcrun simctl install "$u" ddp/Build/Products/*-iphonesimulator/DragProbe.app
     xcrun simctl spawn "$u" defaults write -g AppleKeyboards -array "com.oliverames.dragprobe.keyboard" "en_US@sw=QWERTY;hw=Automatic"
     xcrun simctl shutdown "$u"; xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" >/dev/null

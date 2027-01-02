@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: drag-probe
+  group: drag-probe-2
   cancel-in-progress: true
 jobs:
   probe:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, pad, duo]
+        device: [phone, pad, duo, keyboard]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,7 +25,9 @@ jobs:
           xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
       - name: Probe
-        run: PROBE_DEVICES=${{ matrix.device }} bash Probe/run.sh
+        run: |
+          if [ ${{ matrix.device }} = keyboard ]; then export PROBE_KEYBOARD=1 PROBE_DEVICES="phone pad"; else export PROBE_DEVICES=${{ matrix.device }}; fi
+          bash Probe/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

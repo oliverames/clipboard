@@ -221,9 +221,11 @@ final class DropProbe: NSObject, UIDropInteractionDelegate
 
     static func showIfRequested()
     {
-        guard UserDefaults.standard.bool(forKey: "ClipboardDropProbe"), let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        guard UserDefaults.standard.string(forKey: "ClipboardDropProbe") != nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: scene.coordinateSpace.bounds.midX - 90, y: 0, width: 180, height: 62)
+        let bounds = scene.coordinateSpace.bounds
+        let isAtTop = UserDefaults.standard.string(forKey: "ClipboardDropProbe") == "top"
+        window.frame = isAtTop ? CGRect(x: bounds.midX - 90, y: 64, width: 180, height: 50) : CGRect(x: 16, y: bounds.maxY - 130, width: 150, height: 50)
         window.windowLevel = .statusBar + 1
         window.rootViewController = UIViewController()
         let label = shared.label

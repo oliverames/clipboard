@@ -380,7 +380,6 @@ struct ClippingDetailView: View
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
-                    .selectsTextInsteadOfDragging()
 
                 Link(destination: link) {
                     Label("Open in Browser", systemImage: "safari")
@@ -408,7 +407,6 @@ struct ClippingDetailView: View
                     ScrollView(.horizontal) {
                         CodeText(code: String((self.item.contentText ?? "").prefix(Self.displayLimit)), language: language)
                             .textSelection(.enabled)
-                            .selectsTextInsteadOfDragging()
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     .scrollIndicators(.automatic)

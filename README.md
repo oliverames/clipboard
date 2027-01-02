@@ -38,7 +38,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 ### Capture
 - Saves text, rich text, images, links, code, contacts, calendar events, documents and media files, and keeps formats it doesn't recognize so they can be pasted again. Several things copied together stay one clipping. Empty text isn't saved. See [How capture works](#how-capture-works) for when it can.
 - Detects code snippets and colors so you can filter for them.
-- **Share sheet and drag and drop.** Share a link, text, images or documents to Clipboard from another app, and pick a list for them. Beside another app, drag clippings in and out, or drag one from its detail screen by its icon.
+- **Share sheet and drag and drop.** Share a link, text, images or documents to Clipboard from another app, and pick a list for them. Beside another app, drag clippings in and out. Touch and hold a clipping in the history, on its detail screen or in the Paste Stack, then move your finger.
 - Shows link previews with the page's photo and its sharpest icon, or the App Store icon for a site's app. Previews are cached on disk, so they're only fetched once.
 
 ### Browse
@@ -61,7 +61,7 @@ Clipboard is built on [Clip](https://github.com/rileytestut/Clip), Riley Testut'
 
 ### Use
 - **Shelf.** Turn on Use as a Shelf for a list, and it holds things for a while. Clippings leave it once you drag them into another app or share them, one at a time or all together, and stay in the history.
-- **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one. Show All lists what's left, to reorder it or take something out.
+- **Paste Stack.** Line up clippings, or turn on Collect Copies in Order and copy a few things. The keyboard then pastes them one after another, and stays up until the last one. Show All lists what's left, to reorder it, take something out or drag a clipping into another app.
 - **Placeholders.** Write `{{date}}`, `{{time}}`, `{{uuid}}` or `{{clipboard}}` in a clipping, and Fill In Placeholders replaces them.
 - **Writing tools.** With Apple Intelligence on, Copy As can also summarize, proofread, or turn text into bullet points on the device. You see the result before you copy it.
 - **Live Activity.** The Paste Stack shows what's next and how many are left in the Dynamic Island. The Lock Screen shows the kind of clipping, not what's in it. It needs Always location access, which keeps Clipboard running.
