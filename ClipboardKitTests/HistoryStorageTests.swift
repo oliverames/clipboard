@@ -168,6 +168,25 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(try texts(), ["Second", "First", "Second"])
     }
 
+    @MainActor func testARepeatedCopyKeepsWhatIsNew() async throws
+    {
+        func cell(_ formula: String) -> [String: Data] { ["public.utf8-plain-text": Data("5".utf8), "com.example.cells": Data(formula.utf8)] }
+        try await self.save(cell("=A1"))
+        try await self.save("Between")
+        try await self.save(cell("=B2"))
+
+        let cells = try self.items().filter { $0.contentText == "5" }
+        XCTAssertEqual(cells.count, 1)
+        XCTAssertEqual(cells.first?.representations.filter { $0.type == .other }.map(\.dataValue), [Data("=B2".utf8)])
+
+        // A shortcut that got the formatting mustn't lose it to an earlier copy of the words.
+        try await self.save("Hello")
+        try await self.save("Between again")
+        let rtf = Data(#"{\rtf1\ansi {\b Hello}}"#.utf8)
+        try await self.save(["public.rtf": rtf, "public.utf8-plain-text": Data("Hello".utf8)], isFromShortcut: true)
+        XCTAssertTrue(try self.items().contains { $0.contentText == "Hello" && $0.hasFormatting })
+    }
+
     /// Copying the same words again mustn't tell that they're in there, or lose them.
     @MainActor func testACopyOfALockedClippingIsSavedAgain() async throws
     {
@@ -411,6 +430,11 @@ final class HistoryStorageTests: XCTestCase
         try await self.save(["public.utf8-plain-text": Data("Report.pdf".utf8), "com.adobe.pdf": Data("%PDF".utf8)])
         pasteboard.copy(try XCTUnwrap(self.items().first { !$0.files.isEmpty }), asPlainText: true)
         XCTAssertEqual(pasteboard.data(forPasteboardType: "com.adobe.pdf"), Data("%PDF".utf8))
+
+        // A document beside it doesn't bring the formatting back.
+        pasteboard.copy(try self.items(), asPlainText: true)
+        XCTAssertEqual(pasteboard.numberOfItems, 2)
+        for index in 0 ..< 2 { XCTAssertFalse(pasteboard.contains(pasteboardTypes: ["public.html"], inItemSet: [index])) }
     }
 
     @MainActor func testEveryItemOfACopyIsKept() async throws

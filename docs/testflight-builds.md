@@ -8,6 +8,7 @@ Also run `scripts/sign-shortcut.sh`, which needs a Mac signed in to iCloud. With
 
 | Build | Date | Commit | Contents |
 |-------|------|--------|----------|
+| 1.2 (29) | 2026-12-28 | 3674857 | Keeps trying a missed copy for about five minutes, and saves one that arrived while the iPhone was locked after it's unlocked. Combine Repeated Copies moves a repeated copy to the top, Always Copy Plain Text leaves formatting behind, and Shortcuts can find clippings and apply filters. iCloud sync is hidden. Crash reporting is on. |
 | 1.2 (28) | 2026-12-28 | ee0ddc0 | Opening the app no longer pastes a copy the shortcut saved within a second, and waits for a shortcut that's still running. Settings has pages, the history is on cards, the keyboard has more room, and the medium widget shows tiles. The history and lists can be exported and imported. Adds iPad layout fixes and keyboard shortcuts. The history moves to Core Data Model 6. iCloud sync is hidden. Crash reporting is on. |
 | 1.2 (27) | 2026-12-27 | 16c5311 | Paste Stack with a count in the Dynamic Island, lists locked with Face ID, shelves, a new widget that can show one list, editing, titles and notes, a share sheet, Spotlight, Copy As filters with JavaScript, and many more kinds of copies kept in their own format. Settings explains the private parts of iOS the app uses. Crash reporting is on. |
 | 1.2 (26) | 2026-12-27 | a325947 | Saves documents and sets of images, runs the shortcut again after a missed copy, keeps older clippings for up to 30 days, catches more passwords, copies from the widget, finishes the iPhone Duo layout and the wider icon, and asks about copies that may be from a pause. Crash reporting is on again. |
@@ -28,6 +29,12 @@ xcrun devicectl device info files --device <device> --domain-type systemCrashLog
 ```
 
 Before uploading, run `xcrun altool --validate-app` on the exported app. It found a setting that built, signed and ran but that App Store Connect rejects.
+
+## Build 29 delivery
+
+Archived December 28 from `2ec6b9f`, whose files are identical to main `3674857`, and uploaded after the tests passed on that commit. The app and its five extensions report 1.2 (29), share the App Group, and pass strict signature checks. The exported app holds the signed shortcut, and `--verify-app` passes on the archive. Apple's validation and upload succeeded (delivery `3b209674-c215-4258-a89b-f58d43572920`). IPA SHA-256: `e3029c54cbba17ad79d193c07703d0f0495d92cebde2b1dca8a826e74fcc168f`.
+
+App Store Connect confirms the build is `VALID`, for internal testing only, and `IN_BETA_TESTING` for the group's two testers, with its testing notes saved. It shipped without a simulator or phone test of the changes to saving copies. The phone checks are in #20.
 
 ## Build 27 delivery
 
