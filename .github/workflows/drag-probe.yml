@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: drag-probe-2
+  group: drag-probe-3
   cancel-in-progress: true
 jobs:
   probe:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, pad, duo, keyboard]
+        device: [pad]
     steps:
       - uses: actions/checkout@v7
         with:

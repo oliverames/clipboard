@@ -18,12 +18,15 @@ final class ProbeTests: XCTestCase {
         from.press(forDuration: hold, thenDragTo: at(drop, 0.5, 0.5), withVelocity: .slow, thenHoldForDuration: 0.5)
         sleep(2); log("\(what) -> \(drop.exists ? drop.label : "no probe")"); shot("after " + what)
     }
-    func text(_ prefix: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
+    /// The one furthest right: on iPad the list shows the same words beside the detail screen.
+    func last(_ q: XCUIElementQuery) -> XCUIElement { let all = q.allElementsBoundByIndex; return all.max { $0.frame.minX < $1.frame.minX } ?? q.firstMatch }
+    func text(_ prefix: String) -> XCUIElement { last(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix))) }
+    func row(_ prefix: String) -> XCUIElement { app.collectionViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
     func menu(_ what: String) { sleep(1); log("\(what) menu: \(app.menuItems.allElementsBoundByIndex.map(\.label)) buttons: \(app.buttons.allElementsBoundByIndex.prefix(30).map(\.label))"); shot(what) }
 
-    func testImage() { launch("detail-image"); let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'")).firstMatch; log("image exists \(e.exists) \(e.frame)"); dragOut("image", at(e, 0.3, 0.3)) }
-    func testScreenshotBlank() { launch("detail-screenshot"); sleep(3); let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'")).firstMatch; log("\(e.exists) \(e.frame)"); dragOut("screenshot blank", at(e, 0.9, 0.92)) }
-    func testScreenshotWords() { launch("detail-screenshot"); sleep(3); let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'")).firstMatch; at(e, 0.15, 0.25).press(forDuration: 1.2); menu("hold words"); dragOut("screenshot words", at(e, 0.15, 0.36)) }
+    func testImage() { launch("detail-image"); let e = last(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'"))); log("image exists \(e.exists) \(e.frame)"); dragOut("image", at(e, 0.3, 0.3)) }
+    func testScreenshotBlank() { launch("detail-screenshot"); sleep(3); let e = last(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'"))); log("\(e.exists) \(e.frame)"); dragOut("screenshot blank", at(e, 0.9, 0.92)) }
+    func testScreenshotWords() { launch("detail-screenshot"); sleep(3); let e = last(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'"))); at(e, 0.15, 0.25).press(forDuration: 1.2); menu("hold words"); dragOut("screenshot words", at(e, 0.15, 0.36)) }
     func testHeader() { launch("detail-text"); let e = text("Text"); dragOut("header", at(e, 0.3, 0.5)) }
     func testLink() { launch("detail-link"); let u = text("https://"); log("url \(u.frame)"); dragOut("link url text", at(u, 0.2, 0.5)) }
     func testLinkCard() { launch("detail-link"); let u = text("https://"); dragOut("link card edge", at(u, 0, 0).withOffset(CGVector(dx: -8, dy: 4))) }
@@ -33,8 +36,8 @@ final class ProbeTests: XCTestCase {
         dragOut("swatch", at(r, 0.5, 0).withOffset(CGVector(dx: 0, dy: -80)))
     }
     func testColorRow() { launch("detail-color"); let r = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hex'")).firstMatch; r.tap(); sleep(1); shot("color row tapped"); dragOut("color row", at(r, 0.5, 0.5)) }
-    func testDocument() { launch("detail-document"); let r = app.buttons["Trip Itinerary.pdf"].firstMatch; log("doc \(r.exists) \(r.frame)"); dragOut("document", at(r, 0.5, 0.3)) ; r.tap(); sleep(3); shot("document tapped"); log("quick look: \(app.buttons["Done"].exists || app.navigationBars.count > 0) \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))") }
-    func testImages() { launch("detail-images"); let r = app.buttons["Image"].firstMatch; log("images \(app.buttons.matching(identifier: "Image").count) \(r.frame)"); dragOut("images", at(r, 0.5, 0.5)) }
+    func testDocument() { launch("detail-document"); let r = last(app.buttons.matching(identifier: "Trip Itinerary.pdf")); log("doc \(r.exists) \(r.frame)"); dragOut("document", at(r, 0.5, 0.3)) ; r.tap(); sleep(3); shot("document tapped"); log("quick look: \(app.buttons["Done"].exists || app.navigationBars.count > 0) \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))") }
+    func testImages() { launch("detail-images"); let r = last(app.buttons.matching(identifier: "Image")); log("images \(app.buttons.matching(identifier: "Image").count) \(r.frame)"); dragOut("images", at(r, 0.5, 0.5)) }
     func selectable(_ screen: String, _ prefix: String, _ tag: String) {
         launch(screen); var e = text(prefix); log("\(tag) text \(e.frame)")
         at(e, 0.15, 0.12).press(forDuration: 1.2); menu("\(tag) hold")
@@ -60,8 +63,8 @@ final class ProbeTests: XCTestCase {
         rows[0].swipeLeft(); sleep(1); shot("swiped"); if app.buttons["Delete"].exists { app.buttons["Delete"].firstMatch.tap() }; sleep(1); log("swipe deleted \(order)") }
 
     func testHistory() { for hold in [0.6, 1.0] { launch("none"); dragOut("history row \(hold)", at(app.collectionViews.cells.containing(NSPredicate(format: "label BEGINSWITH 'Order'")).firstMatch, 0.4, 0.5), hold: hold) } }
-    func testTrash() { launch("trash"); dragOut("trash row", at(text("Old draft"), 0.5, 0.5)) }
-    func testExpired() { launch("expired"); dragOut("expired row", at(text("Hi Sam"), 0.4, 0.5)); app.terminate(); launch("expired"); text("802").tap(); sleep(2); shot("expired detail"); dragOut("expired detail", at(text("Phone").exists ? text("Phone") : text("Text"), 0.3, 0.5)) }
+    func testTrash() { launch("trash"); dragOut("trash row", at(row("Old draft"), 0.5, 0.5)) }
+    func testExpired() { launch("expired"); dragOut("expired row", at(row("Hi Sam"), 0.4, 0.5)); app.terminate(); launch("expired"); row("802").tap(); sleep(2); shot("expired detail"); dragOut("expired detail", at(text("Phone").exists ? text("Phone") : text("Text"), 0.3, 0.5)) }
     func testKeyboardScreen() { launch("keyboard"); let b = app.buttons.matching(NSPredicate(format: "label CONTAINS 'quick brown'")).element(boundBy: 0); log("key \(b.frame)"); at(b, 0.4, 0.5).press(forDuration: 1.2); menu("key hold") }
 
     func testSidebarDrop() {
