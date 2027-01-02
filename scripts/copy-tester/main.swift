@@ -48,16 +48,17 @@ func makeCopy(_ kind: String) {
     }
     NSLog("COPYTESTER copied \(kind) \(stamp)")
 }
-class App: UIResponder, UIApplicationDelegate {
+class App: UIResponder, UIApplicationDelegate {}
+/// Apps built with the iOS 27 SDK stop at launch without a scene.
+@objc(Scene) class Scene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        window = UIWindow(windowScene: scene as! UIWindowScene)
         let c = UIViewController(); let l = UILabel(frame: CGRect(x: 40, y: 200, width: 320, height: 60))
         let kind = UserDefaults.standard.string(forKey: "kind") ?? "text"
         l.text = "Copied: \(kind)"; l.font = .systemFont(ofSize: 28); c.view.backgroundColor = .white; c.view.addSubview(l)
         window?.rootViewController = c; window?.makeKeyAndVisible()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { makeCopy(kind) }
-        return true
     }
 }
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(App.self))
