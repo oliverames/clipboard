@@ -196,8 +196,10 @@ extension PasteboardItem
     /// Whether the last drag ended in the app's own search field, which reads a clipping as another app would.
     @MainActor static var wasDroppedInApp = false
 
+    /// Everything a drag of this clipping carries, or nothing if it can't be dragged.
     @MainActor func dragItems() -> [UIDragItem]
     {
+        guard self.canBeDragged else { return [] }
         Self.wasDroppedInApp = false
         let itemURL = self.objectID.uriRepresentation()
 
@@ -230,7 +232,7 @@ extension HistoryViewController: UICollectionViewDragDelegate, UICollectionViewD
     func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem]
     {
         // Several chosen clippings go together.
-        guard let item = self.item(at: indexPath), !self.collection.isForRecovery else { return [] }
+        guard let item = self.item(at: indexPath) else { return [] }
         let items = self.chosenObjectIDs.contains(item.objectID) ? self.chosenItems : [item]
         return items.flatMap { $0.dragItems() }
     }

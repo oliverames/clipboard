@@ -384,6 +384,9 @@ public extension PasteboardItem
     /// Whether the clipping was deleted, so its properties can't be read any more.
     var isGone: Bool { self.managedObjectContext == nil || self.isDeleted }
 
+    /// Clippings in the Trash and Older Clippings have to be restored first.
+    var canBeDragged: Bool { !self.isGone && self.trashedDate == nil && self.expiredDate == nil }
+
     /// Whether the clipping's image has been read and has words to copy.
     var hasRecognizedText: Bool { self.recognizedText?.isEmpty == false }
 

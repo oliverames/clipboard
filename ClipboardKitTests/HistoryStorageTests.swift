@@ -125,6 +125,25 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertGreaterThan(item.date.timeIntervalSinceNow, -60)
     }
 
+    /// Every screen asks this before a drag starts.
+    @MainActor func testOnlyClippingsInTheHistoryCanBeDragged() throws
+    {
+        let item = PasteboardItem(text: "Dragged", context: self.context)
+        XCTAssertTrue(item.canBeDragged)
+
+        item.trashedDate = Date()
+        XCTAssertFalse(item.canBeDragged)
+
+        item.trashedDate = nil
+        item.expiredDate = Date()
+        XCTAssertFalse(item.canBeDragged, "It has to be restored from Older Clippings first")
+
+        item.expiredDate = nil
+        try self.context.save()
+        self.context.delete(item)
+        XCTAssertFalse(item.canBeDragged)
+    }
+
     /// A clipping trashed after it was lined up is skipped.
     @MainActor func testThePasteStackKeepsItsOrder() throws
     {

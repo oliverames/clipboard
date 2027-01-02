@@ -101,6 +101,7 @@
 		CB9700000000000000000416 /* EditListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000316 /* EditListView.swift */; };
 		CB9700000000000000000422 /* SearchToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000322 /* SearchToken.swift */; };
 		CB9700000000000000000421 /* PasteStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000321 /* PasteStackView.swift */; };
+		CB9800000000000000000821 /* ClippingDrag.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9800000000000000000820 /* ClippingDrag.swift */; };
 		CB9700000000000000000423 /* ListLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000323 /* ListLock.swift */; };
 		CB9700000000000000000432 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000332 /* CloudSync.swift */; };
 		CB9700000000000000000428 /* PasteStackActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9700000000000000000328 /* PasteStackActivityController.swift */; };
@@ -386,6 +387,7 @@
 		CB9700000000000000000316 /* EditListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditListView.swift; sourceTree = "<group>"; };
 		CB9700000000000000000322 /* SearchToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchToken.swift; sourceTree = "<group>"; };
 		CB9700000000000000000321 /* PasteStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackView.swift; sourceTree = "<group>"; };
+		CB9800000000000000000820 /* ClippingDrag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClippingDrag.swift; sourceTree = "<group>"; };
 		CB9700000000000000000323 /* ListLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListLock.swift; sourceTree = "<group>"; };
 		CB9700000000000000000332 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CloudSync.swift; path = ../Sync/CloudSync.swift; sourceTree = "<group>"; };
 		CB9700000000000000000328 /* PasteStackActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteStackActivityController.swift; sourceTree = "<group>"; };
@@ -669,6 +671,7 @@
 				CB9700000000000000000316 /* EditListView.swift */,
 				CB9700000000000000000322 /* SearchToken.swift */,
 				CB9700000000000000000321 /* PasteStackView.swift */,
+				CB9800000000000000000820 /* ClippingDrag.swift */,
 				CB9700000000000000000323 /* ListLock.swift */,
 				CB9700000000000000000328 /* PasteStackActivityController.swift */,
 				CB9700000000000000000332 /* CloudSync.swift */,
@@ -1272,6 +1275,7 @@
 				CB9700000000000000000416 /* EditListView.swift in Sources */,
 				CB9700000000000000000422 /* SearchToken.swift in Sources */,
 				CB9700000000000000000421 /* PasteStackView.swift in Sources */,
+				CB9800000000000000000821 /* ClippingDrag.swift in Sources */,
 				CB9700000000000000000423 /* ListLock.swift in Sources */,
 				CB9700000000000000000428 /* PasteStackActivityController.swift in Sources */,
 				CB9700000000000000000432 /* CloudSync.swift in Sources */,
