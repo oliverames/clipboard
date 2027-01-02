@@ -23,6 +23,8 @@ final class Host: UIViewController, UIDropInteractionDelegate, UIDragInteraction
         source.text = "host source"; source.accessibilityIdentifier = "host-source"
         let d = UIDragInteraction(delegate: self); d.isEnabled = true; source.addInteraction(d)
         text.frame = CGRect(x: 20, y: 260, width: 320, height: 60); text.backgroundColor = .systemGray5; text.accessibilityIdentifier = "host-text"; view.addSubview(text)
+        let b = UIButton(type: .system, primaryAction: UIAction(title: "Open Settings") { _ in UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) })
+        b.accessibilityIdentifier = "open-settings"; b.frame = CGRect(x: 20, y: 330, width: 200, height: 44); view.addSubview(b)
     }
     override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); text.becomeFirstResponder() }
     func dragInteraction(_ i: UIDragInteraction, itemsForBeginning s: UIDragSession) -> [UIDragItem] { [UIDragItem(itemProvider: NSItemProvider(object: "from host" as NSString))] }

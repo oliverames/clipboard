@@ -24,9 +24,13 @@ final class ProbeTests: XCTestCase {
     func row(_ prefix: String) -> XCUIElement { app.collectionViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
     func menu(_ what: String) { sleep(1); log("\(what) menu: \(app.menuItems.allElementsBoundByIndex.map(\.label)) buttons: \(app.buttons.allElementsBoundByIndex.prefix(30).map(\.label))"); shot(what) }
 
-    func testImage() { launch("detail-image"); let e = last(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'"))); log("image exists \(e.exists) \(e.frame)"); dragOut("image", at(e, 0.3, 0.3)) }
-    func testScreenshotBlank() { launch("detail-screenshot"); sleep(3); let e = last(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'"))); log("\(e.exists) \(e.frame)"); dragOut("screenshot blank", at(e, 0.9, 0.92)) }
-    func testScreenshotWords() { launch("detail-screenshot"); sleep(3); let e = last(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'"))); at(e, 0.15, 0.25).press(forDuration: 1.2); menu("hold words"); dragOut("screenshot words", at(e, 0.15, 0.36)) }
+    /// The picture itself, not the heading that is also called Image.
+    var picture: XCUIElement { let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Image'")).allElementsBoundByIndex; return all.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height } ?? app }
+    /// The first launch seeds the history and asks for location, so it is not measured.
+    func testAAWarmUp() { launch("none"); sleep(5); let b = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]; if b.exists { b.tap() }; sleep(2); shot("warm up") }
+    func testImage() { launch("detail-image"); let e = picture; log("image exists \(e.exists) \(e.frame)"); dragOut("image", at(e, 0.3, 0.3)) }
+    func testScreenshotBlank() { launch("detail-screenshot"); sleep(3); let e = picture; log("\(e.exists) \(e.frame)"); dragOut("screenshot blank", at(e, 0.9, 0.92)) }
+    func testScreenshotWords() { launch("detail-screenshot"); sleep(3); let e = picture; at(e, 0.15, 0.25).press(forDuration: 1.2); menu("hold words"); dragOut("screenshot words", at(e, 0.15, 0.36)) }
     func testHeader() { launch("detail-text"); let e = text("Text"); dragOut("header", at(e, 0.3, 0.5)) }
     func testLink() { launch("detail-link"); let u = text("https://"); log("url \(u.frame)"); dragOut("link url text", at(u, 0.2, 0.5)) }
     func testLinkCard() { launch("detail-link"); let u = text("https://"); dragOut("link card edge", at(u, 0, 0).withOffset(CGVector(dx: -8, dy: 4))) }
@@ -75,22 +79,44 @@ final class ProbeTests: XCTestCase {
 }
 
 final class KeyboardTests: XCTestCase {
-    func testKeyboardDrag() {
-        let app = XCUIApplication(bundleIdentifier: "com.oliverames.dragprobe"); app.launch(); sleep(3)
-        func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
-        func log(_ s: String) { print("PROBE| \(name) | \(s)") }
-        let target = app.descendants(matching: .any)["host-drop"].firstMatch, text = app.textViews["host-text"]
-        app.descendants(matching: .any)["host-source"].firstMatch.press(forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5); sleep(2)
-        log("control host->host: \(target.label)")
-        text.tap(); sleep(2); shot("keyboard")
-        let key = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'PROBEKEY'")).firstMatch
-        for _ in 0 ..< 4 where !key.exists { let g = app.buttons["Next keyboard"].firstMatch; if g.exists { g.tap() }; sleep(2) }
-        log("key exists \(key.exists) \(key.exists ? key.label : app.debugDescription)"); shot("probe keyboard")
-        guard key.exists else { return }
-        let from = key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-        from.press(forDuration: 1.2, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5); sleep(2)
-        log("keyboard->host view: \(target.label) | \(key.exists ? key.label : "gone")"); shot("after drag to view")
-        from.press(forDuration: 1.2, thenDragTo: text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5); sleep(2)
-        log("keyboard->text view: \(String(describing: text.value)) | \(key.exists ? key.label : "gone")"); shot("after drag to text")
+    let app = XCUIApplication(bundleIdentifier: "com.oliverames.dragprobe"), settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+    func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
+    func log(_ s: String) { print("PROBE| \(name) | \(s)") }
+    func any(_ a: XCUIApplication, _ format: String) -> XCUIElement { a.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch }
+
+    /// Turns a switch on in the probe app's own page in Settings, as a person would.
+    func turnOn(_ label: String) {
+        app.launch(); sleep(2); app.buttons["open-settings"].tap(); sleep(5); shot("settings")
+        let keyboards = any(settings, "label BEGINSWITH 'Keyboards'")
+        if keyboards.waitForExistence(timeout: 10) { keyboards.tap(); sleep(2) }
+        let s = settings.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
+        guard s.waitForExistence(timeout: 10) else { shot("no switch"); return log("no switch \(label) \(settings.debugDescription)") }
+        if s.value as? String != "1" { s.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(2) }
+        for a in [settings, XCUIApplication(bundleIdentifier: "com.apple.springboard")] { let b = a.alerts.buttons["Allow"]; if b.exists { b.tap(); sleep(2) } }
+        log("switch \(s.label) = \(String(describing: s.value))"); shot("switch \(label)")
     }
+    func drags(_ tag: String) {
+        app.terminate(); app.launch(); sleep(3)
+        let target = any(app, "identifier == 'host-drop'"), text = app.textViews["host-text"]
+        func drag(_ from: XCUICoordinate, _ to: XCUIElement) { from.press(forDuration: 1.2, thenDragTo: to.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 1.5); sleep(3) }
+        drag(any(app, "identifier == 'host-source'").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), target)
+        log("\(tag) control host->host: \(target.label)")
+        text.tap(); sleep(2); if app.buttons["Continue"].exists { app.buttons["Continue"].tap(); sleep(1) }
+        let key = any(app, "label BEGINSWITH 'PROBEKEY'")
+        for n in 0 ..< 6 where !key.exists {
+            let next = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'next keyboard'")).firstMatch, emoji = app.buttons["Emoji"].firstMatch
+            guard next.exists || emoji.exists else { break }
+            (next.exists ? next : emoji).press(forDuration: 1.5); sleep(1); shot("\(tag) globe \(n)")
+            let choice = any(app, "label CONTAINS 'Probe Keyboard'"); if choice.exists { choice.tap() } else if next.exists { next.tap() }; sleep(3)
+        }
+        shot("\(tag) probe keyboard")
+        guard key.exists else { return log("\(tag) no probe key \(app.debugDescription)") }
+        log("\(tag) key: \(key.label)")
+        let from = key.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        for (n, to) in [("view", target), ("text view", text)] {
+            drag(from, to); shot("\(tag) after drag to \(n)")
+            log("\(tag) keyboard->\(n): \(target.label) | \(String(describing: text.value)) | \(key.exists ? key.label : "gone")")
+        }
+    }
+    func testKeyboardDrag() { continueAfterFailure = true; turnOn("Probe Keyboard"); drags("no access"); turnOn("Full Access"); drags("full access") }
 }

@@ -26,15 +26,10 @@ for d in phone pad duo; do
   u=${!d}; [ -n "$u" ] || { echo "no $d"; continue; }
   case " ${PROBE_DEVICES:-phone pad duo} " in *" $d "*) ;; *) continue;; esac
   xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" >/dev/null; xcrun simctl install "$u" "$app"
-  if [ -z "${PROBE_KEYBOARD:-}" ]; then run "$d" "$u" -only-testing:DragProbeUITests/ProbeTests; else
+  if [ -z "${PROBE_KEYBOARD:-}" ]; then run "$d" "$u" $(for t in AAWarmUp Image ScreenshotBlank ScreenshotWords Code; do echo "-only-testing:DragProbeUITests/ProbeTests/test$t"; done); else
     xcrun simctl install "$u" ddp/Build/Products/*-iphonesimulator/DragProbe.app
-    xcrun simctl spawn "$u" defaults write -g AppleKeyboards -array "com.oliverames.dragprobe.keyboard" "en_US@sw=QWERTY;hw=Automatic"
-    xcrun simctl shutdown "$u"; xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" >/dev/null
-    run "$d-kb-noaccess" "$u" -only-testing:DragProbeUITests/KeyboardTests
-    db=~/Library/Developer/CoreSimulator/Devices/$u/data/Library/TCC/TCC.db
-    for c in com.oliverames.dragprobe.keyboard com.oliverames.dragprobe; do sqlite3 "$db" "INSERT OR REPLACE INTO access(service,client,client_type,auth_value,auth_reason,auth_version,flags,last_modified) VALUES('kTCCServiceKeyboardNetwork','$c',0,2,2,1,0,strftime('%s','now'))"; done
-    xcrun simctl shutdown "$u"; xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" >/dev/null
-    run "$d-kb-access" "$u" -only-testing:DragProbeUITests/KeyboardTests
+    run "$d-kb" "$u" -only-testing:DragProbeUITests/KeyboardTests
+    echo "$d keyboards: $(xcrun simctl spawn "$u" defaults read -g AppleKeyboards)" | tee -a "out/$d-kb.log"
   fi
   xcrun simctl shutdown "$u"
 done
