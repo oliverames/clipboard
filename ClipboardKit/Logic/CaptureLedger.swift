@@ -285,8 +285,18 @@ public final class CaptureLedger
     }
 
     /// Records how saving a copy went, and marks the copy handled unless trying again could help.
-    public func recordSave(_ result: Result<Void, Error>, changeCount: Int)
+    ///
+    /// - Parameter snapshot: What arrived, if it's known. When it can't be saved, its formats and sizes are noted, never what's in it.
+    public func recordSave(_ result: Result<Void, Error>, changeCount: Int, snapshot: [[String: Data]] = [])
     {
+        func note(_ reason: String) -> String
+        {
+            let items = snapshot.prefix(5).map { (item) in
+                item.filter { $0.key != UTI.suggestedName }.sorted { $0.key < $1.key }.map { "\($0.key) (\($0.value.count) bytes)" }.joined(separator: ", ")
+            }
+            return ([reason] + items).joined(separator: " · ")
+        }
+
         switch result
         {
         case .success:
@@ -308,10 +318,10 @@ public final class CaptureLedger
 
         case .failure(PasteboardError.unsupportedItem):
             UserDefaults.shared.markCaptured(changeCount: changeCount)
-            self.record(.storeUnavailable, changeCount: changeCount, note: "unsupported item")
+            self.record(.storeUnavailable, changeCount: changeCount, note: note("unsupported item"))
 
         case .failure(let error):
-            self.record(.storeUnavailable, changeCount: changeCount, note: String(describing: error))
+            self.record(.storeUnavailable, changeCount: changeCount, note: note(String(describing: error)))
         }
     }
 
