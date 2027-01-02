@@ -12,4 +12,4 @@ cp "$source/Info.plist" "$app"
 xcrun -sdk iphonesimulator swiftc -suppress-warnings -target arm64-apple-ios27.0-simulator -o "$app/CopyTester" "$source/main.swift"
 codesign -s - "$app"
 xcrun simctl install "$device" "$app"
-xcrun simctl launch --terminate-running-process "$device" com.oliverames.copytester -kind "$kind" ${3:+-url "$3"}
+xcrun simctl launch --terminate-running-process "$device" com.oliverames.copytester -kind "$kind" ${3:+-url} ${3:+"$3"}

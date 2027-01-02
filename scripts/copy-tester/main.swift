@@ -36,7 +36,7 @@ func makeCopy(_ kind: String) {
     case "htmlonly": pb.setItems([[UTType.html.identifier: html]])
     case "htmltext": pb.setItems([[UTType.html.identifier: html, UTType.utf8PlainText.identifier: "Web bold \(stamp)"]])
     case "vcard": pb.setItems([[UTType.vCard.identifier: data(vcard)]])
-    case "ics": pb.setItems([[UTType.calendarEvent.identifier: data(ics)]])
+    case "ics": pb.setItems([["com.apple.ical.ics": data(ics)]])
     case "custom": pb.setItems([["com.example.unknown-format": data("custom \(stamp)")]])
     case "empty": pb.items = []
     case "emptytext": pb.string = ""
