@@ -719,6 +719,24 @@ public extension DatabaseManager
             PasteboardItemRepresentation.representations(for: snapshot, in: context, completionHandler: completionHandler)
         }, completionHandler: completionHandler)
     }
+
+    /// Saves a copy a shortcut passed on, and notes how it went.
+    ///
+    /// Shortcuts shows a notification for every error its action throws, and the automation runs several times for a copy
+    /// that isn't saved. So this only throws what isn't about the copy itself, such as a store that can't be written.
+    ///
+    /// - Returns: Whether the copy is dealt with. If not, it's still waiting, and counts as missed unless another try saves it.
+    func saveShortcutCopy(_ snapshot: [[String: Data]], ledger: CaptureLedger = .shared) async throws -> Bool
+    {
+        let result: Result<Void, Error> = await withCheckedContinuation { (continuation) in
+            self.savePasteboard(snapshot: snapshot, isFromShortcut: true) { continuation.resume(returning: $0) }
+        }
+        ledger.recordSave(result, changeCount: 0, snapshot: snapshot)
+
+        do { try result.get() }
+        catch let error as PasteboardError { return error.isSkippedCopy } // For a duplicate, two notifications close together both read the newer copy.
+        return true
+    }
 }
 
 public extension DatabaseManager

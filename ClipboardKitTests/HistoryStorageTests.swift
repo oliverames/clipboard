@@ -312,6 +312,41 @@ final class HistoryStorageTests: XCTestCase
         XCTAssertEqual(try self.items().count, 0)
     }
 
+    /// Shortcuts shows a notification for each error, and it tries a copy up to six times.
+    @MainActor func testAShortcutCopyWithNothingToSaveFailsQuietly() async throws
+    {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let ledger = CaptureLedger(directory: directory)
+        ledger.record(.changeHeard, changeCount: 0)
+
+        let emptyImage = ["public.png": Data(), UTI.suggestedName: Data("Private name.png".utf8)]
+        for _ in 0 ..< 2
+        {
+            let isSettled = try await self.manager.saveShortcutCopy([emptyImage], ledger: ledger)
+            XCTAssertFalse(isSettled)
+        }
+        ledger.flushForTesting()
+
+        var entries = ledger.loadEntries()
+        XCTAssertEqual(entries.dropFirst().map(\.note), Array(repeating: "noItem · public.png (0 bytes)", count: 2))
+        XCTAssertEqual(CaptureLedger.stats(from: entries, now: Date() + 400).copiesMissed, 1)
+
+        // A later try that gets the copy still saves it, and a repeat is settled too.
+        let image = ["public.png": Data(repeating: 1, count: 10)]
+        for _ in 0 ..< 2
+        {
+            let isSettled = try await self.manager.saveShortcutCopy([image], ledger: ledger)
+            XCTAssertTrue(isSettled)
+        }
+        ledger.flushForTesting()
+
+        entries = ledger.loadEntries()
+        XCTAssertEqual(CaptureLedger.stats(from: entries, now: Date() + 400).copiesMissed, 0)
+        XCTAssertEqual(try self.items().count, 1)
+    }
+
     @MainActor func testSeveralImagesAreOneClippingInOrder() async throws
     {
         let images = (1 ... 3).map { Data(repeating: UInt8($0), count: 10) }

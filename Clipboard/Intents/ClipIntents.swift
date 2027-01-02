@@ -207,10 +207,10 @@ struct AddImageOrFormattedTextIntent: AppIntent
             return .result()
         }
 
-        let snapshots = try content.compactMap(Self.snapshot)
+        let snapshots = content.compactMap(Self.snapshot)
         guard !snapshots.isEmpty else
         {
-            ShortcutSaving.record("empty file, not saved · \(Self.typeNames(of: content))")
+            ShortcutSaving.record("empty or unreadable file, not saved · \(Self.typeNames(of: content))")
             return .result()
         }
 
@@ -220,10 +220,10 @@ struct AddImageOrFormattedTextIntent: AppIntent
         return .result()
     }
 
-    /// The kinds of file for the log, never their names or what's in them.
+    /// The kinds of file and their sizes for the log, never their names or what's in them.
     private static func typeNames(of files: [IntentFile]) -> String
     {
-        files.prefix(5).map { self.type(of: $0).identifier }.joined(separator: ", ")
+        files.prefix(5).map { "\(self.type(of: $0).identifier) (\($0.data.count) bytes)" }.joined(separator: ", ")
     }
 
     private static func type(of file: IntentFile) -> UTType
@@ -231,15 +231,16 @@ struct AddImageOrFormattedTextIntent: AppIntent
         file.type ?? UTType(filenameExtension: (file.filename as NSString).pathExtension) ?? .data
     }
 
-    /// The formats to save a file with, or nil if there's nothing in it.
-    private static func snapshot(of file: IntentFile) throws -> [String: Data]?
+    /// The formats to save a file with, or nil if it's empty or can't be read.
+    private static func snapshot(of file: IntentFile) -> [String: Data]?
     {
         let type = self.type(of: file)
         guard !file.data.isEmpty else { return nil }
 
         if type.conforms(to: .rtf)
         {
-            let text = try NSAttributedString(data: file.data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
+            // An error here would show as a notification for each try, so a file that can't be read isn't saved.
+            guard let text = try? NSAttributedString(data: file.data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string else { return nil }
             return [type.identifier: file.data, UTType.utf8PlainText.identifier: Data(text.utf8)]
         }
 
@@ -278,19 +279,8 @@ private enum ShortcutSaving
     {
         try await DatabaseManager.shared.prepareStore()
 
-        do
-        {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                DatabaseManager.shared.savePasteboard(snapshot: snapshots, isFromShortcut: true) { (result) in
-                    CaptureLedger.shared.recordSave(result, changeCount: 0)
-                    continuation.resume(with: result)
-                }
-            }
-        }
-        catch let error as PasteboardError where error.isSkippedCopy
-        {
-            // Left out on purpose. For a duplicate, two notifications close together both read the newer copy.
-        }
+        // Nothing is marked as read for a copy that couldn't be saved, so the app counts it as missed.
+        guard try await DatabaseManager.shared.saveShortcutCopy(snapshots) else { return }
 
         UserDefaults.shared.markBackgroundRead(startedAt: startDate)
         UserDefaults.shared.markShortcutRead(startedAt: startDate, isRich: snapshots.contains { $0.keys.contains(where: UTType.isRichFormat) })
