@@ -1,0 +1,34 @@
+name: DragProbe
+options: {bundleIdPrefix: com.oliverames, deploymentTarget: {iOS: "27.0"}}
+settings: {base: {SWIFT_VERSION: "5.0", MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_IDENTITY: "-", CODE_SIGN_STYLE: Manual}}
+targets:
+  DragProbe:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: com.oliverames.dragprobe, TARGETED_DEVICE_FAMILY: "1,2"}}
+    info: {path: Host/Info.plist, properties: {UILaunchScreen: {}}}
+    dependencies: [{target: DragProbeKeyboard}]
+  DragProbeKeyboard:
+    type: app-extension
+    platform: iOS
+    sources: [Keyboard]
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: com.oliverames.dragprobe.keyboard, TARGETED_DEVICE_FAMILY: "1,2"}}
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Probe Keyboard
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes: {IsASCIICapable: true, PrefersRightToLeft: false, PrimaryLanguage: en-US, RequestsOpenAccess: true}
+  DragProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: com.oliverames.dragprobe.uitests, GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1,2"}}
+    dependencies: [{target: DragProbe}]
+schemes:
+  DragProbe:
+    build: {targets: {DragProbe: all, DragProbeUITests: [test]}}
+    test: {targets: [DragProbeUITests]}

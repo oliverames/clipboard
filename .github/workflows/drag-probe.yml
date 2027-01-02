@@ -1,0 +1,29 @@
+# Temporary: tries the drag gestures in simulators. Not for main.
+name: Drag probe
+on:
+  push:
+    branches: [claude/project-thread-79997e]
+permissions:
+  contents: read
+concurrency:
+  group: drag-probe
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Use the newest Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Probe
+        run: bash Probe/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: out

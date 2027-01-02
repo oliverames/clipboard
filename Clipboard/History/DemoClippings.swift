@@ -31,6 +31,7 @@ enum DemoClippings
 
     static func seedIfRequested()
     {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { DropProbe.showIfRequested() }
         guard self.isRequested else { return }
 
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
@@ -207,6 +208,38 @@ private extension DemoClippings
             UIBezierPath(ovalIn: CGRect(x: 380, y: 60, width: 120, height: 120)).fill()
             UIBezierPath(roundedRect: CGRect(x: 60, y: 260, width: 480, height: 80), cornerRadius: 40).fill()
         }
+    }
+}
+
+
+/// TEMPORARY PROBE
+final class DropProbe: NSObject, UIDropInteractionDelegate
+{
+    static let shared = DropProbe()
+    var window: UIWindow?
+    let label = UILabel()
+
+    static func showIfRequested()
+    {
+        guard UserDefaults.standard.bool(forKey: "ClipboardDropProbe"), let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: scene.coordinateSpace.bounds.midX - 90, y: 0, width: 180, height: 62)
+        window.windowLevel = .statusBar + 1
+        window.rootViewController = UIViewController()
+        let label = shared.label
+        label.frame = window.bounds; label.numberOfLines = 0; label.font = .systemFont(ofSize: 8); label.backgroundColor = .systemYellow
+        label.text = "waiting"; label.accessibilityIdentifier = "drop-probe"; label.isUserInteractionEnabled = true
+        label.addInteraction(UIDropInteraction(delegate: shared))
+        window.rootViewController!.view.addSubview(label)
+        window.isHidden = false
+        shared.window = window
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool { true }
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal { UIDropProposal(operation: .copy) }
+    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession)
+    {
+        self.label.text = "\(session.items.count): " + session.items.map { $0.itemProvider.registeredTypeIdentifiers.map { String($0.split(separator: ".").last!) }.joined(separator: "+") }.joined(separator: " | ")
     }
 }
 
